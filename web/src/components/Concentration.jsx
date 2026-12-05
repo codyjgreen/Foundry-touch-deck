@@ -2,7 +2,7 @@
 // asks for the check with the DC filled in. Roll → pass (card closes) or fail (offer to end concentration).
 import { useState } from "preact/hooks";
 import { Brain, Dices, X } from "lucide-preact";
-import { concentrationChecks, consumeRollPrefs, toast } from "../store.js";
+import { concentrationChecks, consumeRollPrefs, toast, state } from "../store.js";
 import { request } from "../net/socket.js";
 import { Btn } from "./ui.jsx";
 
@@ -26,7 +26,11 @@ function Check({ c }) {
     setBusy(true);
     try {
       const prefs = consumeRollPrefs();
-      const r = await request("concentration.roll", { ...who, dc: c.dc, mode: prefs.mode, rollMode: prefs.rollMode });
+      // Like group damage: a monster's save stays GM-only unless the band already hides rolls more.
+      const s = state.value;
+      const pc = (s.party ?? []).some((p) => p.id === c.actorId) || (s.tokens ?? []).some((t) => t.id === c.tokenId && t.pc);
+      const rollMode = pc || ["blind", "self"].includes(prefs.rollMode) ? prefs.rollMode : "gm";
+      const r = await request("concentration.roll", { ...who, dc: c.dc, mode: prefs.mode, rollMode });
       patch(c.key, { result: r });
       if (r.outcome === "success") setTimeout(() => drop(c.key), 2500);
     } catch (e) { toast(e.message, "error", 4000); }

@@ -199,6 +199,16 @@ If the pinned hotbar has keys and your Foundry macro hotbar has macros, a **Macr
 
 ---
 
+### Device profiles (different pages on different devices)
+
+If you run the deck on more than one device, or for more than one campaign, profiles let each device show its own pages.
+
+1. **Edit deck**. In the **This device** row, tap **New profile** and name it (`iPad`, `Laptop`, `Curse of Strahd`). This device now uses it.
+2. Open each page and, in **Show on**, untick the profiles that shouldn't see it. A page with every profile ticked (the default) shows everywhere.
+3. On another device, pick its profile in **This device**. **Every page** shows them all.
+
+The profile is remembered per device. Outside edit mode the Deck tab says which profile it's using. **Hold: delete profile** removes it; its pages show everywhere again.
+
 ## 4. Keys
 
 ### Add a key
@@ -373,7 +383,7 @@ This is the full list from the **What it does** menu. "Selected token" always me
 | **Activate a scene** | Moving the players to the next map. Needs a hold. | **Scene name** (exact). |
 | **Several actions in order** | One key for a whole routine. See [Keys that do several things](#keys-that-do-several-things-sequence). | The steps. |
 | **Move time on** | Travel, a short break in the story, tracking spell durations. Calendar modules (Seasons & Stars, Simple Calendar Reborn) follow along. | **By**: 1 round, 1 minute, 10 minutes, 1 hour, 8 hours or 1 day. |
-| **Party rest (short or long)** | End-of-fight short rests, camping. Every player character rests with no dialog (D&D 5e). A long rest needs a hold. | **Rest**: Short or Long. **Move time on**: 1 hour or 8 hours too. |
+| **Party rest (short or long)** | End-of-fight short rests, camping. Every player character rests with no dialog (D&D 5e; PF2e has Rest for the Night only). A long rest needs a hold. On the Party tab, **Short rest…** and **Long rest…** first show what each character should get back (HP, hit dice, spell slots, uses, exhaustion), let you untick anyone not resting, and afterwards list what each one actually got. | **Rest**: Short or Long. **Move time on**: 1 hour or 8 hours too. |
 | **Bring players to the scene I'm viewing** | Pulling everyone onto the map you've just set up, without activating it. Needs a hold. | Nothing. |
 | **Look here** | "Look at this": pings the selected token for everyone. | **Move their view there too**: Yes or No. |
 | **Title card (Scene Transitions)** | A chapter title or "Three days later…" over an image, then optionally a new scene. Needs Scene Transitions. | Pick a scene (or none). **Text on the card**. **Seconds on screen**. |
@@ -436,7 +446,20 @@ The panel that opens:
 
 **Undo** puts HP and temporary HP back as they were. If a creature's HP changed since (healed, hit again), it's skipped and you get **Undo anyway**. Undo doesn't reverse concentration checks, death-save failures or the defeated mark, and it's lost if Foundry reloads (it keeps the last 10 batches for 30 minutes). The plain **−N / ½ / ×2** buttons get an **Undo** button in their message too.
 
-Saves need a game system the deck knows how to roll saves for (D&D 5e today). In other systems the panel still works for per-target amounts.
+**PF2e:** the saves are Fortitude, Reflex and Will, rolled against the DC with PF2e's degrees of success. Choose **Basic** under **On a save** (it's the default in a PF2e world, and spells with a basic save fill it in): a critical success takes nothing, a success half, a failure full and a critical failure double. The chip shows all four (**Crit pass**, **Pass**, **Fail**, **Crit fail**); tap it to step through them.
+
+Saves need D&D 5e or PF2e. In other systems the panel still works for per-target amounts.
+
+### Running combat from the Token tab
+
+The **Initiative** panel on the Token tab does more than move turns:
+
+- **Change initiative:** tap the number on a row and type a new one. Enter or tapping away saves it.
+- **Delay a turn:** **⋯ > Delay turn** moves the creature to just after the next one in the order. If it was their turn, the turn passes on. The row says **Delayed** until their turn comes round again.
+- **Reactions:** **⋯ > Mark reaction used** puts **Reaction used** on the row. It clears by itself when that creature's turn starts.
+- **Bosses (D&D 5e):** a creature with legendary actions shows a **Legend 2/3** chip. Tap it to spend one. **⋯** has **Give back** and **Refill**, and legendary resistances. They refill at the start of the boss's turn. A creature with a lair shows **Lair 20**, and the deck reminds you when the order passes its lair initiative.
+- **Concentration:** when a concentrating creature loses HP (from the deck or anywhere in Foundry), a card appears at the bottom right on every tab: "Concentration · Hans. Took 12 damage while concentrating on Bless. DC 10". **Roll the save** rolls it in Foundry (monsters' saves stay GM-only unless the header says Blind or Self). If it fails, **End concentration** drops the spell.
+- **Quick pick:** when several monsters share a name, numbered chips (**Goblin** 1 2 3 4) sit at the top of the token picker and in the Targets panel. Each chip shows that goblin's health. In the picker, tap selects and hold targets. In Targets, tap targets or untargets.
 
 ### Scene
 
@@ -671,8 +694,10 @@ None of these are required. Each feature appears only when its module is active 
 | **Item Piles** | Turn a token into a loot pile from the Token tab, then open, lock, rattle, show or revert it. |
 | **Monk's Break Time** | A **Call a break** key next to Pause on the Party tab. |
 | **DFReds Convenient Effects** | Every convenient effect in the Token tab's Conditions list and in the condition key's list. |
-| **Midi-QOL** (D&D 5e) | Attack buttons run the full Midi workflow. Turn it off in the module settings with **Use Midi-QOL for attacks**. |
-| **Monk's Enhanced Journal** | Works as-is. Journals open through core Foundry. |
+| **Midi-QOL** (D&D 5e) | Attack buttons run the full Midi workflow. Turn it off in the module settings with **Use Midi-QOL for attacks**. When Midi is set not to apply damage itself ("no card" or "player characters only"), the Rolls tab lists **Waiting for you**: each target's damage with **Apply**, **½**, **×2** and **Skip**. Note: Midi-QOL 14.0.21 needs dnd5e 5.x; it won't load in a dnd5e 6 world. |
+| **Monk's Enhanced Journal** | Journals open through core Foundry. **Slideshows** appear at the top of the Journals list: play for everyone, pause, next, previous, stop. Also a **Slideshow** key. |
+| **Monk's Common Display** | **Table display** on the Party tab (under Players' view): what the display player shows (**My view**, **Whole scene**, **Combat**, **My token**) and which token it focuses on. Also a **Table display** key. |
+| **Syrinscape Control** | **Syrinscape** in Scene > Audio: search moods and sounds, **Play**, **Key** (make a key), **Hold: stop all**. Needs Syrinscape signed in from that module's settings. |
 | **Seasons & Stars** or **Simple Calendar Reborn** | The Party tab's clock shows the calendar's date. **Move time on** and rests move it. Without one, the clock reads "Day 3 · 14:05". |
 | **Token Magic FX** | **Token FX** on the Token tab: every preset, tap to turn it on or off on the selected tokens. **Token effect** and **Clear token effects** keys. |
 | **Scene Transitions** | **Title card…** on each scene in **Scene > Scenes**, and **Title card** keys. |
@@ -703,10 +728,12 @@ Made a mistake? Tap **Undo**.
 
 ### Starter layouts
 
-Two starter files come with this guide. Import them with **Add pages**:
+**Edit deck > Layouts…** lists ready-made layouts, your world's system first. Pick one, then choose **Add pages** or **Replace deck** (Undo takes it back). The same files are here to download or share:
 
 - [`examples/starter-any-system.json`](examples/starter-any-system.json): a **Combat** page (start, add, initiative, turns, Prone, clear targets, pause) and a **Table** page (GM dice, darkness, lights, stop audio). Works in any system.
+- [`examples/starter-table.json`](examples/starter-table.json): **Table tools**: time steps, rests, Reveal & fight, bring players here, Look here, daylight and night. Any system.
 - [`examples/starter-dnd5e.json`](examples/starter-dnd5e.json): a **Checks** page (secret party rolls and checks for the selected token) and a **Conditions** page. For D&D 5e.
+- [`examples/starter-pf2e.json`](examples/starter-pf2e.json): secret Perception, Stealth and Recall Knowledge, Fortitude/Reflex/Will, Rest for the Night, and Off-Guard, Frightened, Grabbed and more. For PF2e.
 
 ### Sharing with other GMs
 
@@ -827,6 +854,19 @@ Setup: optional Tagger tags on doors and guard lights.
 ---
 
 ## 13. Troubleshooting
+
+### Start with the status page
+
+Tap the **dot** next to the world name in the header. The status page shows:
+
+- whether the deck reaches the relay and the relay reaches Foundry (with the delay in milliseconds);
+- the deck, relay and Foundry module versions, with a note when they don't match (update the one that's behind);
+- which optional modules Foundry has active;
+- every key that says **Missing**, and why in words ("No lights in the group “Alarm” on “Goblin Cave”", "Needs FXMaster, which isn't active in this world").
+
+### Taps during a Wi-Fi drop
+
+If the deck loses Foundry for a moment, taps that change the game (doors, lights, combat, HP, music…) are held and sent when it's back, with a message saying how many. Taps older than 30 seconds are dropped rather than sent late. **Discard** in that message drops them straight away.
 
 ### A key shows a red message, or does nothing
 

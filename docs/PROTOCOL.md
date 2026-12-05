@@ -127,3 +127,23 @@ State keys: `world, system, foundry, capabilities, scene, scenes, tokens, select
 | `scene.transition` | `{sceneId?, text, bgImg?, audio?, seconds? = 4}` (Scene Transitions `api.macro`) |
 
 `gm` also carries `time: {worldTime, label, source}` (refreshed on `updateWorldTime`) and `canRest`. `playlists[].sounds[]` carry `volume`. `capabilities` also reports `tokenmagic` and `transitions`.
+
+### Added in 0.10
+| Action | Params |
+|---|---|
+| `party.restPreview` | `{kind: short\|long, actorIds?}` → `{kind, actors:[{actorId, name, img, hp, gains:[text]}]}`: what each PC should get back (estimates from the sheet). `party.rest` results now also carry `changes:[text]` from before/after snapshots |
+| `concentration.roll` | `{tokenId \| actorId, dc, mode?, rollMode?}` → `{name, total, dc, outcome, still}` (dnd5e `rollConcentration` with a target) |
+| `concentration.end` | `{tokenId \| actorId}` → `{name, still}` |
+| `combat.delay` | `{combatantId}` → `{name, after, initiative}`: initiative just below the next non-defeated combatant; if it was their turn, the turn moves to that combatant |
+| `combat.reaction` | `{combatantId, used: true\|false\|"toggle"}` → `{name, used}` (cleared when that creature's turn starts) |
+| `combat.legendary` | `{combatantId \| tokenId \| actorId, kind: leg\|res, delta? = -1, reset?}` → `{name, kind, value, max}` (dnd5e `system.resources.legact/legres.spent`) |
+| `midi.apply` | `{messageId, key, multiplier: 0.5\|1\|2, skip?}`: one target from a Midi-QOL GM damage card (`flags.midi-qol.undoDamage`, modes noCard / noCardMisses / yesCardNPC), applied exactly; marked in `flags.foundry-touch-deck.midi` |
+| `syrinscape.search` / `syrinscape.play` / `syrinscape.stopAll` | `{query?, limit?}` → `{total, results:[{id, name, set, kind}]}`; `{id}` (`m:` moods, `e:` elements); — |
+| `display.set` | `{screen?, focus?, screenOn?, focusOn?}` → the display state (Monk's Common Display settings, or scene flags when it's per scene). Values: `gm`, `scene`, `combat`, `controlled` or a token id |
+| `slideshow.control` | `{journalId, op: play\|pause\|stop\|next\|prev}` (Monk's Enhanced Journal slideshow sheet) |
+
+Events: `concentration` `{actorId, tokenId, name, img, damage, dc, spell, at}` when a concentrating creature loses HP (sent by the GM client that sees the update). Lair reminders arrive as `notify`.
+
+State: `combat.combatants[]` carry `boss: {leg:[value,max]|null, res, lair:initiative|null}|null`, `reaction`, `delayed`, `concentrating`. `chat[].midi` lists Midi targets waiting for the GM. `gm.display` (Monk's Common Display) and `gm.slideshows` `[{id, name, state, slides}]`. `capabilities` adds `commonDisplay`, `syrinscape`, `slideshows`. `relay.info` returns `version` and `protocol`; the bridge reports the module's built-in `MODULE_VERSION` (Foundry's package list can lag on The Forge).
+
+Layout: `profiles?: [{id, name}]` and `pages[].profiles?: [profileId]` (missing = every device). The device's profile is local (`localStorage["ftd.profile"]`).

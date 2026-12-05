@@ -29,7 +29,6 @@ export const TABLE_ACTIONS = {
   },
 
   // ---- rests --------------------------------------------------------------------------------------
-  /** Short or long rest for the party (or the actors given), no dialogs. Optionally moves time on. */
   /** What a short or long rest would give each character, before anyone rests. Estimates from the sheets. */
   "party.restPreview": async ({ kind, actorIds }) => {
     if (kind !== "short" && kind !== "long") throw new ActionError("BAD_PARAMS", 'kind must be "short" or "long"');
@@ -47,6 +46,7 @@ export const TABLE_ACTIONS = {
     };
   },
 
+  /** Short or long rest for the party (or the actors given), no dialogs, with what changed per character. */
   "party.rest": async ({ kind, actorIds, advance = false }) => {
     if (kind !== "short" && kind !== "long") throw new ActionError("BAD_PARAMS", 'kind must be "short" or "long"');
     const adapter = getAdapter();
