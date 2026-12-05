@@ -2,9 +2,9 @@
 // there is intentionally no "eval arbitrary code" action — use Macros for custom logic.
 import { build, ALL_KEYS, stats, partyActors, isPlayerCharacter, partySource } from "./state.js";
 import { getAdapter } from "./systems/index.js";
-import { absUrl, enrich, showJournal, stripHtml, messageOptions, systemRollMode, userSpeaker } from "./compat.js";
+import { absUrl, enrich, showJournal, stripHtml, messageOptions, systemRollMode, userSpeaker, hiddenAwareMode } from "./compat.js";
 import { ActionError, need, sceneOrThrow, toggle } from "./errors.js";
-import { DAMAGE_ACTIONS } from "./damage.js";
+import { DAMAGE_ACTIONS, rememberHpChange } from "./damage.js";
 import { MODULE_VERSION } from "./constants.js";
 import { SEQUENCE_ACTIONS } from "./sequence.js";
 import { SETUP_ACTIONS } from "./setup.js";
@@ -153,7 +153,13 @@ const CORE_ACTIONS = {
     const delta = Number(p.delta);
     if (!Number.isFinite(delta) || delta === 0) throw new ActionError("BAD_PARAMS", "delta must be a non-zero number");
     const { actor, token } = actorFrom(p); // actorId: party members who aren't on the viewed scene
-    return getAdapter().adjustHp(actor, token, delta);
+    const adapter = getAdapter();
+    const before = adapter.hpSnapshot?.(actor, token) ?? null;
+    const hp = await adapter.adjustHp(actor, token, delta);
+    const after = adapter.hpSnapshot?.(actor, token) ?? null;
+    // Undo like target damage: restores `before` unless HP changed again since.
+    const undoId = before && after ? rememberHpChange([{ actorUuid: actor.uuid ?? null, actorId: actor.id, tokenId: token?.id ?? null, name: token?.name ?? actor.name, before, after }]) : null;
+    return hp && typeof hp === "object" ? { ...hp, undoId } : { hp, undoId };
   },
   /**
    * Turn a condition on/off. statusId is a core status id ("prone") or "dfreds:<effect name>"
@@ -185,11 +191,12 @@ const CORE_ACTIONS = {
     need(kind, "kind");
     const adapter = getAdapter();
     const ids = Array.isArray(actorIds) && actorIds.length ? actorIds : partyActors().map((a) => a.id);
+    if (!ids.length) throw new ActionError("NO_PARTY", "Nobody is in the party yet. Choose the party in Deck > Edit deck > Add suggested pages > Choose the party…");
     const results = [];
     for (const id of ids.slice(0, 16)) {
-      const actor = game.actors.get(id);
-      if (!actor) continue;
       const token = canvas.tokens.placeables.find((t) => t.actor?.id === id) ?? null;
+      const actor = game.actors.get(id) ?? token?.actor ?? null; // an unlinked token's actor isn't in game.actors
+      if (!actor) continue;
       try {
         const r = await adapter.rollCheck(actor, { kind, key, mode, rollMode, token });
         results.push({ actorId: id, name: actor.name, total: adapter.rollTotal(r) });
@@ -197,6 +204,8 @@ const CORE_ACTIONS = {
         results.push({ actorId: id, name: actor.name, total: null, error: e.message });
       }
     }
+    if (!results.length) throw new ActionError("NOT_FOUND", "None of the party's characters could be found to roll. Check who's in the party (Edit deck > Add suggested pages > Choose the party…).");
+    if (results.every((r) => r.total == null)) throw new ActionError("ROLL_FAILED", `Nobody in the party could roll that: ${results[0].error ?? "unknown error"}`);
     results.sort((a, b) => (b.total ?? -999) - (a.total ?? -999));
     return { results };
   },
@@ -229,7 +238,7 @@ const CORE_ACTIONS = {
   "roll.check": async (p) => {
     const t = tokenFrom(p);
     const adapter = getAdapter();
-    const r = await adapter.rollCheck(t.actor, { kind: need(p.kind, "kind"), key: p.key, mode: p.mode, rollMode: p.rollMode, token: t });
+    const r = await adapter.rollCheck(t.actor, { kind: need(p.kind, "kind"), key: p.key, mode: p.mode, rollMode: hiddenAwareMode(p.rollMode, t), token: t });
     const roll = Array.isArray(r) ? r[0] : r?.rolls?.[0] ?? r;
     let total = null;
     try { total = adapter.rollTotal(r); } catch { total = null; }
@@ -244,7 +253,7 @@ const CORE_ACTIONS = {
     const t = tokenFrom(p);
     const part = p.part ?? "attack";
     const adapter = getAdapter();
-    const result = await adapter.rollAttack(t.actor, { attackId: need(p.attackId, "attackId"), part, mode: p.mode, rollMode: p.rollMode, token: t });
+    const result = await adapter.rollAttack(t.actor, { attackId: need(p.attackId, "attackId"), part, mode: p.mode, rollMode: hiddenAwareMode(p.rollMode, t), token: t });
     let summary = {};
     try { summary = adapter.rollSummary(result, part); } catch (e) { console.warn("Touch Deck | could not summarize roll", e); }
     if (summary.kind === "damage") { try { summary.save = adapter.attackSave(t.actor, p.attackId); } catch { summary.save = null; } }

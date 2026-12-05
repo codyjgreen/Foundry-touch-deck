@@ -104,7 +104,7 @@ function GroupDamageDrawer({ g }) {
       {!src.heal && !result && (
         <section class="leaf mb-4" aria-label="Saving throw">
           <div class="bar flex items-center gap-2">Saving throw
-            {save?.from && <span class="bar-note">{save.guessed ? `Guessed from ${save.from}` : `From ${save.from}`}</span>}
+            {save?.from && <span class="bar-note">{save.guessed ? `From the save on ${save.from}` : `From ${save.from}`}</span>}
           </div>
           <div class="p-3 flex flex-col gap-3">
             <label class="inline-flex items-center gap-2 cursor-pointer min-h-10">

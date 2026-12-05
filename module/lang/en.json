@@ -2,7 +2,7 @@
   "FTD.Settings.Enabled.Name": "Enable Touch Deck bridge on this browser",
   "FTD.Settings.Enabled.Hint": "Only the active GM's browser connects. Turn this on for the computer that runs the relay.",
   "FTD.Settings.RelayUrl.Name": "Relay URL",
-  "FTD.Settings.RelayUrl.Hint": "WebSocket address of the relay running on this computer, normally ws://127.0.0.1:30500/ws. Chrome will ask once to allow access to local network devices \u2014 click Allow.",
+  "FTD.Settings.RelayUrl.Hint": "WebSocket address of the relay running on this computer, normally ws://127.0.0.1:30500/ws. Chrome will ask once to allow access to local network devices — click Allow.",
   "FTD.Settings.Secret.Name": "Bridge secret",
   "FTD.Settings.Secret.Hint": "Leave empty to pair: Foundry asks the deck, and you tap Allow on the iPad. Or paste the secret shown in the relay window. Stored only in this browser.",
   "FTD.Settings.UseMidi.Name": "Use Midi-QOL for attacks (D&D 5e)",
@@ -10,11 +10,14 @@
   "FTD.Settings.TokenBarRequest.Name": "Default group roll",
   "FTD.Settings.TokenBarRequest.Hint": "Monk's TokenBar request used when a deck button doesn't specify one.",
   "FTD.Connected": "Touch Deck relay connected.",
-  "FTD.Disconnected": "Touch Deck relay disconnected \u2014 retrying in the background.",
+  "FTD.Disconnected": "Touch Deck relay disconnected — retrying in the background.",
   "FTD.BadSecret": "Touch Deck: the relay rejected the bridge secret. Check module settings.",
   "FTD.LightGroup": "Touch Deck group",
   "FTD.LightGroupHint": "Comma-separated group names for the Touch Deck (used when Tagger isn't installed).",
   "FTD.PairPending": "Touch Deck: open the deck on your iPad (or any browser) and tap Allow to connect this Foundry.",
   "FTD.Paired": "Touch Deck paired with the relay.",
-  "FTD.PairDenied": "Touch Deck pairing was denied on the deck."
+  "FTD.PairDenied": "Touch Deck pairing was denied on the deck.",
+  "FTD.BridgeNotLocal": "Touch Deck: the relay only accepts Foundry from a browser on the same computer as the relay. Open Foundry on the GM computer that runs the relay, or set \"allowRemoteBridge\" in the relay's config.json.",
+  "FTD.PairingDisabled": "Touch Deck: pairing is turned off on the relay, so Foundry can't ask to connect. Paste the bridge secret from the relay's config.json into this module's settings, or set \"pairing\" back to true.",
+  "FTD.RelayRefused": "Touch Deck: the relay refused this connection ({error}). Open the deck's status page for details."
 }

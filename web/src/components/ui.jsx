@@ -1,3 +1,4 @@
+import { createPortal } from "preact/compat";
 import { useEffect, useRef, useState } from "preact/hooks";
 import { useMemo } from "preact/hooks";
 import { toasts } from "../store.js";
@@ -60,11 +61,35 @@ export function Btn({ class: cls = "", tone = "slate", active, disabled, onClick
   );
 }
 
-/** Segmented control. `variant="band"` sits on the oxblood header band. */
-export function Segmented({ value, options, onChange, class: cls = "", variant, label }) {
+/**
+ * A row that scrolls sideways: fades the edge(s) that hide more content, so it's clear there's more.
+ * Returns a ref for the scrolling element (needs the `edge-fade` class).
+ */
+export function useEdgeFade() {
+  const ref = useRef(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return undefined;
+    const upd = () => {
+      const l = el.scrollLeft > 2, r = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+      const v = `${l ? "l" : ""}${r ? "r" : ""}`;
+      if (v) el.dataset.fade = v; else delete el.dataset.fade;
+    };
+    upd();
+    el.addEventListener("scroll", upd, { passive: true });
+    const ro = new ResizeObserver(upd); ro.observe(el);
+    const mo = new MutationObserver(upd); mo.observe(el, { childList: true, subtree: true });
+    return () => { el.removeEventListener("scroll", upd); ro.disconnect(); mo.disconnect(); };
+  }, []);
+  return ref;
+}
+
+/** Segmented control. `variant="band"` sits on the oxblood header band. `scroll`: may scroll sideways on narrow screens. */
+export function Segmented({ value, options, onChange, class: cls = "", variant, label, scroll = false }) {
   const band = variant === "band";
+  const fadeRef = useEdgeFade();
   return (
-    <div role="group" aria-label={label} class={`inline-flex rounded p-0.5 gap-0.5 border ${band ? "border-ox-ink/35 bg-black/15" : "border-rule-strong bg-leaf-2"} ${cls}`}>
+    <div ref={scroll ? fadeRef : undefined} role="group" aria-label={label} class={`${scroll ? "flex max-w-full overflow-x-auto no-scrollbar edge-fade" : "inline-flex"} rounded p-0.5 gap-0.5 border ${band ? "border-ox-ink/35 bg-black/15" : "border-rule-strong bg-leaf-2"} ${cls}`}>
       {options.map((o) => {
         const on = value === o.value;
         return (
@@ -119,7 +144,8 @@ export function Drawer({ open, onClose, title, children, wide }) {
     return () => window.removeEventListener("keydown", k);
   }, [open]);
   if (!open) return null;
-  return (
+  // Rendered at the end of <body>, so no panel's stacking context (sticky columns, transforms) can cover it.
+  return createPortal(
     <div class="fixed inset-0 z-40 flex justify-end" onClick={onClose}>
       <div class="absolute inset-0 bg-black/55 drawer-fade" />
       <div
@@ -135,7 +161,8 @@ export function Drawer({ open, onClose, title, children, wide }) {
         </div>
         <div class="scroll-y flex-1 p-4 safe-bottom">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -171,10 +198,10 @@ export function Empty({ children, icon: Icon, title }) {
 export function Section({ title, right, note, children, class: cls = "", pad = true }) {
   return (
     <section class={`leaf mb-4 ${cls}`}>
-      <div class="bar">
+      <div class="bar flex-wrap gap-y-1.5">
         <h3 class="flex-1 min-w-0 truncate">{title}</h3>
         {note && <span class="bar-note">{note}</span>}
-        {right && <div class="flex items-center gap-1.5 shrink-0 normal-case tracking-normal font-sans text-ink">{right}</div>}
+        {right && <div class="flex flex-wrap items-center gap-1.5 shrink-0 max-w-full normal-case tracking-normal font-sans text-ink">{right}</div>}
       </div>
       <div class={pad ? "p-3" : ""}>{children}</div>
     </section>

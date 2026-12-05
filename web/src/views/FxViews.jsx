@@ -1,4 +1,5 @@
 // Scene sub-tabs for the GM's effect modules: FXMaster weather and a Sequencer (JB2A / psfx) effect browser.
+import { pretty } from "../lib/fxNames.js";
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
   CloudRain, CloudDrizzle, CloudLightning, Tornado, CloudSnow, Snowflake, CloudHail, CloudFog, Cloud, CloudSun,
@@ -86,24 +87,22 @@ function TokenChooser({ at }) {
     if (onTargets) act("token.target", { tokenId: id, on: true, releaseOthers: true });
     else act("token.control", { tokenId: id });
   };
+  const ids = onTargets ? s.targets.map((t) => t.id) : s.selected.map((t) => t.tokenId);
+  // One control: shows who it plays on now, and picking another token selects (or targets) it.
   return (
-    <div class="flex flex-wrap items-center gap-2">
-      <span class="inline-flex items-center gap-1.5 rounded-[3px] border border-rule-strong bg-leaf px-2 min-h-10 text-sm font-semibold max-w-full">
-        {onTargets ? <Crosshair size={15} aria-hidden="true" /> : <MousePointerClick size={15} aria-hidden="true" />}
-        <span class="truncate">On: {current.length ? current.join(", ") : onTargets ? "no targets" : "nothing selected"}</span>
-      </span>
-      {s.tokens.length > 0 && (
-        <select class="inp !w-auto !min-h-10 !py-1 text-sm" aria-label={onTargets ? "Target a token" : "Select a token"} value=""
-          onChange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ""; choose(v); }}>
-          <option value="">{onTargets ? "Target a token…" : "Select a token…"}</option>
-          {s.tokens.map((t) => <option key={t.id} value={t.id}>{t.name}{t.hidden ? " (hidden)" : ""}</option>)}
-        </select>
-      )}
-    </div>
+    <label class="inline-flex flex-wrap items-center gap-2 text-sm font-semibold">
+      {onTargets ? <Crosshair size={15} aria-hidden="true" /> : <MousePointerClick size={15} aria-hidden="true" />}
+      <span>Plays on</span>
+      <select class="inp !w-auto max-w-[18rem] !min-h-10 !py-1 text-sm" aria-label={onTargets ? "Plays on: the targeted token. Pick one to target it" : "Plays on: the selected token. Pick one to select it"}
+        value={ids.length === 1 ? ids[0] : ""} onChange={(e) => choose(e.currentTarget.value)}>
+        <option value="">{current.length > 1 ? `${current.length} tokens (${current.slice(0, 2).join(", ")}${current.length > 2 ? "…" : ""})` : onTargets ? "No target: pick one" : "Nothing selected: pick one"}</option>
+        {s.tokens.map((t) => <option key={t.id} value={t.id}>{t.name}{t.hidden ? " (hidden)" : ""}</option>)}
+      </select>
+    </label>
   );
 }
 
-const pretty = (path) => path.split(".").slice(1).join(" › ").replace(/_/g, " ");
+
 
 export function Effects() {
   const caps = state.value.capabilities ?? {};

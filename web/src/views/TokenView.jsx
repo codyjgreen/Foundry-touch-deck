@@ -10,7 +10,7 @@ import { HoldButton } from "../components/DeckButton.jsx";
 import { PileContents } from "../components/PileContents.jsx";
 import { request } from "../net/socket.js";
 import { actNow, conditionKey } from "../lib/optimistic.js";
-import { applyDamage, applyWithUndo } from "../lib/damage.js";
+import { applyDamage, applyWithUndo, undoDamage } from "../lib/damage.js";
 import { openGroupDamage } from "../components/GroupDamage.jsx";
 import { nextUp, duplicateGroups, hpBand } from "../lib/combat.js";
 
@@ -95,16 +95,42 @@ function TokenPicker() {
  * mode "select": tap selects it, hold targets it. mode "target": tap targets / untargets it.
  */
 function QuickPick({ mode, bare }) {
-  const groups = duplicateGroups(state.value.tokens ?? []);
-  if (!groups.length) return null;
+  const [expanded, setExpanded] = useState({}); // group name -> show every chip
+  const [showHidden, setShowHidden] = useState(false); // groups where every token is hidden
+  const [open, setOpen] = useState(false); // Targets panel: show groups with no target yet
+  const all = duplicateGroups(state.value.tokens ?? []);
+  if (!all.length) return null;
+  const targeted = new Set((state.value.targets ?? []).map((t) => t.id));
+  const hiddenGroups = all.filter((g) => g.tokens.every((t) => t.hidden));
+  let groups = showHidden ? all : all.filter((g) => !hiddenGroups.includes(g));
+  const hasTarget = (g) => g.tokens.some((t) => targeted.has(t.id));
+  if (mode === "target" && !open) groups = groups.filter(hasTarget);
+  const LIMIT = 12;
   const body = (
     <div class={bare ? "px-3 py-2 border-b border-rule bg-leaf-2 flex flex-col gap-2" : "p-3 flex flex-col gap-3"}>
-      {groups.map((g) => (
-        <div key={g.name} class="flex flex-wrap items-center gap-1.5" role="group" aria-label={g.name}>
-          <span class="text-sm font-semibold text-ink-2 mr-1 min-w-24 truncate">{g.name}</span>
-          {g.tokens.map((t) => <QuickChip key={t.id} t={t} name={g.name} mode={mode} />)}
-        </div>
-      ))}
+      {mode === "target" && (
+        <button type="button" class="press self-start inline-flex items-center gap-1.5 text-sm font-semibold text-ink-2 min-h-9" aria-expanded={open} onClick={() => setOpen(!open)}>
+          <Crosshair size={15} aria-hidden="true" />{open ? "Hide quick target" : `Quick target · ${all.length - hiddenGroups.length} group${all.length - hiddenGroups.length === 1 ? "" : "s"}`}
+        </button>
+      )}
+      {groups.map((g) => {
+        const many = g.tokens.length > LIMIT && !expanded[g.name];
+        // Keep targeted chips visible even when the group is folded.
+        const shown = many ? [...g.tokens.slice(0, LIMIT), ...g.tokens.slice(LIMIT).filter((t) => targeted.has(t.id))] : g.tokens;
+        return (
+          <div key={g.name} class="flex flex-wrap items-center gap-1.5" role="group" aria-label={g.name}>
+            <span class="text-sm font-semibold text-ink-2 mr-1 min-w-24 truncate">{g.name}</span>
+            {shown.map((t) => <QuickChip key={t.id} t={t} name={g.name} mode={mode} />)}
+            {many && <button type="button" class="press h-12 px-3 rounded border border-rule text-sm font-semibold text-ink-2" onClick={() => setExpanded({ ...expanded, [g.name]: true })}
+              aria-label={`Show all ${g.tokens.length} ${g.name}`}>+{g.tokens.length - shown.length}</button>}
+          </div>
+        );
+      })}
+      {hiddenGroups.length > 0 && (mode !== "target" || open) && (
+        <button type="button" class="press self-start inline-flex items-center gap-1.5 text-sm text-ink-2 min-h-9" onClick={() => setShowHidden(!showHidden)}>
+          <EyeOff size={15} aria-hidden="true" />{showHidden ? "Hide the groups of hidden tokens" : `Show ${hiddenGroups.length} group${hiddenGroups.length === 1 ? "" : "s"} of hidden tokens`}
+        </button>
+      )}
     </div>
   );
   return bare ? body : <Section title="Quick pick" note={mode === "select" ? "tap to select · hold to target" : null} pad={false}>{body}</Section>;
@@ -124,9 +150,10 @@ function QuickChip({ t, name, mode }) {
     <button type="button" {...handlers} aria-pressed={mode === "target" ? targeted : selected}
       aria-label={`${name} ${t.n}${t.hp ? `, ${t.hp[0]} of ${t.hp[1]} HP` : ""}${band === "down" ? ", down" : ""}${targeted ? ", targeted" : ""}${t.hidden ? ", hidden" : ""}`}
       class={`press relative w-12 h-12 rounded border num text-xl select-none overflow-hidden flex items-center justify-center
-        ${targeted ? "bg-ox text-ox-ink border-ox" : selected ? "bg-ink text-leaf border-ink" : "bg-leaf border-rule-strong"}
-        ${band === "down" ? "opacity-50 line-through" : ""} ${t.hidden ? "border-dashed" : ""} ${holding ? "brightness-90" : ""}`}>
+        ${targeted ? "bg-ox text-ox-ink border-ox" : selected && mode !== "target" ? "bg-ink text-leaf border-ink" : "bg-leaf border-rule-strong"}
+        ${band === "down" ? "opacity-50 line-through" : ""} ${t.hidden ? "border-dashed text-ink-2" : ""} ${holding ? "brightness-90" : ""}`}>
       {t.n}
+      {t.hidden && <EyeOff size={11} class="absolute top-0.5 right-0.5 opacity-80" aria-hidden="true" />}
       {band && <span class={`absolute inset-x-0 bottom-0 h-1.5 ${BAND[band]}`} style={{ width: `${Math.max(0, Math.min(1, t.hp[0] / t.hp[1])) * 100}%` }} aria-hidden="true" />}
     </button>
   );
@@ -722,7 +749,11 @@ function HpAdjust({ t }) {
   const n = Number(amount) || 0;
   const apply = (sign) => {
     if (!n) return;
-    act("actor.hp", { tokenId: t.tokenId, delta: sign * Math.abs(n) }, { success: `${t.name} ${sign < 0 ? "−" : "+"}${Math.abs(n)} HP` });
+    act("actor.hp", { tokenId: t.tokenId, delta: sign * Math.abs(n) }).then((d) => {
+      if (!d) return;
+      const text = `${t.name} ${sign < 0 ? "−" : "+"}${Math.abs(n)} HP${d.value != null && d.max != null ? ` → ${d.value}/${d.max}` : ""}`;
+      toast(text, "ok", 2400, d.undoId ? { label: "Undo", run: () => undoDamage(d.undoId) } : null);
+    });
   };
   return (
     <div class="flex items-center gap-1.5 ml-auto">
@@ -766,6 +797,12 @@ function CombatPanel() {
   // "Next" = where Foundry's Next turn will land (lib/combat.js mirrors Combat#nextTurn).
   const upNext = nextUp(c);
   const nextId = upNext && upNext.id !== c?.current ? upNext.id : null;
+  // Phones: a short vertical list (about five rows); tablets in portrait: a sideways strip. Either way, keep whoever's turn it is in view.
+  const listRef = useRef(null);
+  useEffect(() => {
+    const el = listRef.current?.querySelector("[data-now]");
+    el?.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  }, [c?.current, c?.round]);
   return (
     <aside class="leaf min-w-0 lg:sticky lg:top-3 overflow-hidden" aria-label="Initiative">
       <div class="bar">
@@ -773,11 +810,11 @@ function CombatPanel() {
         <span class="bar-note">{c ? (c.started ? `Round ${c.round}` : "Not started") : "No combat"}</span>
       </div>
       {c?.combatants?.length ? (
-        <ol class="ruled max-lg:flex max-lg:overflow-x-auto max-lg:no-scrollbar">
+        <ol ref={listRef} class="ruled max-sm:max-h-[17rem] max-sm:overflow-y-auto sm:max-lg:flex sm:max-lg:overflow-x-auto sm:max-lg:no-scrollbar">
           {c.combatants.map((x) => {
             const now = x.id === c.current && c.started;
             return (
-              <li key={x.id} class={`flex items-stretch max-lg:min-w-72 max-lg:shrink-0 max-lg:border-t-0 max-lg:border-r max-lg:border-rule ${now ? "bg-ox text-ox-ink" : ""}`}>
+              <li key={x.id} data-now={now ? "1" : undefined} class={`flex items-stretch sm:max-lg:min-w-72 sm:max-lg:shrink-0 sm:max-lg:border-t-0 sm:max-lg:border-r sm:max-lg:border-rule ${now ? "bg-ox text-ox-ink" : ""}`}>
                 <InitEdit x={x} now={now} />
                 <CombatantButton x={x} now={now} next={x.id === nextId} />
                 {x.boss?.leg && <LegendaryChip x={x} now={now} />}

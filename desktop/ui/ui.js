@@ -31,6 +31,7 @@ function render(next) {
     p.textContent = online ? `Connected: ${s.bridge.user ?? "GM"} in ${s.bridge.world ?? "the world"}${s.bridge.module ? ` (module ${s.bridge.module})` : ""}.` : "Not connected yet. Open your world in a browser on this computer, logged in as the GM, with the Touch Deck module on.";
     $("foundryText").append(p);
     $("relayUrl").textContent = `ws://127.0.0.1:${s.port}/ws`;
+    $("manifest").textContent = s.manifest ?? "";
   }
 
   const u = s.update;
@@ -63,6 +64,7 @@ $("retry").onclick = () => act("restart");
 $("restart").onclick = () => act("restart");
 $("copy").onclick = () => { act("copy", s?.urls[0]); $("copy").textContent = "Copied"; setTimeout(() => { $("copy").textContent = "Copy address"; }, 1500); };
 $("open").onclick = () => act("openDeck");
+$("copyManifest").onclick = () => { act("copy", "https://github.com/codyjgreen/Foundry-touch-deck/releases/latest/download/module.json"); $("copyManifest").textContent = "Copied"; setTimeout(() => { $("copyManifest").textContent = "Copy the GitHub manifest URL"; }, 1500); };
 $("folder").onclick = $("folder2").onclick = () => act("openFolder");
 $("check").onclick = () => act("check");
 $("install").onclick = () => { $("install").disabled = true; $("install").textContent = "Restarting…"; act("install"); };

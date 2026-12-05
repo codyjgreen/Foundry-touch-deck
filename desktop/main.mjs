@@ -90,7 +90,7 @@ function setupUpdates() {
   autoUpdater.on("update-downloaded", (i) => {
     setUpdate({ state: "ready", version: i.version, notes: typeof i.releaseNotes === "string" ? stripHtml(i.releaseNotes).slice(0, 600) : null });
     if (Notification.isSupported()) {
-      const n = new Notification({ title: "Foundry Touch Deck update ready", body: `Version ${i.version} is downloaded. Restart the relay from the tray when it suits you.`, icon: ICON });
+      const n = new Notification({ title: "Foundry Touch Deck update ready", body: `Version ${i.version} is downloaded. Choose "Restart and update" in this window or "Restart to update" in the tray when it suits you.`, icon: ICON });
       n.on("click", () => showWindow());
       n.show();
     }
@@ -147,6 +147,7 @@ function snapshot() {
     pin: relay?.cfg.pin ?? null,
     urls: relay?.urls ?? [],
     byName: relay?.byName ?? null,
+    manifest: relay ? `${relay.urls[0] ?? `http://localhost:${relay.cfg.port}`}/module/module.json` : null,
     qr,
     bridge: st?.bridge ?? null,
     decks: st?.decks ?? 0,

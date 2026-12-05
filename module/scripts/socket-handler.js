@@ -78,7 +78,9 @@ export class Bridge {
             await game.settings.set(MODULE_ID, "secret", "");
             return;
           }
-          ui.notifications.error(game.i18n.localize("FTD.BadSecret"));
+          // Say what actually happened (a wrong secret re-pairs quietly above).
+          const key = { BRIDGE_NOT_LOCAL: "FTD.BridgeNotLocal", PAIRING_DISABLED: "FTD.PairingDisabled" }[msg.error] ?? "FTD.RelayRefused";
+          ui.notifications.error(game.i18n.format(key, { error: msg.error ?? "?" }));
           this.stopped = true;
           this.setStatus("error");
           return;

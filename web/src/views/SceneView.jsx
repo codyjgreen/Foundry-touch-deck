@@ -1,8 +1,9 @@
 // Scene: doors, lights, audio, triggers, weather, effects and scenes, each a leaf of the screen.
-import { useState, useMemo } from "preact/hooks";
+import { useState, useMemo, useEffect } from "preact/hooks";
 import {
   DoorOpen, DoorClosed, Lock, EyeOff, LocateFixed, Lightbulb, LightbulbOff, Play, Square, Volume2, VolumeX,
   Zap, ChevronDown, ChevronUp, Map as MapIcon, Eye, Music,
+  RefreshCw,
 } from "lucide-preact";
 import { state, act, distFromSelected } from "../store.js";
 import { actNow } from "../lib/optimistic.js";
@@ -35,7 +36,7 @@ export function SceneView() {
     <div class="p-3">
       <div class="flex flex-wrap items-center gap-3 mb-3">
         <h2 class="cap text-[1.75rem] leading-none flex-1 truncate">{s.scene.name}</h2>
-        <Segmented label="Scene section" value={sub} onChange={choose} options={tabs} class="max-w-full overflow-x-auto no-scrollbar" />
+        <Segmented label="Scene section" value={sub} onChange={choose} options={tabs} scroll />
       </div>
       {sub === "moods" && <MoodsView />}
       {sub === "doors" && <Doors />}
@@ -348,6 +349,12 @@ function TitleCard({ scene, onClose }) {
 }
 
 function Scenes() {
+  // Big scenes take Foundry a few seconds to draw: the button says so until the deck sees the new scene.
+  const [opening, setOpening] = useState(null);
+  const viewedNow = state.value.scene?.id;
+  useEffect(() => { if (opening && viewedNow === opening) setOpening(null); }, [viewedNow, opening]);
+  useEffect(() => { if (!opening) return undefined; const t = setTimeout(() => setOpening(null), 20_000); return () => clearTimeout(t); }, [opening]);
+  const view = async (sc) => { setOpening(sc.id); const r = await act("scene.view", { sceneId: sc.id }); if (!r && state.value.scene?.id !== sc.id) setOpening(null); };
   const s = state.value;
   const [card, setCard] = useState(null);
   const [q, setQ] = useState("");
@@ -369,7 +376,9 @@ function Scenes() {
             <div class="p-2">
               <div class="font-semibold truncate">{sc.name}</div>
               <div class="flex gap-1.5 mt-2">
-                <Btn size="sm" class="flex-1" onClick={() => act("scene.view", { sceneId: sc.id })}><Eye size={16} aria-hidden="true" />View</Btn>
+                <Btn size="sm" class="flex-1" disabled={opening === sc.id} aria-busy={opening === sc.id} onClick={() => view(sc)}>
+                  {opening === sc.id ? <><RefreshCw size={16} class="animate-spin motion-reduce:animate-none" aria-hidden="true" />Opening…</> : <><Eye size={16} aria-hidden="true" />View</>}
+                </Btn>
                 {!sc.active && <HoldButton tone="amber" class="flex-1" onConfirm={() => act("scene.activate", { sceneId: sc.id }, { success: `Activated ${sc.name}` })}>Hold: activate</HoldButton>}
               </div>
               {s.capabilities?.transitions && <Btn size="sm" class="w-full mt-1.5" onClick={() => setCard(sc)}>Title card…</Btn>}

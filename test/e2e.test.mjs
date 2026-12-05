@@ -1265,3 +1265,34 @@ test("setup.inspect lists known modules with their state, JB2A groups only with 
   assert.equal(d.jb2a, null, "no JB2A in the fake world");
   assert.equal(d.tmfxPresets, null);
 });
+
+test("fix pass: Dmg/Heal on the selected token can be undone; hidden tokens roll GM-only; party roll explains failures", async () => {
+  const gob = fake.tokenActor;
+  gob.system.attributes.hp.value = 21;
+  const d = await call("actor.hp", { tokenId: "tok1", delta: -5 });
+  assert.equal(gob.system.attributes.hp.value, 16);
+  assert.ok(d.undoId, "an undo id comes back");
+  await call("damage.undo", { undoId: d.undoId });
+  assert.equal(gob.system.attributes.hp.value, 21, "Undo put the HP back");
+
+  const { hiddenAwareMode } = await import("../module/scripts/compat.js");
+  assert.equal(hiddenAwareMode("public", { document: { hidden: true } }), "gm");
+  assert.equal(hiddenAwareMode("blind", { document: { hidden: true } }), "blind");
+  assert.equal(hiddenAwareMode("public", { document: { hidden: false } }), "public");
+
+  await assert.rejects(call("party.roll", { actorIds: ["ghost"], kind: "skill", key: "prc" }), /couldn't be found|None of the party/);
+});
+
+test("fix pass: the automatic party guess skips props with no hit points", async () => {
+  const { partyActors } = await import("../module/scripts/state.js");
+  const prop = { id: "prop1", name: "Pantry", type: "character", hasPlayerOwner: true, system: { attributes: { hp: { value: 0, max: 0 } } }, items: [], statuses: new Set() };
+  const users = [...game.users.values()];
+  const player = users.find((u) => !u.isGM);
+  const was = player.character;
+  player.character = null;
+  game.actors.set("prop1", prop);
+  try {
+    const names = partyActors().map((a) => a.name);
+    assert.ok(!names.includes("Pantry"), names.join(","));
+  } finally { player.character = was; game.actors.delete("prop1"); }
+});

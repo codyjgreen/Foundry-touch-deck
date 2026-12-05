@@ -17,6 +17,14 @@ export function messageOptions(mode) {
 }
 
 /** Value to pass where a system still asks for "rollMode" (dnd5e 6 accepts v14 mode keys). */
+/** A hidden token's rolls stay GM-only unless the GM already chose Blind or Self (players can't see the creature). */
+export function hiddenAwareMode(mode, token) {
+  const hidden = !!(token?.document?.hidden ?? token?.hidden);
+  if (!hidden) return mode;
+  const m = normalizeMode(mode);
+  return m === "blind" || m === "self" || m === "gm" ? mode : "gm";
+}
+
 export function systemRollMode(mode) {
   const m = normalizeMode(mode);
   return CONFIG.ChatMessage?.modes && m in CONFIG.ChatMessage.modes ? m : LEGACY_ROLL_MODES[m];

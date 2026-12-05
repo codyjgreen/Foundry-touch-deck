@@ -143,6 +143,10 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 .safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
 .scroll-y { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .no-scrollbar { scrollbar-width: none; } .no-scrollbar::-webkit-scrollbar { display: none; }
+/* Sideways-scrolling rows fade the edge that hides more (data-fade set by useEdgeFade). */
+.edge-fade[data-fade="r"] { mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent); }
+.edge-fade[data-fade="l"] { mask-image: linear-gradient(to left, #000 calc(100% - 2rem), transparent); }
+.edge-fade[data-fade="lr"] { mask-image: linear-gradient(to right, transparent, #000 2rem, #000 calc(100% - 2rem), transparent); }
 
 /* Condensed caps: section bars, tab labels, big numbers. */
 .cap { font-family: var(--font-cond); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }

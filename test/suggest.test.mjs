@@ -173,3 +173,10 @@ test("module suggestions: spell effects (JB2A groups), loot and rewards, token F
   const { ICONS } = await import("../web/src/lib/icons.js").catch(() => ({ ICONS: null }));
   if (ICONS) for (const bs of Object.values(out)) for (const b of bs) assert.ok(ICONS[b.icon.replace("lucide:", "")], b.icon);
 });
+
+test("effect names read like names: sizes dropped, first word capitalised", async () => {
+  const { pretty } = await import("../web/src/lib/fxNames.js");
+  assert.equal(pretty("jb2a.healing_generic.200px.red"), "Healing generic · red");
+  assert.equal(pretty("jb2a.fireball.explosion.orange"), "Fireball · explosion · orange");
+  assert.equal(pretty("odd"), "odd");
+});

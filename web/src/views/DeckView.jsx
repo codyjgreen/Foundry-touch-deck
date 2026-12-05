@@ -8,7 +8,7 @@ import {
 import { deck, state, act, toast, deckPage, setDeckPage, deckEditing, follow, setFollow, profile, setProfile, bridge } from "../store.js";
 import { layoutsFor } from "../lib/layouts.js";
 import { DeckButton, HoldButton, runButton } from "../components/DeckButton.jsx";
-import { Btn, Drawer, Empty, Segmented, IconGrid, ColorRow, thumb } from "../components/ui.jsx";
+import { Btn, Drawer, Empty, Segmented, IconGrid, ColorRow, thumb, useEdgeFade } from "../components/ui.jsx";
 import { ActionForm } from "../components/ActionForm.jsx";
 import { SequenceEditor } from "../components/SequenceEditor.jsx";
 import { catalogFor } from "../lib/catalog.js";
@@ -30,6 +30,7 @@ export function DeckView() {
   const setEditing = (v) => { deckEditing.value = v; };
   useEffect(() => () => { deckEditing.value = false; }, []); // leaving the tab ends editing, so following resumes
   const [wizard, setWizard] = useState(false);
+  const pagesFade = useEdgeFade();
   const [wizardFirstRun, setWizardFirstRun] = useState(false);
   const openWizard = (firstRun) => { setWizardFirstRun(!!firstRun); setWizard(true); };
   const [library, setLibrary] = useState(false);
@@ -188,7 +189,7 @@ export function DeckView() {
   return (
     <div class="p-3">
       <div class="flex items-end gap-2 border-b-2 border-ink mb-3">
-        <div class="flex items-end gap-1 overflow-x-auto no-scrollbar flex-1 min-w-0" role="tablist" aria-label="Deck pages">
+        <div ref={pagesFade} class="flex items-end gap-1 overflow-x-auto no-scrollbar edge-fade flex-1 min-w-0" role="tablist" aria-label="Deck pages">
           {pages.map((p) => (
             <button type="button" role="tab" aria-selected={page?.id === p.id} key={p.id} onClick={() => selectPage(p.id)}
               class={`press shrink-0 rounded-t px-4 min-h-11 cap text-lg inline-flex items-center gap-1.5 ${page?.id === p.id ? "bg-ink text-leaf" : "text-ink-2 hover:bg-leaf-2"}`}>

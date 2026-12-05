@@ -427,6 +427,13 @@ export function partySource() {
   return "scene";
 }
 
+/** Guessing only: a "character" with no hit points is a prop (a chest, a pantry), not a party member. */
+function looksLikeAHero(actor) {
+  let hp = null;
+  try { hp = getAdapter().hp(actor, null); } catch { hp = null; }
+  return !hp || (Number(hp.max) || 0) > 0;
+}
+
 export function partyActors() {
   // 1. The GM's own choice wins (stable across scenes).
   const chosen = chosenPartyIds().map((id) => game.actors.get(id)).filter(Boolean);
@@ -440,11 +447,14 @@ export function partyActors() {
     if (a?.type === "character" && a.hasPlayerOwner && !assigned.has(a.id) && t.document.actorLink) assigned.set(a.id, game.actors.get(a.id) ?? a);
   }
   if (assigned.size) return [...assigned.values()].slice(0, 16);
-  const owned = game.actors.filter((a) => a.type === "character" && a.hasPlayerOwner);
+  const owned = game.actors.filter((a) => a.type === "character" && a.hasPlayerOwner && looksLikeAHero(a));
   if (owned.length) return owned.slice(0, 16);
   // Nobody assigned or owning anything yet (fresh/test world): PCs with a token on this scene.
   const onScene = new Map();
-  for (const t of canvas?.tokens?.placeables ?? []) if (t.actor?.type === "character") onScene.set(t.actor.id, game.actors.get(t.actor.id) ?? t.actor);
+  for (const t of canvas?.tokens?.placeables ?? []) {
+    if (t.actor?.type !== "character" || t.document?.hidden || !looksLikeAHero(t.actor)) continue;
+    onScene.set(t.actor.id, game.actors.get(t.actor.id) ?? t.actor);
+  }
   return [...onScene.values()].slice(0, 16);
 }
 

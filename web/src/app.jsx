@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import { conn, bridge, state, tab, setTab, loginError, rollPrefs, setRollPrefs, deck, pairs, act, partyResults, queued, activity, activityTick } from "./store.js";
 import { login, connect } from "./net/socket.js";
-import { Toasts, Segmented, Btn, Img, Drawer } from "./components/ui.jsx";
+import { Toasts, Segmented, Btn, Img, Drawer, useEdgeFade } from "./components/ui.jsx";
 import { LayoutGrid, Swords, Users, Dices, Map as MapIcon, BookOpen, Sun, Moon, SunMoon, Lock, RotateCcw, ChevronUp, ChevronDown, Zap, Link2, Share, Delete, ArrowRight } from "lucide-preact";
 import { themePref, cycleTheme } from "./lib/theme.js";
 import { DeckButton } from "./components/DeckButton.jsx";
@@ -79,9 +79,10 @@ function PartyResults() {
 /** The leaf tabs of the screen, with the latest roll pinned at the right end. */
 function TabStrip() {
   const unread = unreadRolls();
+  const fade = useEdgeFade();
   return (
     <nav class="flex items-end gap-1 px-2 pt-1.5 bg-ground border-b-2 border-ink" aria-label="Main">
-      <div class="flex items-end gap-1 overflow-x-auto no-scrollbar" role="tablist" aria-label="Sections"
+      <div ref={fade} class="flex items-end gap-1 overflow-x-auto no-scrollbar edge-fade" role="tablist" aria-label="Sections"
         onKeyDown={(e) => {
           // Arrow keys move between tabs, as the tab pattern expects.
           if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
@@ -283,9 +284,10 @@ function Hotbar() {
   const choose = (m) => { setPick(m); localStorage.setItem("ftd.hotbarMode", m); };
   const turn = (d) => { const p = ((page - 1 + d + 5) % 5) + 1; setPage(p); localStorage.setItem("ftd.hotbarPage", String(p)); };
   const showFoundry = mode === "foundry" && macros.length > 0;
+  const fade = useEdgeFade();
   return (
     <div class="flex gap-2 px-3 pt-2 pb-2 border-t-2 border-ink bg-leaf items-center safe-bottom">
-      <div class="flex gap-2 overflow-x-auto flex-1 min-w-0">
+      <div ref={fade} class="flex gap-2 overflow-x-auto no-scrollbar edge-fade flex-1 min-w-0">
         {showFoundry || !items.length ? <FoundryHotbar macros={macros} page={page} turn={turn} /> : items.map((b) => <DeckButton key={b.id} button={b} compact />)}
       </div>
       {items.length > 0 && macros.length > 0 && (

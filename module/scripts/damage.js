@@ -10,6 +10,9 @@ const UNDO_TTL = 30 * 60 * 1000;
 const undoStore = new Map(); // id -> { at, rows: [{ actorUuid, tokenId, name, before, after }] }
 let undoSeq = 0;
 
+/** Same undo store for other HP changes (the Token tab's Dmg/Heal box). Returns an undo id or null. */
+export function rememberHpChange(rows) { return remember(rows); }
+
 function remember(rows) {
   if (!rows.length) return null;
   const now = Date.now();
