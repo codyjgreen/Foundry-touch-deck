@@ -636,10 +636,11 @@ const params0 = (text) => { try { return JSON.parse(text || "{}"); } catch { ret
 /** Why a key can't be saved yet (no action, or a picked thing still missing), or null. */
 function unconfigured(b, entry, params) {
   if (!b.action) return "Choose what the key does first.";
-  if (!entry?.picker || entry.local) return null;
-  // The thing the picker fills (table, playlist, token…): at least one of its id/name params must be set.
-  const keys = Object.keys(entry.params ?? {}).filter((k) => entry.params[k] === "" && /(^id$|Id$|^name$|^group$|^text$)/.test(k));
+  if (!entry || entry.local || entry.editor) return null;
+  // The thing the key works on (table, playlist, journal, door tag…), picked or typed: at least one must be set.
+  const keys = Object.keys(entry.params ?? {}).filter((k) => entry.params[k] === "" && /(^id$|Id$|^name$|^group$|^text$|^tag$)/.test(k));
   if (!keys.length || keys.some((k) => params[k] != null && params[k] !== "") || (params.id != null && params.id !== "")) return null;
+  if (!entry.picker) return `Fill in ${keys.includes("tag") ? "the tag" : "the name"} first, so the key knows what to work on.`;
   return `Pick a ${entry.picker === "lightTag" ? "light group" : entry.picker} first, so the key knows what to work on.`;
 }
 

@@ -53,12 +53,15 @@ export function validDecks(doc) {
   if (!isObj(doc) || !Array.isArray(doc.pages) || !Array.isArray(doc.hotbar ?? [])) return false;
   const pageIds = new Set();
   const keyOk = (b) => isObj(b) && (b.id == null || typeof b.id === "string") && (b.action == null || typeof b.action === "string");
-  if (!(doc.hotbar ?? []).every(keyOk)) return false;
+  // Key ids must be unique within a list (edits find keys by id).
+  const uniqueIds = (list) => { const seen = new Set(); return list.every((b) => b.id == null || (!seen.has(b.id) && seen.add(b.id))); };
+  if (!(doc.hotbar ?? []).every(keyOk) || !uniqueIds(doc.hotbar ?? [])) return false;
   for (const p of doc.pages) {
     if (!isObj(p) || !Array.isArray(p.buttons ?? [])) return false;
     // Page ids must be unique (pages are found by id), and every key must be an object.
     if (p.id != null) { if (typeof p.id !== "string" || pageIds.has(p.id)) return false; pageIds.add(p.id); }
-    if (!(p.buttons ?? []).every(keyOk)) return false;
+    if (!(p.buttons ?? []).every(keyOk) || !uniqueIds(p.buttons ?? [])) return false;
+    if (p.name != null && typeof p.name !== "string") return false;
     if (p.scenes != null && !isStrList(p.scenes)) return false;
     if (p.sceneNames != null && !isStrList(p.sceneNames)) return false;
     if (p.hideOffScene != null && typeof p.hideOffScene !== "boolean") return false;

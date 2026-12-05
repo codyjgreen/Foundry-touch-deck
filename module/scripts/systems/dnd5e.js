@@ -141,8 +141,8 @@ export class Dnd5eAdapter extends BaseAdapter {
     // An unknown key would otherwise roll a bare d20 with no bonus and look like a real result.
     const abilities = CONFIG.DND5E?.abilities ?? {};
     const skills = CONFIG.DND5E?.skills ?? {};
-    if ((kind === "save" || kind === "ability") && !(key in abilities)) throw new ActionError("BAD_PARAMS", `"${key}" isn't an ability here. Use one of: ${Object.keys(abilities).join(", ")}.`);
-    if (kind === "skill" && !(key in skills)) throw new ActionError("BAD_PARAMS", `"${key}" isn't a skill here. Use one of: ${Object.keys(skills).join(", ")}.`);
+    if ((kind === "save" || kind === "ability") && !Object.hasOwn(abilities, String(key))) throw new ActionError("BAD_PARAMS", `"${key}" isn't an ability here. Use one of: ${Object.keys(abilities).join(", ")}.`);
+    if (kind === "skill" && !Object.hasOwn(skills, String(key))) throw new ActionError("BAD_PARAMS", `"${key}" isn't a skill here. Use one of: ${Object.keys(skills).join(", ")}.`);
     switch (kind) {
       case "skill": return actor.rollSkill({ ...config, skill: key }, dialog, message);
       case "save": return actor.rollSavingThrow({ ...config, ability: key }, dialog, message);

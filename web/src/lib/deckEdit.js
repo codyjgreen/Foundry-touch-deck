@@ -15,8 +15,21 @@ export function saveErrorText(e) {
   return e?.message || "Couldn't save the deck.";
 }
 
+/** Older decks (or imports) may repeat a key id within a list; the relay now refuses that, so re-id the repeats. */
+function fixKeyIds(doc) {
+  for (const list of [doc.hotbar ?? [], ...(doc.pages ?? []).map((p) => p?.buttons ?? [])]) {
+    const seen = new Set();
+    for (const b of list) {
+      if (!b || typeof b !== "object" || b.id == null) continue;
+      if (seen.has(b.id)) b.id = uid();
+      seen.add(b.id);
+    }
+  }
+  return doc;
+}
+
 export async function save(next) {
-  try { deck.value = await request("deck.save", { doc: next }); return true; }
+  try { deck.value = await request("deck.save", { doc: fixKeyIds(next) }); return true; }
   catch (e) {
     toast(saveErrorText(e), "error", 5000);
     if (e.code === "CONFLICT") deck.value = await request("deck.get");

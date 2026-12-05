@@ -81,4 +81,10 @@ test("page ids are unique and every key is an object", () => {
   assert.equal(validDecks(nullKey), false, "null key");
   const badHot = base(); badHot.hotbar = ["x"];
   assert.equal(validDecks(badHot), false, "string in hotbar");
+  const dupKey = base(); dupKey.pages = [{ id: "a", name: "A", buttons: [{ id: "k", action: "x" }, { id: "k", action: "y" }] }];
+  assert.equal(validDecks(dupKey), false, "duplicate key ids on a page");
+  const numName = base(); numName.pages = [{ id: "a", name: 5, buttons: [] }];
+  assert.equal(validDecks(numName), false, "page name must be a string");
+  const sameIdTwoPages = base(); sameIdTwoPages.pages = [{ id: "a", name: "A", buttons: [{ id: "k" }] }, { id: "b", name: "B", buttons: [{ id: "k" }] }];
+  assert.equal(validDecks(sameIdTwoPages), true, "the same key id on different pages is fine");
 });

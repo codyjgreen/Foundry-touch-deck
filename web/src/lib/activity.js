@@ -50,6 +50,8 @@ export function createActivity({ max = ACTIVITY_MAX, now = () => Date.now(), sto
     request(action, params, { ok, ms, code, message }) {
       if (ok && QUIET_OK.has(action)) return;
       const p = summarize(params);
+      // "Already rolled" is a question for the GM (Roll again?), not a failure.
+      if (!ok && code === "ALREADY_ROLLED") return api.push("action", `${action}${p ? ` ${p}` : ""}: asked before re-rolling`, { ms });
       if (ok) api.push("action", `${action}${p ? ` ${p}` : ""}`, { ms });
       else api.push("error", `${action}${p ? ` ${p}` : ""}: ${code ?? "ERROR"} ${message ?? ""}`.trim(), { ms, code });
     },
