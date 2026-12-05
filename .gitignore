@@ -8,3 +8,9 @@ dist/
 .DS_Store
 .demo-data/
 relay/data/img-cache/
+
+# local agent skills (Impeccable design guidance)
+.claude/
+# Impeccable scratch (sketches, questions, review screenshots); keep design.json
+.impeccable/*
+!.impeccable/design.json

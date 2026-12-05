@@ -3,6 +3,7 @@ import { useMemo } from "preact/hooks";
 import { toasts } from "../store.js";
 import { sanitizeHtml } from "../lib/sanitize.js";
 import { thumb } from "../lib/thumb.js";
+import { X } from "lucide-preact";
 export { thumb };
 
 /** Tap does one thing, press-and-hold (~0.45 s) another. Spread `handlers` on a button. */
@@ -26,48 +27,59 @@ export function useTapHold({ onTap, onHold, ms = 450 }) {
   };
 }
 
-// Full class strings so Tailwind can see them at build time.
+// Full class strings so Tailwind can see them at build time. Key faces of the GM screen:
+// plain stock, the oxblood second ink, brass, and a few print inks for user-coloured keys.
 export const COLORS = {
-  slate: "bg-slate-700 border-slate-500",
-  red: "bg-red-800 border-red-500",
-  amber: "bg-amber-700 border-amber-400",
-  emerald: "bg-emerald-800 border-emerald-500",
-  sky: "bg-sky-800 border-sky-500",
-  indigo: "bg-indigo-800 border-indigo-500",
-  violet: "bg-violet-800 border-violet-500",
-  pink: "bg-pink-800 border-pink-500",
-  stone: "bg-stone-700 border-stone-500",
+  slate: "bg-leaf-2 border-rule-strong text-ink",
+  red: "bg-ox border-ox text-ox-ink",
+  amber: "bg-brass border-brass text-brass-ink",
+  emerald: "bg-ok-fill border-ok-fill text-white",
+  sky: "bg-info-fill border-info-fill text-white",
+  indigo: "bg-[#3d3f97] border-[#3d3f97] text-white",
+  violet: "bg-magic-fill border-magic-fill text-white",
+  pink: "bg-[#9c3369] border-[#9c3369] text-white",
+  stone: "bg-leaf-3 border-rule-strong text-ink",
 };
 export const colorNames = Object.keys(COLORS);
 
-export function Btn({ class: cls = "", tone = "slate", active, disabled, onClick, children, title, size = "md" }) {
-  const sizes = { sm: "min-h-10 px-3 text-sm", md: "min-h-12 px-4", lg: "min-h-16 px-5 text-lg" };
+export function Btn({ class: cls = "", tone = "slate", active, disabled, onClick, children, title, size = "md", type = "button", ...rest }) {
+  const sizes = { sm: "min-h-10 px-3 text-sm gap-1.5", md: "min-h-11 px-4 gap-2", lg: "min-h-14 px-5 text-lg gap-2" };
   return (
     <button
-      type="button"
+      {...rest}
+      type={type}
       title={title}
+      aria-pressed={active == null ? undefined : !!active}
       disabled={disabled}
       onClick={onClick}
-      class={`press rounded-xl border font-medium ${sizes[size]} ${active ? "ring-2 ring-amber-300 " : ""}${COLORS[tone] ?? COLORS.slate} disabled:opacity-40 ${cls}`}
+      class={`press inline-flex items-center justify-center rounded border font-semibold ${sizes[size] ?? sizes.md} ${COLORS[tone] ?? COLORS.slate} ${active ? "ring-2 ring-brass ring-offset-1 ring-offset-leaf " : ""}disabled:opacity-40 disabled:pointer-events-none ${cls}`}
     >
       {children}
     </button>
   );
 }
 
-export function Segmented({ value, options, onChange, class: cls = "" }) {
+/** Segmented control. `variant="band"` sits on the oxblood header band. */
+export function Segmented({ value, options, onChange, class: cls = "", variant, label }) {
+  const band = variant === "band";
   return (
-    <div class={`inline-flex rounded-xl bg-slate-900 border border-slate-700 p-1 gap-1 ${cls}`}>
-      {options.map((o) => (
-        <button
-          type="button"
-          key={o.value}
-          onClick={() => onChange(o.value)}
-          class={`press rounded-lg px-3 min-h-10 text-sm font-semibold ${value === o.value ? (o.activeClass ?? "bg-amber-500 text-black") : "text-slate-300"}`}
-        >
-          {o.label}
-        </button>
-      ))}
+    <div role="group" aria-label={label} class={`inline-flex rounded p-0.5 gap-0.5 border ${band ? "border-ox-ink/35 bg-black/15" : "border-rule-strong bg-leaf-2"} ${cls}`}>
+      {options.map((o) => {
+        const on = value === o.value;
+        return (
+          <button
+            type="button"
+            key={o.value}
+            aria-pressed={on}
+            onClick={() => onChange(o.value)}
+            class={`press rounded-[3px] px-3 min-h-10 text-sm font-semibold whitespace-nowrap ${on
+              ? (band ? (o.bandClass ?? "bg-ox-ink text-ox") : (o.activeClass ?? "bg-ink text-leaf"))
+              : band ? "text-ox-ink/85" : "text-ink-2"}`}
+          >
+            {o.label}
+          </button>
+        );
+      })}
     </div>
   );
 }
@@ -80,10 +92,10 @@ export function Slider({ value, min = 0, max = 1, step = 0.05, onCommit, onLive,
   useEffect(() => { if (!dragging.current) setV(value); }, [value]);
   return (
     <label class="flex items-center gap-3 w-full">
-      {label && <span class="text-sm text-slate-400 w-24 shrink-0">{label}</span>}
+      {label && <span class="text-sm text-ink-2 w-24 shrink-0">{label}</span>}
       <input
         type="range" min={min} max={max} step={step} value={v}
-        class="w-full h-10 accent-amber-500"
+        class="w-full h-10"
         style={{ touchAction: "pan-y" }}
         onPointerDown={() => { dragging.current = true; }}
         onInput={(e) => {
@@ -93,7 +105,7 @@ export function Slider({ value, min = 0, max = 1, step = 0.05, onCommit, onLive,
         }}
         onChange={(e) => { dragging.current = false; onCommit?.(Number(e.currentTarget.value)); }}
       />
-      <span class="tabular-nums w-12 text-right text-slate-300">{Math.round(v * 100)}%</span>
+      <span class="num text-lg w-14 text-right">{Math.round(v * 100)}%</span>
     </label>
   );
 }
@@ -108,14 +120,17 @@ export function Drawer({ open, onClose, title, children, wide }) {
   if (!open) return null;
   return (
     <div class="fixed inset-0 z-40 flex justify-end" onClick={onClose}>
-      <div class="absolute inset-0 bg-black/60" />
+      <div class="absolute inset-0 bg-black/55 drawer-fade" />
       <div
-        class={`relative h-full w-full ${wide ? "max-w-3xl" : "max-w-xl"} bg-[#11141b] border-l border-slate-700 flex flex-col safe-top`}
+        role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}
+        class={`drawer-in relative h-full w-full ${wide ? "max-w-3xl" : "max-w-xl"} bg-leaf border-l border-rule-strong flex flex-col safe-top shadow-[var(--shadow)]`}
         onClick={(e) => e.stopPropagation()}
       >
-        <div class="flex items-center gap-3 px-4 py-3 border-b border-slate-800">
-          <h2 class="text-lg font-semibold flex-1 truncate">{title}</h2>
-          <Btn size="sm" onClick={onClose}>Close</Btn>
+        <div class="flex items-center gap-3 pl-4 pr-2 min-h-14 bg-ox text-ox-ink">
+          <h2 class="cap text-xl flex-1 truncate">{title}</h2>
+          <button type="button" onClick={onClose} class="press inline-flex items-center gap-1.5 rounded min-h-11 px-3 font-semibold text-ox-ink hover:bg-black/15" aria-label="Close">
+            <X size={20} aria-hidden="true" /> Close
+          </button>
         </div>
         <div class="scroll-y flex-1 p-4 safe-bottom">{children}</div>
       </div>
@@ -124,28 +139,37 @@ export function Drawer({ open, onClose, title, children, wide }) {
 }
 
 export function Toasts() {
-  const tone = { ok: "bg-emerald-700", error: "bg-red-700", info: "bg-slate-700" };
+  const tone = { ok: "bg-ok-fill text-white", error: "bg-bad-fill text-white", info: "bg-ink text-leaf" };
   return (
-    <div class="fixed top-0 inset-x-0 z-50 flex flex-col items-center gap-2 pt-3 pointer-events-none safe-top">
+    <div class="fixed top-0 inset-x-0 z-50 flex flex-col items-center gap-2 pt-3 pointer-events-none safe-top" role="status" aria-live="polite">
       {toasts.value.map((t) => (
-        <div key={t.id} class={`${tone[t.kind] ?? tone.info} px-4 py-2 rounded-xl shadow-lg text-sm max-w-[90vw]`}>{t.text}</div>
+        <div key={t.id} class={`${tone[t.kind] ?? tone.info} toast-in px-4 py-2.5 rounded shadow-[var(--shadow)] font-semibold max-w-[90vw]`}>{t.text}</div>
       ))}
     </div>
   );
 }
 
-export function Empty({ children }) {
-  return <div class="text-slate-500 text-center py-10 px-4">{children}</div>;
+/** Empty state: say what is missing and, when there is one, what to do next. */
+export function Empty({ children, icon: Icon, title }) {
+  return (
+    <div class="flex flex-col items-center text-center gap-2 py-10 px-4 text-ink-2">
+      {Icon && <Icon size={28} class="text-ink-3" aria-hidden="true" />}
+      {title && <div class="cap text-lg text-ink">{title}</div>}
+      <div class="max-w-md">{children}</div>
+    </div>
+  );
 }
 
-export function Section({ title, right, children }) {
+/** One leaf of the GM screen: a reversed bar with the title, then the panel. */
+export function Section({ title, right, note, children, class: cls = "", pad = true }) {
   return (
-    <section class="mb-6">
-      <div class="flex items-center gap-2 mb-2">
-        <h3 class="text-xs uppercase tracking-wider text-slate-400 font-semibold flex-1">{title}</h3>
-        {right}
+    <section class={`leaf mb-4 ${cls}`}>
+      <div class="bar">
+        <h3 class="flex-1 min-w-0 truncate">{title}</h3>
+        {note && <span class="bar-note">{note}</span>}
+        {right && <div class="flex items-center gap-1.5 shrink-0 normal-case tracking-normal font-sans text-ink">{right}</div>}
       </div>
-      {children}
+      <div class={pad ? "p-3" : ""}>{children}</div>
     </section>
   );
 }
@@ -153,7 +177,7 @@ export function Section({ title, right, children }) {
 /** `size` = rendered CSS px of the longest side (enables thumbnails). */
 export function Img({ src, size, class: cls = "", alt = "" }) {
   const [bad, setBad] = useState(false);
-  if (!src || bad) return <div class={`bg-slate-800 ${cls}`} />;
+  if (!src || bad) return <div class={`bg-leaf-3 ${cls}`} />;
   return <img src={thumb(src, size)} alt={alt} class={`object-cover ${cls}`} onError={() => setBad(true)} loading="lazy" decoding="async" draggable={false} />;
 }
 

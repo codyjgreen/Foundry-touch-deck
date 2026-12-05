@@ -9,6 +9,12 @@ const STATE_TO_DS = { closed: 0, open: 1, locked: 2 };
 
 // Plain-text cache for journal search (big worlds have thousands of pages).
 const textCache = new Map();
+/** Journals a module created to store its own data, not something a GM reads. */
+export function isInternalJournal(j) {
+  const name = String(j.name ?? "");
+  return name.startsWith("_") || /^[a-z]+(?:[A-Z][a-z0-9]*)+$/.test(name);
+}
+
 function pageText(p) {
   const content = p.text?.content;
   if (!content) return "";
@@ -450,6 +456,8 @@ export const ACTIONS = {
     const q = String(query).trim().toLowerCase();
     const out = [];
     for (const j of game.journal.contents) {
+      // Modules park data in journals ("sequencerDatabase", "_monks-data"); keep those out of browsing.
+      if (isInternalJournal(j) && j.name.toLowerCase() !== q) continue;
       const nameHit = !q || j.name.toLowerCase().includes(q);
       const pages = q ? j.pages.filter((p) => p.name.toLowerCase().includes(q) || pageText(p).includes(q)) : [];
       if (nameHit || pages.length) {

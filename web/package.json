@@ -9,8 +9,11 @@
     "preview": "vite preview --host"
   },
   "dependencies": {
+    "@fontsource/barlow": "^5.3.0",
+    "@fontsource/barlow-condensed": "^5.3.0",
     "@preact/signals": "^2.11.4",
     "dompurify": "^3.5.1",
+    "lucide-preact": "^1.88.0",
     "preact": "^11.2.0"
   },
   "devDependencies": {

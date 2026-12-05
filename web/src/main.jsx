@@ -2,6 +2,9 @@ import { render } from "preact";
 import "./styles.css";
 import { App } from "./app.jsx";
 import { start } from "./store.js";
+import { applyTheme } from "./lib/theme.js";
+
+applyTheme();
 
 start();
 render(<App />, document.getElementById("app"));

@@ -9,10 +9,10 @@ const MAX_BYTES = 512 * 1024;
 export const DEFAULT_DECKS = {
   rev: 1,
   hotbar: [
-    { id: "hb-prev", label: "Prev", icon: "⏮️", color: "indigo", action: "combat.prev", params: {} },
-    { id: "hb-next", label: "Next Turn", icon: "⏭️", color: "indigo", action: "combat.next", params: {} },
-    { id: "hb-dark", label: "Snuff all", icon: "🌑", color: "slate", action: "light.all", params: { on: false } },
-    { id: "hb-lit", label: "Lights on", icon: "💡", color: "amber", action: "light.all", params: { on: true } },
+    { id: "hb-prev", label: "Prev", icon: "lucide:skip-back", color: "indigo", action: "combat.prev", params: {} },
+    { id: "hb-next", label: "Next Turn", icon: "lucide:skip-forward", color: "indigo", action: "combat.next", params: {} },
+    { id: "hb-dark", label: "Snuff all", icon: "lucide:moon", color: "slate", action: "light.all", params: { on: false } },
+    { id: "hb-lit", label: "Lights on", icon: "lucide:lightbulb", color: "amber", action: "light.all", params: { on: true } },
   ],
   pages: [
     {
@@ -20,13 +20,13 @@ export const DEFAULT_DECKS = {
       name: "Main",
       columns: 5,
       buttons: [
-        { id: "b-start", label: "Start Combat", icon: "⚔️", color: "red", action: "combat.start", params: {} },
-        { id: "b-npc", label: "Roll NPC Init", icon: "🎲", color: "red", action: "combat.rollNPC", params: {} },
-        { id: "b-end", label: "End Combat", icon: "🏳️", color: "slate", action: "combat.end", params: {} },
-        { id: "b-day", label: "Daylight", icon: "☀️", color: "amber", action: "scene.darkness", params: { value: 0, animate: true } },
-        { id: "b-night", label: "Night", icon: "🌙", color: "indigo", action: "scene.darkness", params: { value: 1, animate: true } },
-        { id: "b-stop", label: "Stop Audio", icon: "⏹️", color: "red", action: "audio.stopAll", params: {} },
-        { id: "b-d20", label: "GM d20", icon: "🎯", color: "violet", action: "roll.formula", params: { formula: "1d20", flavor: "GM roll", rollMode: "gm" } },
+        { id: "b-start", label: "Start Combat", icon: "lucide:swords", color: "red", action: "combat.start", params: {} },
+        { id: "b-npc", label: "Roll NPC Init", icon: "lucide:dices", color: "red", action: "combat.rollNPC", params: {} },
+        { id: "b-end", label: "End Combat", icon: "lucide:flag", color: "slate", action: "combat.end", params: {} },
+        { id: "b-day", label: "Daylight", icon: "lucide:sun", color: "amber", action: "scene.darkness", params: { value: 0, animate: true } },
+        { id: "b-night", label: "Night", icon: "lucide:moon", color: "indigo", action: "scene.darkness", params: { value: 1, animate: true } },
+        { id: "b-stop", label: "Stop Audio", icon: "lucide:stop", color: "red", action: "audio.stopAll", params: {} },
+        { id: "b-d20", label: "GM d20", icon: "lucide:target", color: "violet", action: "roll.formula", params: { formula: "1d20", flavor: "GM roll", rollMode: "gm" } },
       ],
     },
   ],

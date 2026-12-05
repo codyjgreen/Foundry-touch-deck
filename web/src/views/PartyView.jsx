@@ -5,6 +5,7 @@ import { request } from "../net/socket.js";
 import { Btn, Drawer, Empty, Section, Segmented, Img } from "../components/ui.jsx";
 import { Statblock } from "./TokenView.jsx";
 import { actNow } from "../lib/optimistic.js";
+import { Pause, Play, Coffee, Star, LocateFixed, ScrollText, ArrowLeft, Dices, Award, Users, Minus, Plus, CircleDot } from "lucide-preact";
 
 const CHECKS = {
   dnd5e: [
@@ -26,26 +27,24 @@ export function PartyView() {
   const [focus, setFocus] = useState(null);
   const online = s.party.filter((p) => p.online).length;
   return (
-    <div class="p-3 max-w-6xl mx-auto">
-      <div class="flex flex-wrap items-center gap-3 mb-4">
+    <div class="p-3">
+      <div class="flex flex-wrap items-center gap-2 mb-3">
         <PauseKey />
         {s.capabilities?.breaktime && <BreakKey />}
-        <div class="flex-1 min-w-40">
-          <div class="font-semibold">Party · {s.party.length}</div>
-          <div class="text-xs text-slate-400">{online} player{online === 1 ? "" : "s"} online</div>
-        </div>
       </div>
 
-      {!s.party.length ? <Empty>No player characters found. Assign characters to players in Foundry (User Configuration).</Empty> : (
-        <div class="grid gap-3 grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 mb-6">
-          {s.party.map((p) => <PcCard key={p.id} p={p} onOpen={() => setFocus(p.id)} />)}
-        </div>
-      )}
+      <Section title="Party" note={s.party.length ? `${s.party.length} character${s.party.length === 1 ? "" : "s"} · ${online} player${online === 1 ? "" : "s"} online` : null} pad={false}>
+        {!s.party.length ? (
+          <Empty icon={Users} title="No player characters yet">Assign a character to each player in Foundry (Settings → Users → the player → Character) and they appear here.</Empty>
+        ) : <Roster party={s.party} onOpen={setFocus} />}
+      </Section>
 
-      <div class="grid gap-6 lg:grid-cols-2">
+      <div class="grid gap-3 lg:grid-cols-2 items-start">
         <GroupRoll />
-        <Tables />
-        {s.capabilities?.tokenbar && <AwardXp />}
+        <div>
+          <Tables />
+          {s.capabilities?.tokenbar && <AwardXp />}
+        </div>
       </div>
 
       <PcDrawer p={s.party.find((x) => x.id === focus)} onClose={() => setFocus(null)} />
@@ -56,9 +55,10 @@ export function PartyView() {
 function PauseKey() {
   const paused = state.value.gm?.paused;
   return (
-    <button type="button" onClick={() => actNow("game.pause", { paused: "toggle" })}
-      class={`press rounded-2xl border-2 px-5 min-h-14 font-bold text-lg ${paused ? "bg-amber-500 text-black border-amber-300 shadow-[0_0_18px_rgba(251,191,36,.45)]" : "bg-slate-800 border-slate-600"}`}>
-      {paused ? "⏸ Paused, tap to resume" : "⏸ Pause game"}
+    <button type="button" onClick={() => actNow("game.pause", { paused: "toggle" })} aria-pressed={!!paused}
+      class={`press inline-flex items-center gap-2.5 rounded border px-5 min-h-14 cap text-xl ${paused ? "bg-brass text-brass-ink border-brass" : "bg-leaf border-rule-strong"}`}>
+      {paused ? <Play size={22} aria-hidden="true" /> : <Pause size={22} aria-hidden="true" />}
+      {paused ? "Paused · tap to resume" : "Pause game"}
     </button>
   );
 }
@@ -66,9 +66,10 @@ function PauseKey() {
 function BreakKey() {
   const on = state.value.gm?.onBreak;
   return (
-    <button type="button" onClick={() => act(on ? "break.end" : "break.start", {}, { success: on ? "Break over" : "Break called" })}
-      class={`press rounded-2xl border-2 px-5 min-h-14 font-bold text-lg ${on ? "bg-teal-500 text-black border-teal-300 shadow-[0_0_18px_rgba(45,212,191,.45)]" : "bg-slate-800 border-slate-600"}`}>
-      {on ? "☕ On break, tap to end" : "☕ Call a break"}
+    <button type="button" onClick={() => act(on ? "break.end" : "break.start", {}, { success: on ? "Break over" : "Break called" })} aria-pressed={!!on}
+      class={`press inline-flex items-center gap-2.5 rounded border px-5 min-h-14 cap text-xl ${on ? "bg-brass text-brass-ink border-brass" : "bg-leaf border-rule-strong"}`}>
+      <Coffee size={22} aria-hidden="true" />
+      {on ? "On break · tap to end" : "Call a break"}
     </button>
   );
 }
@@ -84,15 +85,15 @@ function AwardXp() {
     if (r) { setXp(""); setReason(""); }
   };
   return (
-    <Section title="Award XP (Monk's TokenBar)">
-      <div class="text-xs text-slate-500 mb-2">Goes to the party tokens on the viewed scene. TokenBar divides it per its settings.</div>
-      <div class="flex flex-wrap gap-2 mb-2">
-        {[50, 100, 200, 450, 700, 1100].map((v) => <Btn key={v} size="sm" active={n === v} onClick={() => setXp(String(v))}>{v}</Btn>)}
+    <Section title="Award XP" note="Monk's TokenBar">
+      <p class="text-ink-2 mb-2">Goes to the party tokens on the viewed scene; TokenBar splits it as its settings say.</p>
+      <div class="flex flex-wrap gap-1.5 mb-2">
+        {[50, 100, 200, 450, 700, 1100].map((v) => <Btn key={v} size="sm" class="num !text-lg" active={n === v} onClick={() => setXp(String(v))}>{v}</Btn>)}
       </div>
       <div class="flex flex-wrap gap-2">
-        <input class="inp !w-28 text-center" inputMode="numeric" placeholder="XP" value={xp} onInput={(e) => setXp(e.currentTarget.value.replace(/\D/g, ""))} />
-        <input class="inp flex-1 min-w-40" placeholder="Reason (optional)" value={reason} onInput={(e) => setReason(e.currentTarget.value)} />
-        <Btn tone="emerald" disabled={n <= 0} onClick={give}>⭐ Award</Btn>
+        <input class="inp !w-28 text-center num !text-xl" inputMode="numeric" placeholder="XP" aria-label="XP amount" value={xp} onInput={(e) => setXp(e.currentTarget.value.replace(/\D/g, ""))} />
+        <input class="inp flex-1 min-w-40" placeholder="Reason (optional)" aria-label="Reason" value={reason} onInput={(e) => setReason(e.currentTarget.value)} />
+        <Btn tone="red" disabled={n <= 0} onClick={give}><Award size={18} aria-hidden="true" />Award</Btn>
       </div>
     </Section>
   );
@@ -102,54 +103,63 @@ export function HpBar({ hp, thick }) {
   if (!hp?.[1]) return null;
   const pct = Math.max(0, Math.min(1, hp[0] / hp[1]));
   return (
-    <span class={`block ${thick ? "h-2.5" : "h-1.5"} rounded-full bg-slate-800 overflow-hidden`}>
-      <span class="block h-full rounded-full" style={{ width: `${pct * 100}%`, background: `hsl(${Math.round(pct * 120)} 75% 45%)` }} />
+    <span class={`block ${thick ? "h-2.5" : "h-1.5"} rounded-[2px] bg-leaf-3 overflow-hidden`}>
+      <span class={`block h-full ${pct > 0.5 ? "bg-ok" : pct > 0.25 ? "bg-warn" : "bg-bad"}`} style={{ width: `${pct * 100}%` }} />
     </span>
   );
 }
 
-function Chip({ label, value, tone }) {
+/** The party as a GM-screen reference table: one ruled row per PC; tap a row for HP keys and the sheet. */
+function Roster({ party, onOpen }) {
+  const passLabels = [...new Set(party.flatMap((p) => (p.passives ?? []).map((x) => x.label)))].slice(0, 3);
+  const cols = `minmax(14rem,2fr) minmax(9rem,1.2fr) 4rem ${passLabels.map(() => "4.5rem").join(" ")} 4rem minmax(8rem,1.4fr)`;
   return (
-    <span class={`inline-flex items-baseline gap-1 rounded-md px-1.5 py-0.5 text-xs border ${tone ?? "border-slate-700 bg-slate-900"}`}>
-      <span class="text-slate-400">{label}</span><b class="tabular-nums">{value}</b>
-    </span>
+    <div class="overflow-x-auto">
+      <div class="min-w-[52rem]">
+        <div class="grid items-center gap-x-3 px-3 py-1.5 border-b border-rule bg-leaf-2 cap text-sm text-ink-2" style={{ gridTemplateColumns: cols }}>
+          <span>Character</span><span>Hit points</span><span class="text-center">AC</span>
+          {passLabels.map((l) => <span key={l} class="text-center" title={`Passive ${l}`}>{l}</span>)}
+          <span class="text-center">DC</span><span>Status</span>
+        </div>
+        <div class="ruled">
+          {party.map((p) => <RosterRow key={p.id} p={p} cols={cols} passLabels={passLabels} onOpen={() => onOpen(p.id)} />)}
+        </div>
+      </div>
+    </div>
   );
 }
 
-function PcCard({ p, onOpen }) {
+function RosterRow({ p, cols, passLabels, onOpen }) {
   const down = p.hp && p.hp[0] <= 0;
+  const status = [
+    p.concentrating && { k: "conc", label: "Concentrating", c: "border-magic text-magic" },
+    p.exhaustion > 0 && { k: "exh", label: `Exhaustion ${p.exhaustion}`, c: "border-warn text-warn" },
+    ...p.conditions.filter((c) => !/concentrat/i.test(c)).map((c) => ({ k: c, label: c, c: "border-ox/70 bg-ox-soft" })),
+  ].filter(Boolean);
   return (
-    <button type="button" onClick={onOpen}
-      class={`press text-left rounded-2xl border bg-[#0f131a] p-3 flex gap-3 ${down ? "border-red-600" : "border-slate-800"}`}>
-      <div class="relative shrink-0">
-        <Img src={p.img} size={64} class="w-16 h-16 rounded-xl" />
-        <span title={p.online ? "Online" : "Offline"} class={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-[#0f131a] ${p.online ? "bg-emerald-500" : "bg-slate-600"}`} />
-      </div>
-      <div class="flex-1 min-w-0">
-        <div class="flex items-center gap-2">
-          <span class="font-semibold truncate flex-1">{p.name}</span>
-          {p.inspiration && <span title="Inspiration" class="text-amber-300">★</span>}
-          {p.ac != null && <Chip label="AC" value={p.ac} />}
-        </div>
-        <div class="text-xs text-slate-400 truncate">{[p.player, p.subtitle].filter(Boolean).join(" · ")}</div>
-        {p.hp && (
-          <div class="mt-1.5">
-            <div class="flex justify-between text-xs mb-0.5">
-              <span class={down ? "text-red-400 font-bold" : "text-slate-300"}>{down ? "DOWN" : "HP"}</span>
-              <span class="tabular-nums">{p.hp[0]}/{p.hp[1]}{p.hp[2] ? ` +${p.hp[2]}` : ""}</span>
-            </div>
-            <HpBar hp={p.hp} thick />
-          </div>
-        )}
-        <div class="flex flex-wrap gap-1 mt-2">
-          {p.passives?.map((x) => <Chip key={x.label} label={x.label} value={x.value} />)}
-          {p.dc != null && <Chip label="DC" value={p.dc} />}
-          {p.speed != null && <Chip label="Spd" value={p.speed} />}
-          {p.concentrating && <Chip label="◎" value="Conc." tone="border-violet-600 bg-violet-950" />}
-          {p.exhaustion > 0 && <Chip label="Exh" value={p.exhaustion} tone="border-amber-600 bg-amber-950" />}
-          {p.conditions.filter((c) => !/concentrat/i.test(c)).map((c) => <Chip key={c} label="" value={c} tone="border-red-700 bg-red-950" />)}
-        </div>
-      </div>
+    <button type="button" onClick={onOpen} class={`press w-full grid items-center gap-x-3 px-3 py-2 min-h-16 text-left ${down ? "bg-bad-soft" : ""}`} style={{ gridTemplateColumns: cols }}>
+      <span class="flex items-center gap-3 min-w-0">
+        <span class="relative shrink-0">
+          <Img src={p.img} size={44} class="w-11 h-11 rounded" />
+          <span title={p.online ? "Player online" : "Player offline"} class={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-leaf ${p.online ? "bg-ok" : "bg-rule-strong"}`} />
+        </span>
+        <span class="min-w-0">
+          <span class="flex items-center gap-1.5 font-semibold text-[17px]"><span class="truncate">{p.name}</span>{p.inspiration && <Star size={15} class="text-brass-text shrink-0" fill="currentColor" aria-label="Inspiration" />}</span>
+          <span class="block text-sm text-ink-2 truncate">{[p.player, p.subtitle].filter(Boolean).join(" · ")}{p.online ? "" : " · offline"}</span>
+        </span>
+      </span>
+      <span>
+        {p.hp ? <>
+          <span class="flex items-baseline gap-1"><span class={`num text-2xl leading-none ${down ? "text-bad" : ""}`}>{down ? "Down" : p.hp[0]}</span><span class="text-sm text-ink-2">/ {p.hp[1]}{p.hp[2] ? <span class="text-info"> +{p.hp[2]}</span> : null}</span></span>
+          <span class="block mt-1"><HpBar hp={p.hp} /></span>
+        </> : <span class="text-ink-3">—</span>}
+      </span>
+      <span class="num text-2xl text-center">{p.ac ?? "—"}</span>
+      {passLabels.map((l) => <span key={l} class="num text-xl text-center">{p.passives?.find((x) => x.label === l)?.value ?? "—"}</span>)}
+      <span class="num text-xl text-center">{p.dc ?? "—"}</span>
+      <span class="flex flex-wrap gap-1">
+        {status.length ? status.map((x) => <span key={x.k} class={`text-sm font-semibold border rounded-[3px] px-1.5 ${x.c}`}>{x.label}</span>) : <span class="text-ink-3 text-sm">—</span>}
+      </span>
     </button>
   );
 }
@@ -170,35 +180,35 @@ function PcDrawer({ p, onClose }) {
   };
   return (
     <Drawer open onClose={() => { setSb(null); onClose(); }} title={p.name} wide={!!sb}>
-      {sb ? (sb.loading ? <Empty>Loading…</Empty> : <><Btn size="sm" class="mb-3" onClick={() => setSb(null)}>← Back</Btn><Statblock sb={sb} tokenId={p.tokenId} /></>) : (
+      {sb ? (sb.loading ? <Empty>Loading…</Empty> : <><Btn size="sm" class="mb-3" onClick={() => setSb(null)}><ArrowLeft size={16} aria-hidden="true" />Back</Btn><Statblock sb={sb} tokenId={p.tokenId} /></>) : (
         <div class="flex flex-col gap-4">
           <div class="flex items-center gap-3">
-            <Img src={p.img} size={80} class="w-20 h-20 rounded-xl" />
+            <Img src={p.img} size={80} class="w-20 h-20 rounded" />
             <div class="flex-1 min-w-0">
-              <div class="text-sm text-slate-400">{p.subtitle}</div>
-              {p.hp && <div class="text-2xl font-bold tabular-nums">{p.hp[0]} / {p.hp[1]}{p.hp[2] ? <span class="text-sky-300 text-lg"> +{p.hp[2]}</span> : null}</div>}
+              <div class="text-ink-2">{p.subtitle}</div>
+              {p.hp && <div class="num text-4xl leading-tight">{p.hp[0]} <span class="text-ink-2 text-2xl">/ {p.hp[1]}</span>{p.hp[2] ? <span class="text-info text-2xl"> +{p.hp[2]}</span> : null}</div>}
               <HpBar hp={p.hp} thick />
             </div>
           </div>
           {p.hp && (
             <div class="flex flex-col gap-2">
               <div class="flex items-center gap-2">
-                <Btn tone="red" class="flex-1 min-h-14" onClick={() => hp(-1)}>− Damage</Btn>
-                <input class="inp !w-24 text-center text-xl min-h-14" inputMode="numeric" placeholder="0" value={amount}
+                <Btn tone="red" size="lg" class="flex-1" onClick={() => hp(-1)}><Minus size={20} aria-hidden="true" />Damage</Btn>
+                <input class="inp !w-24 text-center num !text-2xl !min-h-14" inputMode="numeric" placeholder="0" aria-label="HP amount" value={amount}
                   onInput={(e) => setAmount(e.currentTarget.value.replace(/[^\d]/g, ""))} />
-                <Btn tone="emerald" class="flex-1 min-h-14" onClick={() => hp(1)}>+ Heal</Btn>
+                <Btn tone="emerald" size="lg" class="flex-1" onClick={() => hp(1)}><Plus size={20} aria-hidden="true" />Heal</Btn>
               </div>
               <div class="grid grid-cols-6 gap-2">
-                {[1, 5, 10].map((n) => <Btn key={`d${n}`} tone="red" onClick={() => hp(-1, n)}>−{n}</Btn>)}
-                {[1, 5, 10].map((n) => <Btn key={`h${n}`} tone="emerald" onClick={() => hp(1, n)}>+{n}</Btn>)}
+                {[1, 5, 10].map((n) => <Btn key={`d${n}`} class="num !text-lg" onClick={() => hp(-1, n)}>−{n}</Btn>)}
+                {[1, 5, 10].map((n) => <Btn key={`h${n}`} class="num !text-lg" onClick={() => hp(1, n)}>+{n}</Btn>)}
               </div>
             </div>
           )}
           <div class="flex flex-wrap gap-2">
-            {p.tokenId && <Btn tone="sky" onClick={() => act("token.control", { tokenId: p.tokenId, pan: true }, { success: `Selected ${p.name}` })}>⌖ Select & pan</Btn>}
-            <Btn onClick={loadSb}>📜 Character sheet</Btn>
+            {p.tokenId && <Btn onClick={() => act("token.control", { tokenId: p.tokenId, pan: true }, { success: `Selected ${p.name}` })}><LocateFixed size={18} aria-hidden="true" />Select & pan</Btn>}
+            <Btn onClick={loadSb}><ScrollText size={18} aria-hidden="true" />Character sheet</Btn>
           </div>
-          {!p.tokenId && <div class="text-xs text-slate-500">Not on the scene you're viewing. HP changes still apply to the character.</div>}
+          {!p.tokenId && <div class="text-sm text-ink-2">Not on the scene you're viewing. HP changes still apply to the character.</div>}
         </div>
       )}
     </Drawer>
@@ -222,35 +232,40 @@ function GroupRoll() {
   const dcN = Number(dc) || null;
   return (
     <Section title="Secret party roll" right={
-      <Segmented value={mode} onChange={setMode} options={[
-        { value: "blind", label: "Blind", activeClass: "bg-violet-600 text-white" }, { value: "gm", label: "GM" }, { value: "public", label: "Public" },
+      <Segmented label="Who sees it" value={mode} onChange={setMode} options={[
+        { value: "blind", label: "Blind" }, { value: "gm", label: "GM" }, { value: "public", label: "Public" },
       ]} />}>
-      <div class="text-xs text-slate-500 mb-2">Rolls for every PC at once. Results show here; with Blind, players see nothing. Uses the Adv/Dis setting in the header.</div>
-      <div class="grid grid-cols-3 sm:grid-cols-4 gap-2">
-        {list.map((c) => (
-          <button type="button" key={c[2] + c[1]} disabled={busy || !s.party.length} onClick={() => roll(c)}
-            class="press rounded-xl border border-slate-600 bg-slate-800 min-h-12 px-2 text-sm font-medium disabled:opacity-40">{c[0]}</button>
-        ))}
-      </div>
+      <p class="text-ink-2 mb-3">Rolls for every PC at once and lists the results here. With Blind, players see nothing. Uses Adv./Disadv. from the band.</p>
       {res && (
-        <div class="mt-3 rounded-xl border border-slate-700 bg-[#0f131a] p-3">
-          <div class="flex items-center gap-2 mb-2">
-            <b class="flex-1">{res.label}</b>
-            <span class="text-xs text-slate-400">vs DC</span>
-            <input class="inp !w-16 text-center" inputMode="numeric" placeholder="—" value={dc} onInput={(e) => setDc(e.currentTarget.value.replace(/\D/g, ""))} />
+        <div class="leaf mb-3 overflow-hidden" role="status">
+          <div class="bar !bg-ox !text-ox-ink">
+            <span class="flex-1">{res.label}</span>
+            <label class="flex items-center gap-2 normal-case tracking-normal font-sans text-sm font-semibold">vs DC
+              <input class="inp !w-16 !min-h-9 !py-0 text-center num !text-lg" inputMode="numeric" placeholder="—" aria-label="DC" value={dc} onInput={(e) => setDc(e.currentTarget.value.replace(/\D/g, ""))} />
+            </label>
           </div>
-          {res.results.map((r) => {
-            const pass = dcN && r.total != null ? r.total >= dcN : null;
-            return (
-              <div key={r.actorId} class="flex items-center gap-2 py-1 border-t border-slate-800 first:border-0">
-                <span class="flex-1 truncate">{r.name}</span>
-                {r.error ? <span class="text-xs text-red-400 truncate max-w-48">{r.error}</span>
-                  : <b class={`tabular-nums text-lg ${pass === true ? "text-emerald-400" : pass === false ? "text-red-400" : ""}`}>{r.total ?? "?"}</b>}
-              </div>
-            );
-          })}
+          <div class="ruled">
+            {res.results.map((r) => {
+              const pass = dcN && r.total != null ? r.total >= dcN : null;
+              return (
+                <div key={r.actorId} class="flex items-center gap-3 px-3 min-h-11">
+                  <span class="flex-1 truncate font-semibold">{r.name}</span>
+                  {r.error ? <span class="text-sm text-bad truncate max-w-48">{r.error}</span> : <>
+                    {pass != null && <span class={`cap text-sm rounded-[3px] px-1.5 ${pass ? "bg-ok-fill text-white" : "bg-leaf-3 text-ink-2"}`}>{pass ? "Pass" : "Fail"}</span>}
+                    <span class="num text-2xl w-10 text-right">{r.total ?? "?"}</span>
+                  </>}
+                </div>
+              );
+            })}
+          </div>
         </div>
       )}
+      <div class="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
+        {list.map((c) => (
+          <button type="button" key={c[2] + c[1]} disabled={busy || !s.party.length} onClick={() => roll(c)}
+            class="press rounded border border-rule-strong bg-leaf-2 min-h-12 px-2 font-semibold disabled:opacity-40">{c[0]}</button>
+        ))}
+      </div>
     </Section>
   );
 }
@@ -266,27 +281,28 @@ function Tables() {
     if (data) setLast(data);
   };
   return (
-    <Section title={`Roll tables · ${tables.length}`} right={
-      <Segmented value={mode} onChange={setMode} options={[{ value: "gm", label: "GM" }, { value: "public", label: "Public" }]} />}>
+    <Section title="Roll tables" note={tables.length ? `${tables.length}` : null} pad={false} right={
+      <Segmented label="Who sees it" value={mode} onChange={setMode} options={[{ value: "gm", label: "GM" }, { value: "public", label: "Public" }]} />}>
       {last && (
-        <div class="mb-3 rounded-xl border border-amber-500/50 bg-amber-500/10 p-3">
-          <div class="text-xs text-amber-300">{last.table}{last.total != null ? ` · rolled ${last.total}` : ""}</div>
-          {last.results.map((r, i) => <div key={i} class="font-semibold">{r}</div>)}
+        <div class="m-3 rounded border border-brass bg-brass-soft p-3" role="status">
+          <div class="cap text-sm text-brass-text">{last.table}{last.total != null ? ` · rolled ${last.total}` : ""}</div>
+          {last.results.map((r, i) => <div key={i} class="font-semibold text-[17px]">{r}</div>)}
         </div>
       )}
-      {!tables.length ? <Empty>No roll tables in this world.</Empty> : (
+      {!tables.length ? <Empty icon={Dices}>This world has no roll tables yet.</Empty> : (
         <>
-          <input class="inp w-full mb-2" placeholder="Search tables…" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
-          <div class="flex flex-col gap-1.5">
+          <div class="p-3 border-b border-rule"><input class="inp" type="search" placeholder="Search tables" aria-label="Search tables" value={q} onInput={(e) => setQ(e.currentTarget.value)} /></div>
+          <div class="ruled max-h-96 overflow-y-auto">
             {shown.map((t) => (
               <button type="button" key={t.id} onClick={() => roll(t)}
-                class="press flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-800/60 px-2 min-h-11 text-left">
+                class="press w-full flex items-center gap-3 px-3 min-h-12 text-left">
                 <Img src={t.img} size={28} class="w-7 h-7 rounded shrink-0" />
-                <span class="flex-1 truncate text-sm">{t.name}</span>
-                {t.folder && <span class="text-[11px] text-slate-500 truncate max-w-32">{t.folder}</span>}
-                <span class="text-slate-400">🎲</span>
+                <span class="flex-1 truncate font-semibold">{t.name}</span>
+                {t.folder && <span class="text-sm text-ink-3 truncate max-w-32">{t.folder}</span>}
+                <Dices size={18} class="text-ink-3" aria-hidden="true" />
               </button>
             ))}
+            {!shown.length && <Empty>No table matches “{q}”.</Empty>}
           </div>
         </>
       )}

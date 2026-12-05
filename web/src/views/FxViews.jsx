@@ -1,14 +1,19 @@
 // Scene sub-tabs for the GM's effect modules: FXMaster weather and a Sequencer (JB2A / psfx) effect browser.
 import { useEffect, useRef, useState } from "preact/hooks";
+import {
+  CloudRain, CloudDrizzle, CloudLightning, Tornado, CloudSnow, Snowflake, CloudHail, CloudFog, Cloud, CloudSun,
+  Flame, Leaf, Biohazard, Droplet, Moon, Wind, Sparkles, Volume2, Square, Loader2, CloudOff, Search, X,
+} from "lucide-preact";
 import { state, act, toast } from "../store.js";
 import { request } from "../net/socket.js";
-import { Btn, Section, Segmented } from "../components/ui.jsx";
+import { Btn, Empty, Section, Segmented } from "../components/ui.jsx";
 
 const WEATHER_ICON = {
-  rain: "🌧", drizzle: "🌦", monsoon: "🌧", "acid-rain": "☣", "blood-rain": "🩸", thunderstorm: "⛈", hurricane: "🌀",
-  snow: "🌨", blizzard: "❄", sleet: "🌨", hail: "🧊", "ice-storm": "🧊", fog: "🌫", mist: "🌫", "rolling-fog": "🌫",
-  cloudy: "☁", overcast: "☁", "partly-cloudy": "⛅", sunshower: "🌦", "heat-wave": "🔥", "wildfire-smoke": "🔥",
-  "autumn-leaves": "🍂", "spore-cloud": "🍄", nullfront: "🌑",
+  rain: CloudRain, drizzle: CloudDrizzle, monsoon: CloudRain, "acid-rain": Biohazard, "blood-rain": Droplet,
+  thunderstorm: CloudLightning, hurricane: Tornado, snow: CloudSnow, blizzard: Snowflake, sleet: CloudSnow,
+  hail: CloudHail, "ice-storm": CloudHail, fog: CloudFog, mist: CloudFog, "rolling-fog": CloudFog, cloudy: Cloud,
+  overcast: Cloud, "partly-cloudy": CloudSun, sunshower: CloudSun, "heat-wave": Flame, "wildfire-smoke": Flame,
+  "autumn-leaves": Leaf, "spore-cloud": Wind, nullfront: Moon,
 };
 
 export function Weather() {
@@ -19,7 +24,7 @@ export function Weather() {
     try { setW(await request("weather.list")); } catch (e) { toast(e.message, "error"); }
   };
   useEffect(() => { if (caps.fxmaster) load(); }, [caps.fxmaster, state.value.scene?.id]);
-  if (!caps.fxmaster) return <div class="text-sm text-slate-500">FXMaster is not active in this world.</div>;
+  if (!caps.fxmaster) return <Section title="Weather"><p class="text-ink-2">FXMaster is not active in this world.</p></Section>;
   const run = async (action, params, key) => {
     setBusy(key);
     const r = await act(action, params);
@@ -28,18 +33,21 @@ export function Weather() {
   };
   const active = new Set(w?.active ?? []);
   return (
-    <Section title="Weather & atmosphere (FXMaster)" right={
-      <Btn size="sm" tone="red" disabled={!active.size || busy} onClick={() => run("weather.stop", {}, "stop")}>⏹ Clear all</Btn>}>
-      <div class="text-xs text-slate-500 mb-2">Tap to start or stop a preset on the viewed scene. Several can run together.</div>
-      {!w ? <div class="text-sm text-slate-500">Loading…</div> : !w.presets.length ? <div class="text-sm text-slate-500">FXMaster reports no presets.</div> : (
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+    <Section title="Weather and atmosphere" note={active.size ? `${active.size} running` : "Clear skies"} right={
+      <Btn size="sm" tone="red" disabled={!active.size || !!busy} onClick={() => run("weather.stop", {}, "stop")}><CloudOff size={16} aria-hidden="true" />Clear all</Btn>}>
+      <p class="text-ink-2 mb-3">Tap a preset to start or stop it on the scene you're viewing. Several can run at once.</p>
+      {!w ? <p class="text-ink-2 inline-flex items-center gap-2"><Loader2 size={16} class="animate-spin" aria-hidden="true" />Loading presets…</p>
+        : !w.presets.length ? <Empty icon={Cloud}>FXMaster reports no presets.</Empty> : (
+        <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-1.5">
           {w.presets.map((p) => {
             const on = active.has(p.name);
+            const Icon = busy === p.name ? Loader2 : WEATHER_ICON[p.name] ?? Sparkles;
             return (
-              <button type="button" key={p.name} disabled={!!busy} onClick={() => run("weather.toggle", { name: p.name }, p.name)}
-                class={`press rounded-xl border-2 min-h-14 px-3 flex items-center gap-2 text-left font-semibold disabled:opacity-60 ${on ? "border-sky-400 bg-sky-900/60 shadow-[0_0_14px_rgba(56,189,248,.35)]" : "border-slate-700 bg-slate-900"}`}>
-                <span class="text-xl">{busy === p.name ? "…" : WEATHER_ICON[p.name] ?? "✨"}</span>
-                <span class="truncate">{p.label}</span>
+              <button type="button" key={p.name} disabled={!!busy} aria-pressed={on} onClick={() => run("weather.toggle", { name: p.name }, p.name)}
+                class={`press rounded border min-h-14 px-3 flex items-center gap-2.5 text-left font-semibold disabled:opacity-60 ${on ? "border-brass bg-brass-soft" : "border-rule-strong bg-leaf-2"}`}>
+                <Icon size={20} class={`shrink-0 ${busy === p.name ? "animate-spin" : ""} ${on ? "text-brass-text" : "text-ink-3"}`} aria-hidden="true" />
+                <span class="truncate flex-1">{p.label}</span>
+                {on && <span class="cap text-xs bg-brass text-brass-ink rounded-[3px] px-1.5 py-0.5">On</span>}
               </button>
             );
           })}
@@ -72,10 +80,10 @@ export function Effects() {
     localStorage.setItem("ftd.fxq", q);
     return () => clearTimeout(h);
   }, [q, root, caps.sequencer]);
-  if (!caps.sequencer) return <div class="text-sm text-slate-500">Sequencer is not active in this world.</div>;
+  if (!caps.sequencer) return <Section title="Effects"><p class="text-ink-2">Sequencer is not active in this world.</p></Section>;
 
   const play = async (r) => {
-    const ok = await act("fx.play", { file: r.path, at, name: "ftd-browser" }, { success: r.sound ? "🔊 Playing" : "✨ Played" });
+    const ok = await act("fx.play", { file: r.path, at, name: "ftd-browser" }, { success: r.sound ? "Playing sound" : "Effect played" });
     if (ok) {
       const next = [r, ...recent.filter((x) => x.path !== r.path)].slice(0, 12);
       setRecent(next);
@@ -83,30 +91,43 @@ export function Effects() {
     }
   };
   const roots = res?.roots ?? [];
-  const Row = ({ r }) => (
-    <button type="button" onClick={() => play(r)} title={r.path}
-      class="press rounded-lg border border-slate-700 bg-slate-900 px-2.5 min-h-11 text-left text-sm flex items-center gap-2">
-      <span>{r.sound ? "🔊" : "✨"}</span><span class="truncate flex-1">{pretty(r.path)}</span>
-      <span class="text-[10px] text-slate-500 uppercase">{r.path.split(".")[0]}</span>
-    </button>
-  );
+  const Row = ({ r }) => {
+    const Icon = r.sound ? Volume2 : Sparkles;
+    return (
+      <button type="button" onClick={() => play(r)} title={r.path}
+        class="press flex items-center gap-2 px-3 min-h-12 text-left border-b border-rule sm:odd:border-r w-full">
+        <Icon size={16} class={`shrink-0 ${r.sound ? "text-info" : "text-magic"}`} aria-label={r.sound ? "Sound" : "Visual effect"} />
+        <span class="truncate flex-1">{pretty(r.path)}</span>
+        <span class="cap text-xs text-ink-3 shrink-0">{r.path.split(".")[0]}</span>
+      </button>
+    );
+  };
   return (
-    <div>
-      <Section title="Effect browser (Sequencer)" right={<Btn size="sm" onClick={() => act("fx.stop", {}, { success: "Stopped persistent effects" })}>⏹ Stop lingering</Btn>}>
-        <div class="flex flex-wrap gap-2 mb-2">
-          <input class="inp flex-1 min-w-48" type="search" placeholder="Search: fire bolt, healing, explosion, thunder…" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
-          <Segmented value={at} onChange={setAt} options={[{ value: "selected", label: "On selected" }, { value: "target", label: "On targets" }]} />
+    <div class="grid gap-3 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] items-start">
+      <Section title="Effect browser" note="Sequencer" pad={false}
+        right={<Btn size="sm" onClick={() => act("fx.stop", {}, { success: "Stopped lingering effects" })}><Square size={14} aria-hidden="true" />Stop lingering</Btn>}>
+        <div class="p-3 border-b border-rule bg-leaf-2 grid gap-2">
+          <div class="flex flex-wrap gap-2">
+            <div class="relative flex-1 min-w-48">
+              <Search size={18} class="absolute left-3 top-1/2 -translate-y-1/2 text-ink-3 pointer-events-none" aria-hidden="true" />
+              <input class="inp !pl-10" type="search" aria-label="Search effects and sounds" placeholder="fire bolt, healing, explosion, thunder…" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
+            </div>
+            <Segmented label="Play effect on" value={at} onChange={setAt} options={[{ value: "selected", label: "On selected" }, { value: "target", label: "On targets" }]} />
+          </div>
+          {roots.length > 1 && (
+            <Segmented label="Library" class="justify-self-start" value={root} onChange={setRoot} options={[{ value: "all", label: "All" }, ...roots.map((x) => ({ value: x, label: x.toUpperCase() }))]} />
+          )}
+          <p class="text-sm text-ink-2">
+            {res ? `${res.total > res.results.length ? `Top ${res.results.length} of ${res.total}` : `${res.total} match${res.total === 1 ? "" : "es"}`}. Tap to play; sounds play for everyone.`
+              : "Type at least two letters. Words can be in any order."}
+          </p>
         </div>
-        {roots.length > 1 && (
-          <div class="mb-2"><Segmented value={root} onChange={setRoot} options={[{ value: "all", label: "All" }, ...roots.map((x) => ({ value: x, label: x.toUpperCase() }))]} /></div>
-        )}
-        {res && <div class="text-xs text-slate-500 mb-2">{res.total > res.results.length ? `Top ${res.results.length} of ${res.total}` : `${res.total} match${res.total === 1 ? "" : "es"}`}. Tap to play; sounds play for everyone.</div>}
-        {!res && <div class="text-xs text-slate-500 mb-2">Type at least two letters. Words can be in any order.</div>}
-        <div class="grid sm:grid-cols-2 gap-1.5">{res?.results.map((r) => <Row key={r.path} r={r} />)}</div>
+        {res && !res.results.length ? <Empty icon={Search}>Nothing matches “{q}”. Try fewer words.</Empty>
+          : <div class="grid sm:grid-cols-2">{res?.results.map((r) => <Row key={r.path} r={r} />)}</div>}
       </Section>
       {recent.length > 0 && (
-        <Section title="Recent" right={<Btn size="sm" onClick={() => { setRecent([]); localStorage.removeItem("ftd.fxrecent"); }}>Clear</Btn>}>
-          <div class="grid sm:grid-cols-2 gap-1.5">{recent.map((r) => <Row key={r.path} r={r} />)}</div>
+        <Section title="Recent" pad={false} right={<Btn size="sm" onClick={() => { setRecent([]); localStorage.removeItem("ftd.fxrecent"); }}><X size={14} aria-hidden="true" />Clear</Btn>}>
+          <div class="grid sm:grid-cols-2 xl:grid-cols-1">{recent.map((r) => <Row key={r.path} r={r} />)}</div>
         </Section>
       )}
     </div>

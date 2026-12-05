@@ -1,34 +1,76 @@
-// Actions a deck button can fire, with friendly names and parameter templates.
-// The Foundry module validates params; this is only for the button editor.
+// Actions a deck key can fire, with friendly names, grouped for the editor, and a small form schema per action.
+// The Foundry module validates params; this only drives the key editor.
+//
+// Field types: text | number | toggle3 (on / off / toggle) | bool | select (options: [value, label][]) | range (0..1).
+// `picker` names a list (macro, playlist, tile, table, token) that fills the listed params in one tap.
+
+const ROLL_MODE = { key: "rollMode", label: "Who sees it", type: "select", options: [["", "Header setting"], ["public", "Everyone"], ["gm", "GM only"], ["blind", "Blind"], ["self", "Only me"]] };
+const KIND = { key: "kind", label: "Roll type", type: "select", options: [["skill", "Skill"], ["ability", "Ability check"], ["save", "Saving throw"]] };
+
 export const CATALOG = [
-  { action: "game.pause", label: "Pause / resume game", params: { paused: "toggle" } },
-  { action: "party.roll", label: "Secret party roll (e.g. Perception)", params: { kind: "skill", key: "prc", rollMode: "blind" } },
-  { action: "table.roll", label: "Roll a table", params: { tableId: "", rollMode: "gm" }, picker: "table" },
-  { action: "token.control", label: "Token key (portrait + HP, tap to select)", params: { tokenId: "", pan: true }, picker: "token" },
-  { action: "macro.execute", label: "Run Macro", params: { name: "", args: {} }, picker: "macro" },
-  { action: "light.group", label: "Light group (Tagger tag / deck group)", params: { group: "Torchlight", on: "toggle" } },
-  { action: "light.all", label: "All lights on/off", params: { on: false } },
-  { action: "scene.darkness", label: "Set darkness", params: { value: 1 } },
-  { action: "door.group", label: "Doors by tag (open/closed/locked)", params: { tag: "", state: "open" } },
-  { action: "audio.playlist", label: "Play/stop playlist", params: { name: "", play: "toggle" }, picker: "playlist" },
-  { action: "audio.stopAll", label: "Stop all audio", params: {} },
-  { action: "tile.trigger", label: "Trigger tile (Monk's Active Tiles)", params: { tileId: "" }, picker: "tile" },
-  { action: "region.behavior", label: "Enable/disable region behavior", params: { regionId: "", behaviorId: "", disabled: "toggle" } },
-  { action: "combat.start", label: "Combat: start", params: {} },
-  { action: "combat.next", label: "Combat: next turn", params: {} },
-  { action: "combat.prev", label: "Combat: previous turn", params: {} },
-  { action: "combat.rollNPC", label: "Combat: roll NPC initiative", params: {} },
-  { action: "combat.end", label: "Combat: end", params: {} },
-  { action: "combat.add", label: "Combat: add selected tokens", params: {} },
-  { action: "combat.rollAll", label: "Combat: roll initiative for everyone", params: {} },
-  { action: "actor.condition", label: "Condition on selected token (e.g. prone, dfreds:Bless)", params: { statusId: "prone", on: "toggle" } },
-  { action: "token.untargetAll", label: "Clear targets", params: {} },
-  { action: "roll.check", label: "Roll check for selected token", params: { kind: "skill", key: "prc" } },
-  { action: "roll.formula", label: "Roll a formula", params: { formula: "1d20", flavor: "" } },
-  { action: "tokenbar.request", label: "Group roll (Monk's TokenBar)", params: { request: "perception", dc: 15 } },
-  { action: "fx.play", label: "Play effect (Sequencer)", params: { file: "jb2a.explosion.01.orange", at: "selected", scale: 1 } },
-  { action: "fx.stop", label: "Stop effects (Sequencer)", params: {} },
-  { action: "journal.show", label: "Show journal to players", params: { name: "", force: true } },
-  { action: "scene.activate", label: "Activate scene", params: { name: "" } },
+  { group: "Game", action: "game.pause", label: "Pause or resume the game", params: { paused: "toggle" },
+    fields: [{ key: "paused", label: "Pause", type: "toggle3" }] },
+  { group: "Game", action: "macro.execute", label: "Run a macro", params: { name: "", args: {} }, picker: "macro",
+    fields: [{ key: "name", label: "Macro name", type: "text" }] },
+  { group: "Game", action: "journal.show", label: "Show a journal to players", params: { name: "", force: true },
+    fields: [{ key: "name", label: "Journal name", type: "text" }, { key: "force", label: "Pop it open for players", type: "bool" }] },
+  { group: "Game", action: "scene.activate", label: "Activate a scene", params: { name: "" },
+    fields: [{ key: "name", label: "Scene name", type: "text" }] },
+
+  { group: "Combat", action: "combat.start", label: "Start combat", params: {} },
+  { group: "Combat", action: "combat.next", label: "Next turn", params: {} },
+  { group: "Combat", action: "combat.prev", label: "Previous turn", params: {} },
+  { group: "Combat", action: "combat.add", label: "Add selected tokens to combat", params: {} },
+  { group: "Combat", action: "combat.rollNPC", label: "Roll initiative for NPCs", params: {} },
+  { group: "Combat", action: "combat.rollAll", label: "Roll initiative for everyone", params: {} },
+  { group: "Combat", action: "combat.end", label: "End combat", params: {} },
+  { group: "Combat", action: "token.control", label: "Token key (portrait and HP, tap to select)", params: { tokenId: "", pan: true }, picker: "token",
+    fields: [{ key: "pan", label: "Pan to the token", type: "bool" }] },
+  { group: "Combat", action: "actor.condition", label: "Condition on the selected token", params: { statusId: "prone", on: "toggle" },
+    fields: [{ key: "statusId", label: "Condition id (prone, or dfreds:Bless)", type: "text" }, { key: "on", label: "Apply", type: "toggle3" }] },
+  { group: "Combat", action: "token.untargetAll", label: "Clear targets", params: {} },
+
+  { group: "Rolls", action: "roll.formula", label: "Roll a formula", params: { formula: "1d20", flavor: "" },
+    fields: [{ key: "formula", label: "Formula", type: "text" }, { key: "flavor", label: "Label", type: "text" }, ROLL_MODE] },
+  { group: "Rolls", action: "roll.check", label: "Check for the selected token", params: { kind: "skill", key: "prc" },
+    fields: [KIND, { key: "key", label: "Skill or ability (prc, ste, dex…)", type: "text" }] },
+  { group: "Rolls", action: "party.roll", label: "Secret party roll", params: { kind: "skill", key: "prc", rollMode: "blind" },
+    fields: [KIND, { key: "key", label: "Skill or ability (prc, ins, wis…)", type: "text" }, ROLL_MODE] },
+  { group: "Rolls", action: "tokenbar.request", label: "Group roll (Monk's TokenBar)", params: { request: "perception", dc: 15 },
+    fields: [{ key: "request", label: "Roll (perception, dex…)", type: "text" }, { key: "dc", label: "DC", type: "number" }] },
+  { group: "Rolls", action: "table.roll", label: "Roll a table", params: { tableId: "", rollMode: "gm" }, picker: "table",
+    fields: [ROLL_MODE] },
+
+  { group: "Scene", action: "light.group", label: "Light group on or off", params: { group: "Torchlight", on: "toggle" },
+    fields: [{ key: "group", label: "Group or tag", type: "text" }, { key: "on", label: "Lights", type: "toggle3" }] },
+  { group: "Scene", action: "light.all", label: "Every light on or off", params: { on: false },
+    fields: [{ key: "on", label: "Turn lights on", type: "bool" }] },
+  { group: "Scene", action: "scene.darkness", label: "Set darkness", params: { value: 1, animate: true },
+    fields: [{ key: "value", label: "Darkness", type: "range" }, { key: "animate", label: "Fade slowly", type: "bool" }] },
+  { group: "Scene", action: "door.group", label: "Doors by tag", params: { tag: "", state: "open" },
+    fields: [{ key: "tag", label: "Tag", type: "text" }, { key: "state", label: "Set to", type: "select", options: [["open", "Open"], ["closed", "Closed"], ["locked", "Locked"]] }] },
+  { group: "Scene", action: "tile.trigger", label: "Trigger a tile (Monk's Active Tiles)", params: { tileId: "" }, picker: "tile" },
+  { group: "Scene", action: "region.behavior", label: "Region behavior on or off", params: { regionId: "", behaviorId: "", disabled: "toggle" },
+    fields: [{ key: "regionId", label: "Region id", type: "text" }, { key: "behaviorId", label: "Behavior id", type: "text" }, { key: "disabled", label: "Disable", type: "toggle3" }] },
+
+  { group: "Sound and effects", action: "audio.playlist", label: "Play or stop a playlist", params: { name: "", play: "toggle" }, picker: "playlist",
+    fields: [{ key: "play", label: "Play", type: "toggle3" }] },
+  { group: "Sound and effects", action: "audio.stopAll", label: "Stop all audio", params: {} },
+  { group: "Sound and effects", action: "fx.play", label: "Play an effect (Sequencer)", params: { file: "jb2a.explosion.01.orange", at: "selected", scale: 1 },
+    fields: [{ key: "file", label: "Effect path", type: "text" }, { key: "at", label: "Play on", type: "select", options: [["selected", "Selected token"], ["target", "Targets"]] }, { key: "scale", label: "Scale", type: "number" }] },
+  { group: "Sound and effects", action: "fx.stop", label: "Stop lingering effects", params: {} },
 ];
 export const catalogFor = (action) => CATALOG.find((c) => c.action === action);
+export const CATALOG_GROUPS = [...new Set(CATALOG.map((c) => c.group))];
+export const FIELD_TYPES = ["text", "number", "toggle3", "bool", "select", "range"];
+
+/** Coerce a form value to what the module expects for that field type. */
+export function coerceField(field, raw) {
+  switch (field.type) {
+    case "number": return raw === "" || raw == null ? "" : Number(raw);
+    case "range": return Math.max(0, Math.min(1, Number(raw) || 0));
+    case "bool": return !!raw;
+    case "toggle3": return raw === "toggle" ? "toggle" : raw === true || raw === "true";
+    default: return raw ?? "";
+  }
+}

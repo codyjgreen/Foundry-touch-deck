@@ -1,47 +1,196 @@
 @import "tailwindcss";
+@import "@fontsource/barlow/400.css";
+@import "@fontsource/barlow/500.css";
+@import "@fontsource/barlow/600.css";
+@import "@fontsource/barlow/700.css";
+@import "@fontsource/barlow-condensed/600.css";
+@import "@fontsource/barlow-condensed/700.css";
+
+/* ---------------------------------------------------------------------------------------------
+   The GM Screen: two-ink printed reference panels. Charcoal-plum stock + bone ink (dark),
+   pale stock + charcoal ink (light). Oxblood = the second ink (band, primary keys, current turn).
+   Brass = live state. Every colour in the app comes from these variables.
+   --------------------------------------------------------------------------------------------- */
+:root, :root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #121014;
+  --leaf: #1d1a1f;
+  --leaf-2: #28242b;
+  --leaf-3: #332e37;
+  --rule: #3a353e;
+  --rule-strong: #5a5560;
+  --ink: #eceae6;
+  --ink-2: #bcb7b2;
+  --ink-3: #948f99;
+  --ox: #8c2433;
+  --ox-hi: #a52d3e;
+  --ox-ink: #f8ecee;
+  --ox-soft: #3b1a21;
+  --brass: #d4ad3a;
+  --brass-text: #e3c25a;
+  --brass-ink: #1d1a1f;
+  --brass-soft: #3a3120;
+  --ok: #5fbf8a;
+  --ok-fill: #2f7d55;
+  --ok-soft: #1c3226;
+  --warn: #e8ac45;
+  --bad: #ef7067;
+  --bad-fill: #b23a31;
+  --bad-soft: #3d1d1c;
+  --magic: #a88bea;
+  --magic-fill: #6c4fc4;
+  --info: #7fb0ee;
+  --info-fill: #2f62b0;
+  --shadow: 0 6px 18px rgb(0 0 0 / .35);
+}
+:root[data-theme="light"] {
+  color-scheme: light;
+  --ground: #d6d4d1;
+  --leaf: #f3f2f1;
+  --leaf-2: #e7e5e3;
+  --leaf-3: #dbd8d5;
+  --rule: #c4c0bc;
+  --rule-strong: #8f8a85;
+  --ink: #1d1a1f;
+  --ink-2: #47424c;
+  --ink-3: #635e68;
+  --ox: #8c2433;
+  --ox-hi: #a52d3e;
+  --ox-ink: #ffffff;
+  --ox-soft: #f1dde0;
+  --brass: #d3a32a;
+  --brass-text: #7a5a05;
+  --brass-ink: #1d1a1f;
+  --brass-soft: #f3e7c4;
+  --ok: #1f7346;
+  --ok-fill: #2a8a57;
+  --ok-soft: #d7ecdf;
+  --warn: #8a5600;
+  --bad: #b3261e;
+  --bad-fill: #b3261e;
+  --bad-soft: #f6dcd9;
+  --magic: #5a3fb0;
+  --magic-fill: #6c4fc4;
+  --info: #1f5aa8;
+  --info-fill: #2f62b0;
+  --shadow: 0 6px 18px rgb(40 30 35 / .18);
+}
 
 @theme {
-  --font-sans: ui-sans-serif, -apple-system, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+  --font-sans: Barlow, ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --font-cond: "Barlow Condensed", Barlow, ui-sans-serif, sans-serif;
   --font-serif: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+
+  --color-ground: var(--ground);
+  --color-leaf: var(--leaf);
+  --color-leaf-2: var(--leaf-2);
+  --color-leaf-3: var(--leaf-3);
+  --color-rule: var(--rule);
+  --color-rule-strong: var(--rule-strong);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-ox: var(--ox);
+  --color-ox-hi: var(--ox-hi);
+  --color-ox-ink: var(--ox-ink);
+  --color-ox-soft: var(--ox-soft);
+  --color-brass: var(--brass);
+  --color-brass-text: var(--brass-text);
+  --color-brass-ink: var(--brass-ink);
+  --color-brass-soft: var(--brass-soft);
+  --color-ok: var(--ok);
+  --color-ok-fill: var(--ok-fill);
+  --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-bad-fill: var(--bad-fill);
+  --color-bad-soft: var(--bad-soft);
+  --color-magic: var(--magic);
+  --color-magic-fill: var(--magic-fill);
+  --color-info: var(--info);
+  --color-info-fill: var(--info-fill);
+
+  /* Older screens used Tailwind's stock palette; route it through the theme so nothing stays
+     hard-coded dark. New code uses the names above. */
+  --color-slate-50: var(--ink); --color-slate-100: var(--ink); --color-slate-200: var(--ink); --color-slate-300: var(--ink);
+  --color-slate-400: var(--ink-2); --color-slate-500: var(--ink-3); --color-slate-600: var(--rule-strong); --color-slate-700: var(--rule);
+  --color-slate-800: var(--leaf-2); --color-slate-900: var(--leaf); --color-slate-950: var(--ground);
+  --color-amber-100: var(--brass-text); --color-amber-200: var(--brass-text); --color-amber-300: var(--brass-text); --color-amber-400: var(--brass-text);
+  --color-amber-500: var(--brass); --color-amber-600: var(--brass); --color-amber-700: var(--brass); --color-amber-800: var(--brass-soft); --color-amber-900: var(--brass-soft); --color-amber-950: var(--brass-soft);
+  --color-emerald-300: var(--ok); --color-emerald-400: var(--ok); --color-emerald-500: var(--ok-fill); --color-emerald-600: var(--ok-fill); --color-emerald-700: var(--ok-fill); --color-emerald-800: var(--ok-fill); --color-emerald-900: var(--ok-soft); --color-emerald-950: var(--ok-soft);
+  --color-red-300: var(--bad); --color-red-400: var(--bad); --color-red-500: var(--bad-fill); --color-red-600: var(--bad-fill); --color-red-700: var(--ox); --color-red-800: var(--ox); --color-red-900: var(--ox-soft); --color-red-950: var(--ox-soft);
+  --color-violet-300: var(--magic); --color-violet-400: var(--magic); --color-violet-500: var(--magic-fill); --color-violet-600: var(--magic-fill); --color-violet-700: var(--magic-fill); --color-violet-800: var(--magic-fill); --color-violet-900: var(--leaf-3);
+  --color-sky-300: var(--info); --color-sky-400: var(--info); --color-sky-500: var(--info-fill); --color-sky-600: var(--info-fill); --color-sky-700: var(--info-fill); --color-sky-800: var(--info-fill); --color-sky-900: var(--leaf-3);
+  --color-stone-500: var(--rule-strong); --color-stone-600: var(--leaf-3); --color-stone-700: var(--leaf-3);
 }
 
 html, body {
-  background: #0b0d12;
-  color: #e5e7eb;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
   overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
   -webkit-text-size-adjust: 100%;
 }
 * { touch-action: manipulation; }
+::selection { background: var(--ox); color: var(--ox-ink); }
+input, textarea { caret-color: var(--ox-hi); }
+:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
+* { scrollbar-width: thin; scrollbar-color: var(--rule-strong) transparent; }
 button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .safe-top { padding-top: env(safe-area-inset-top); }
-.safe-bottom { padding-bottom: max(env(safe-area-inset-bottom), 0.5rem); }
+.safe-bottom { padding-bottom: env(safe-area-inset-bottom); }
 .scroll-y { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
+.no-scrollbar { scrollbar-width: none; } .no-scrollbar::-webkit-scrollbar { display: none; }
 
-/* Pressed feedback that fires on pointerdown (no 300ms wait). */
-.press { transition: transform 80ms ease, filter 80ms ease; }
-.press:active, .press[data-pressed="true"] { transform: scale(0.96); filter: brightness(1.25); }
+/* Condensed caps: section bars, tab labels, big numbers. */
+.cap { font-family: var(--font-cond); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
+.num { font-family: var(--font-cond); font-weight: 700; font-variant-numeric: tabular-nums; }
+
+/* The leaf: one panel of the GM screen, opened by a reversed bar. */
+.leaf { background: var(--leaf); border: 1px solid var(--rule); border-radius: 4px; }
+.bar { background: var(--ink); color: var(--leaf); min-height: 2.25rem; padding: .35rem .5rem .35rem .875rem; display: flex; align-items: center; gap: .5rem;
+  font-family: var(--font-cond); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; font-size: 1rem; border-radius: 3px 3px 0 0; }
+.bar .bar-note { margin-left: auto; font-weight: 600; letter-spacing: .04em; font-size: .875rem; opacity: .75; text-transform: none; font-family: var(--font-sans); }
+.ruled > * + * { border-top: 1px solid var(--rule); }
+
+/* Pressed feedback on pointerdown (no 300 ms wait). Exponential ease-out. */
+.press { transition: transform 120ms cubic-bezier(.16,1,.3,1), background-color 160ms ease, border-color 160ms ease, color 160ms ease; }
+.press:active, .press[data-pressed="true"] { transform: scale(0.97); }
+@media (prefers-reduced-motion: reduce) { .press, .press:active { transition: none; transform: none; } }
 
 /* Foundry-rendered HTML (statblocks, journal pages). */
-.prose-fvtt { font-family: var(--font-serif); line-height: 1.6; font-size: 1.05rem; color: #e7e2d6; }
-.prose-fvtt h1, .prose-fvtt h2, .prose-fvtt h3, .prose-fvtt h4 { font-weight: 700; color: #f5d08a; margin: 1.1em 0 .4em; line-height: 1.25; }
-.prose-fvtt h1 { font-size: 1.6rem; } .prose-fvtt h2 { font-size: 1.35rem; } .prose-fvtt h3 { font-size: 1.15rem; }
+.prose-fvtt { font-family: var(--font-serif); line-height: 1.6; font-size: 1.0625rem; color: var(--ink); max-width: 72ch; }
+.prose-fvtt h1, .prose-fvtt h2, .prose-fvtt h3, .prose-fvtt h4 { font-family: var(--font-cond); text-transform: uppercase; letter-spacing: .04em; font-weight: 700; color: var(--ink); margin: 1.4em 0 .35em; line-height: 1.15; }
+.prose-fvtt h1 { font-size: 1.75rem; } .prose-fvtt h2 { font-size: 1.4rem; border-bottom: 2px solid var(--ox); padding-bottom: .15em; } .prose-fvtt h3 { font-size: 1.15rem; color: var(--ox-hi); }
+:root[data-theme="light"] .prose-fvtt h3 { color: var(--ox); }
 .prose-fvtt p { margin: .55em 0; }
 .prose-fvtt ul, .prose-fvtt ol { padding-left: 1.4em; margin: .5em 0; } .prose-fvtt ul { list-style: disc; } .prose-fvtt ol { list-style: decimal; }
 .prose-fvtt table { width: 100%; border-collapse: collapse; margin: .75em 0; font-family: var(--font-sans); font-size: .95rem; }
-.prose-fvtt th, .prose-fvtt td { border: 1px solid #374151; padding: .35em .55em; text-align: left; }
-.prose-fvtt th { background: #1f2937; }
-.prose-fvtt img { max-width: 100%; height: auto; border-radius: .5rem; }
-.prose-fvtt blockquote, .prose-fvtt aside, .prose-fvtt .secret { border-left: 3px solid #f59e0b; padding: .25em .9em; background: #f59e0b14; margin: .75em 0; }
-.prose-fvtt .secret { border-color: #a855f7; background: #a855f714; }
+.prose-fvtt th, .prose-fvtt td { border-bottom: 1px solid var(--rule); padding: .4em .6em; text-align: left; }
+.prose-fvtt th { background: var(--ink); color: var(--leaf); font-family: var(--font-cond); text-transform: uppercase; letter-spacing: .06em; }
+.prose-fvtt img { max-width: 100%; height: auto; border-radius: 4px; }
+.prose-fvtt blockquote, .prose-fvtt aside, .prose-fvtt .secret { border: 1px solid var(--rule); background: var(--leaf-2); padding: .5em .9em; margin: .75em 0; border-radius: 4px; }
+.prose-fvtt .secret { border-color: var(--magic); }
 .prose-fvtt a.content-link, .prose-fvtt a.inline-roll, .prose-fvtt .content-link {
-  display: inline-flex; gap: .25em; align-items: center; padding: 0 .35em; border-radius: .3em;
-  background: #1f2937; border: 1px solid #4b5563; color: #fcd34d; font-family: var(--font-sans); font-size: .9em; cursor: pointer; text-decoration: none;
+  display: inline-flex; gap: .25em; align-items: center; padding: 0 .4em; border-radius: 3px;
+  background: var(--leaf-2); border: 1px solid var(--rule-strong); color: var(--brass-text); font-family: var(--font-sans); font-weight: 600; font-size: .92em; cursor: pointer; text-decoration: none;
 }
-.prose-fvtt a.inline-roll { color: #93c5fd; }
+.prose-fvtt a.inline-roll { color: var(--info); }
 .prose-fvtt i.fa-solid, .prose-fvtt i.fas, .prose-fvtt i.fa { display: none; }
-.prose-fvtt strong { color: #fff; }
+.prose-fvtt strong { color: var(--ink); }
 
-.inp { background: #0f172a; border: 1px solid #334155; border-radius: .75rem; padding: .7rem .9rem; min-height: 3rem; color: #e5e7eb; width: 100%; font-size: 16px; /* 16px stops iOS focus-zoom */ }
-.inp:focus { outline: 2px solid #f59e0b; outline-offset: 1px; }
-.no-scrollbar { scrollbar-width: none; } .no-scrollbar::-webkit-scrollbar { display: none; }
+.inp { background: var(--leaf-2); border: 1px solid var(--rule-strong); border-radius: 4px; padding: .65rem .85rem; min-height: 2.75rem; color: var(--ink); width: 100%; font-size: 16px; /* 16px stops iOS focus-zoom */ }
+.inp::placeholder { color: var(--ink-3); }
+.inp:focus { outline: 2px solid var(--brass); outline-offset: 1px; }
+input[type="range"] { accent-color: var(--ox); }
+
+/* Motion: state changes only, 160–240 ms, exponential ease-out, from an already-visible default. */
+@keyframes drawer-in { from { transform: translateX(24px); opacity: .6; } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes toast-in { from { transform: translateY(-8px); opacity: 0; } }
+.drawer-in { animation: drawer-in 220ms cubic-bezier(.16,1,.3,1); }
+.drawer-fade { animation: fade-in 180ms ease-out; }
+.toast-in { animation: toast-in 200ms cubic-bezier(.16,1,.3,1); }
+@media (prefers-reduced-motion: reduce) { .drawer-in, .drawer-fade, .toast-in { animation: none; } }

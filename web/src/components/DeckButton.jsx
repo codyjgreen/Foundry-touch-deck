@@ -3,6 +3,7 @@ import { COLORS, thumb } from "./ui.jsx";
 import { consumeRollPrefs, toast } from "../store.js";
 import { actNow } from "../lib/optimistic.js";
 import { liveStatus, needsHold } from "../lib/live.js";
+import { iconFor, isImageIcon } from "../lib/icons.js";
 
 const ROLL_ACTIONS = new Set(["roll.check", "roll.attack", "roll.formula"]);
 const HOLD_MS = 550;
@@ -40,46 +41,52 @@ export function DeckButton({ button: b, compact, editing, onEdit }) {
   const { holding, handlers } = usePress({ hold, disabled: false, onFire: () => (editing ? onEdit?.(b) : runButton(b)) });
   const cls = COLORS[b.color] ?? COLORS.slate;
   const icon = b.icon || live.img;
-  const isImg = icon && /^(https?:|\/|data:image)/.test(icon);
+  const isImg = isImageIcon(icon);
+  const Glyph = iconFor(icon);
   const hpPct = live.hp?.[1] ? Math.max(0, Math.min(1, live.hp[0] / live.hp[1])) : null;
-  // State ring (Material Deck style): amber = on, half = mixed, dim = off.
-  const ring = live.on === true ? "ring-4 ring-amber-300 shadow-[0_0_18px_rgba(251,191,36,.45)]"
-    : live.on === "mixed" ? "ring-2 ring-amber-500/70" : "";
-  const dim = live.on === false ? "opacity-60 saturate-50" : "";
+  // Live state reads without colour too: a brass frame plus an "On" tag; off keys fade; missing ones go dashed.
+  const on = live.on === true, mixed = live.on === "mixed";
+  const frame = on ? "ring-[3px] ring-brass ring-offset-2 ring-offset-ground" : mixed ? "ring-2 ring-brass/60 ring-offset-2 ring-offset-ground" : "";
+  const dim = live.on === false ? "opacity-55" : "";
+  const tag = (text, c) => <span class={`absolute top-1 right-1 num text-xs leading-none px-1.5 py-1 rounded-[3px] pointer-events-none ${c}`}>{text}</span>;
 
   return (
     <button
       type="button"
       {...(editing ? { onClick: () => onEdit?.(b) } : handlers)}
-      class={`press relative overflow-hidden rounded-2xl border-2 ${cls} ${ring} ${dim} flex flex-col items-center justify-center text-center font-semibold shadow-md select-none
-        ${compact ? "min-w-24 h-16 px-2 text-xs shrink-0" : "aspect-square p-2 text-sm"}
-        ${editing ? "outline-2 outline-dashed outline-amber-400/70" : ""} ${live.missing ? "border-dashed" : ""}`}
+      aria-pressed={live.on === true || live.on === false ? live.on : undefined}
+      aria-label={`${b.label}${on ? ", on" : live.on === false ? ", off" : ""}${hold ? ", hold to confirm" : ""}`}
+      class={`press relative overflow-hidden rounded border ${cls} ${frame} ${dim} flex flex-col items-center justify-center text-center font-semibold select-none
+        ${compact ? "min-w-24 h-14 px-2 text-sm shrink-0" : "w-full aspect-square p-2 text-[15px]"}
+        ${editing ? "outline-2 outline-dashed outline-offset-2 outline-brass" : ""} ${live.missing ? "border-dashed opacity-70" : ""}`}
     >
       {isImg ? (
         <img src={thumb(icon, compact ? 28 : 96)} alt="" decoding="async"
-          class={`${compact ? "w-7 h-7" : live.hp ? "w-3/5 h-3/5 rounded-xl" : "w-1/2 h-1/2"} object-contain pointer-events-none`} draggable={false} />
-      ) : (
-        <span class={`${compact ? "text-xl" : "text-4xl"} leading-none pointer-events-none`}>{icon || "◆"}</span>
-      )}
-      <span class={`${compact ? "mt-1" : "mt-2"} leading-tight line-clamp-2 pointer-events-none`}>{b.label}</span>
-      {live.sub && !compact && <span class="text-[11px] font-normal opacity-80 truncate max-w-full pointer-events-none">{live.sub}</span>}
-      {live.badge && <span class="absolute top-1 left-1.5 text-[10px] font-bold bg-black/50 rounded px-1 pointer-events-none">{live.badge}</span>}
-      {live.current && <span class="absolute top-1 right-1.5 text-[10px] font-bold bg-amber-400 text-black rounded px-1 pointer-events-none">TURN</span>}
+          class={`${compact ? "w-7 h-7" : live.hp ? "w-3/5 h-3/5 rounded" : "w-1/2 h-1/2"} object-contain pointer-events-none`} draggable={false} />
+      ) : Glyph ? (
+        <Glyph size={compact ? 22 : 40} strokeWidth={1.75} class="pointer-events-none shrink-0" aria-hidden="true" />
+      ) : icon ? (
+        <span class={`${compact ? "text-xl" : "text-4xl"} leading-none pointer-events-none`} aria-hidden="true">{icon}</span>
+      ) : null}
+      <span class={`${compact ? "mt-0.5" : "mt-2"} leading-tight line-clamp-2 pointer-events-none`}>{b.label}</span>
+      {live.sub && !compact && <span class="text-xs font-medium opacity-80 truncate max-w-full pointer-events-none">{live.sub}</span>}
+      {live.badge && <span class="absolute top-1 left-1 num text-xs leading-none bg-black/45 text-white rounded-[3px] px-1.5 py-1 pointer-events-none">{live.badge}</span>}
+      {live.current ? tag("Turn", "bg-ox text-ox-ink") : on && !compact ? tag("On", "bg-brass text-brass-ink") : null}
       {hpPct != null && (
-        <span class="absolute inset-x-0 bottom-0 h-2 bg-black/60 pointer-events-none">
-          <span class="block h-full" style={{ width: `${hpPct * 100}%`, background: `hsl(${Math.round(hpPct * 120)} 75% 45%)` }} />
+        <span class="absolute inset-x-0 bottom-0 h-2 bg-black/50 pointer-events-none">
+          <span class={`block h-full ${hpPct > 0.5 ? "bg-ok" : hpPct > 0.25 ? "bg-warn" : "bg-bad"}`} style={{ width: `${hpPct * 100}%` }} />
         </span>
       )}
       {hold && (
-        <span class="absolute inset-0 pointer-events-none rounded-2xl" style={{
-          background: holding ? "rgba(255,255,255,.18)" : "transparent",
+        <span class="absolute inset-0 pointer-events-none" style={{
+          background: holding ? "rgb(255 255 255 / .2)" : "transparent",
           clipPath: holding ? "inset(0 0 0 0)" : "inset(100% 0 0 0)",
           transition: holding ? `clip-path ${HOLD_MS}ms linear` : "none",
         }} />
       )}
-      {hold && !compact && <span class="absolute bottom-1 right-1.5 text-[9px] opacity-60 pointer-events-none">hold</span>}
-      {live.missing && !editing && <span class="absolute top-1 right-1.5 text-[10px] text-amber-300 pointer-events-none" title="Not found in this scene/world">?</span>}
-      {editing && <span class="absolute top-1 right-2 text-amber-300 text-xs">✎</span>}
+      {hold && !compact && <span class="absolute bottom-1 right-1.5 cap text-[11px] opacity-75 pointer-events-none">Hold</span>}
+      {live.missing && !editing && tag("Missing", "bg-leaf-3 text-ink-2")}
+      {editing && !compact && <span class="absolute top-1 right-1 cap text-[11px] bg-brass text-brass-ink rounded-[3px] px-1.5 py-0.5">Edit</span>}
     </button>
   );
 }
@@ -89,9 +96,9 @@ export function HoldButton({ onConfirm, children, class: cls = "", tone = "red" 
   const { holding, handlers } = usePress({ hold: true, onFire: onConfirm });
   return (
     <button type="button" {...handlers}
-      class={`press relative overflow-hidden rounded-xl border font-medium min-h-10 px-3 text-sm select-none ${COLORS[tone] ?? COLORS.red} ${cls}`}>
+      class={`press relative overflow-hidden inline-flex items-center justify-center rounded border font-semibold min-h-10 px-3 text-sm select-none ${COLORS[tone] ?? COLORS.red} ${cls}`}>
       <span class="absolute inset-0 pointer-events-none" style={{
-        background: "rgba(255,255,255,.22)",
+        background: "rgb(255 255 255 / .24)",
         clipPath: holding ? "inset(0 0 0 0)" : "inset(0 100% 0 0)",
         transition: holding ? `clip-path ${HOLD_MS}ms linear` : "none",
       }} />

@@ -1,5 +1,9 @@
-import { useState } from "preact/hooks";
-import { useMemo } from "preact/hooks";
+// Scene: doors, lights, audio, triggers, weather, effects and scenes, each a leaf of the screen.
+import { useState, useMemo } from "preact/hooks";
+import {
+  DoorOpen, DoorClosed, Lock, EyeOff, LocateFixed, Lightbulb, LightbulbOff, Play, Square, Volume2, VolumeX,
+  Zap, ChevronDown, ChevronUp, Map as MapIcon, Eye, Music,
+} from "lucide-preact";
 import { state, act, distFromSelected } from "../store.js";
 import { actNow } from "../lib/optimistic.js";
 import { Btn, Empty, Section, Slider, Segmented, Img } from "../components/ui.jsx";
@@ -15,6 +19,7 @@ const SUBTABS = [
   { value: "effects", label: "Effects", cap: "sequencer" },
   { value: "scenes", label: "Scenes" },
 ];
+const I = { size: 18, "aria-hidden": "true" };
 
 export function SceneView() {
   const s = state.value;
@@ -22,12 +27,12 @@ export function SceneView() {
   const choose = (v) => { setSub(v); localStorage.setItem("ftd.scenetab", v); };
   const tabs = SUBTABS.filter((t) => !t.cap || s.capabilities?.[t.cap]);
   const sub = tabs.some((t) => t.value === saved) ? saved : "doors";
-  if (!s.scene) return <Empty>No active scene on the GM's canvas.</Empty>;
+  if (!s.scene) return <div class="p-3"><Section title="Scene"><Empty icon={MapIcon} title="No scene on the canvas">Open or activate a scene in Foundry and its doors, lights and sounds appear here.</Empty></Section></div>;
   return (
     <div class="p-3">
-      <div class="flex flex-wrap items-center gap-3 mb-4">
-        <h2 class="text-xl font-bold flex-1 truncate">{s.scene.name}</h2>
-        <Segmented value={sub} onChange={choose} options={tabs} />
+      <div class="flex flex-wrap items-center gap-3 mb-3">
+        <h2 class="cap text-[1.75rem] leading-none flex-1 truncate">{s.scene.name}</h2>
+        <Segmented label="Scene section" value={sub} onChange={choose} options={tabs} class="max-w-full overflow-x-auto no-scrollbar" />
       </div>
       {sub === "doors" && <Doors />}
       {sub === "lights" && <Lights />}
@@ -40,7 +45,11 @@ export function SceneView() {
   );
 }
 
-const DOOR_TONE = { open: "emerald", closed: "slate", locked: "red" };
+const DOOR = {
+  open: { label: "Open", icon: DoorOpen, on: "bg-ok-fill text-white border-ok-fill" },
+  closed: { label: "Closed", icon: DoorClosed, on: "bg-ink text-leaf border-ink" },
+  locked: { label: "Locked", icon: Lock, on: "bg-ox text-ox-ink border-ox" },
+};
 
 function Doors() {
   const s = state.value;
@@ -49,45 +58,51 @@ function Doors() {
   let doors = useMemo(() => s.doors.map((d) => ({ ...d, dist: distFromSelected(d) })), [s.doors, s.selPos, s.scene]);
   if (near && hasSel) doors = [...doors].sort((a, b) => a.dist - b.dist).slice(0, 12);
   else doors = [...doors].sort((a, b) => (a.label ?? "").localeCompare(b.label ?? ""));
-
   const setDoor = (d, st) => actNow("door.set", { wallId: d.id, state: st });
+  const counts = s.doors.reduce((m, d) => ((m[d.state] = (m[d.state] ?? 0) + 1), m), {});
 
   return (
-    <div>
-      <div class="flex flex-wrap gap-2 mb-3 items-center">
-        <Segmented value={near && hasSel ? "near" : "all"} onChange={(v) => setNear(v === "near")}
-          options={[{ value: "near", label: hasSel ? "Nearest to selected" : "Nearest (select a token)" }, { value: "all", label: `All (${s.doors.length})` }]} />
-        <div class="flex-1" />
+    <Section title="Doors" note={`${counts.open ?? 0} open · ${counts.closed ?? 0} closed · ${counts.locked ?? 0} locked`} pad={false}
+      right={<>
         <HoldButton tone="slate" onConfirm={() => actNow("door.all", { state: "closed" })}>Hold: close all</HoldButton>
-        <HoldButton onConfirm={() => actNow("door.all", { state: "locked" })}>Hold: lock all</HoldButton>
+        <HoldButton tone="red" onConfirm={() => actNow("door.all", { state: "locked" })}>Hold: lock all</HoldButton>
+      </>}>
+      <div class="flex flex-wrap items-center gap-3 px-3 py-2 border-b border-rule bg-leaf-2">
+        <Segmented label="Which doors" value={near && hasSel ? "near" : "all"} onChange={(v) => setNear(v === "near")}
+          options={[{ value: "near", label: "Nearest" }, { value: "all", label: `All ${s.doors.length}` }]} />
+        <span class="text-sm text-ink-2">{hasSel ? "Sorted by distance from the selected token" : "Select a token in Foundry to see the doors near it first"}</span>
       </div>
-      {doors.length === 0 ? <Empty>No doors on this scene.</Empty> : (
-        <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-2">
-          {doors.map((d) => {
-            const st = d.state;
-            return (
-              <div key={d.id} class="rounded-xl border border-slate-700 bg-slate-900 p-2.5">
-                <div class="flex items-center gap-2 mb-2">
-                  <span class="text-lg">{d.type === "secret" ? "🕵️" : "🚪"}</span>
-                  <button type="button" class="flex-1 text-left truncate font-semibold" title="Pan the GM view to this door" onClick={() => act("canvas.pan", { x: d.x, y: d.y })}>
-                    {d.label} <span class="text-slate-500 text-xs">⌖</span>
-                  </button>
-                  {d.dist != null && <span class="text-xs text-slate-400 tabular-nums">{d.dist} {s.scene.gridUnits ?? "ft"}</span>}
-                </div>
-                <div class="flex gap-1.5">
-                  {["open", "closed", "locked"].map((x) => (
-                    <Btn key={x} size="sm" class="flex-1 capitalize" tone={st === x ? DOOR_TONE[x] : "slate"} active={st === x} onClick={() => setDoor(d, x)}>{x}</Btn>
-                  ))}
-                </div>
-                {d.type === "secret" && (
-                  <Btn size="sm" tone="violet" class="w-full mt-1.5" onClick={() => actNow("door.reveal", { wallId: d.id }, { success: "Secret door revealed" })}>Reveal secret door</Btn>
-                )}
+      {doors.length === 0 ? <Empty icon={DoorClosed}>This scene has no doors.</Empty> : (
+        <div class="grid md:grid-cols-2">
+          {doors.map((d) => (
+            <div key={d.id} class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 border-b border-rule md:odd:border-r">
+              <button type="button" class="press flex-1 min-w-40 flex items-center gap-2 text-left" title="Pan the GM view to this door" onClick={() => act("canvas.pan", { x: d.x, y: d.y })}>
+                {d.type === "secret" ? <EyeOff size={20} class="text-magic shrink-0" aria-label="Secret door" /> : <DoorClosed size={20} class="text-ink-3 shrink-0" aria-hidden="true" />}
+                <span class="min-w-0">
+                  <span class="block font-semibold truncate">{d.label}</span>
+                  <span class="block text-sm text-ink-2">{d.type === "secret" ? "Secret · " : ""}{d.dist != null ? `${d.dist} ${s.scene.gridUnits ?? "ft"} · ` : ""}tap to pan</span>
+                </span>
+              </button>
+              <div class="flex gap-1" role="group" aria-label={`${d.label} state`}>
+                {Object.entries(DOOR).map(([k, v]) => {
+                  const on = d.state === k;
+                  const Icon = v.icon;
+                  return (
+                    <button type="button" key={k} aria-pressed={on} onClick={() => setDoor(d, k)}
+                      class={`press inline-flex items-center gap-1.5 rounded border min-h-11 px-2.5 text-sm font-semibold ${on ? v.on : "border-rule-strong bg-leaf-2 text-ink-2"}`}>
+                      <Icon size={16} aria-hidden="true" />{v.label}
+                    </button>
+                  );
+                })}
               </div>
-            );
-          })}
+              {d.type === "secret" && (
+                <Btn size="sm" tone="violet" class="w-full" onClick={() => actNow("door.reveal", { wallId: d.id }, { success: "Secret door revealed" })}><Eye size={16} aria-hidden="true" />Reveal to players</Btn>
+              )}
+            </div>
+          ))}
         </div>
       )}
-    </div>
+    </Section>
   );
 }
 
@@ -95,41 +110,46 @@ function Lights() {
   const s = state.value;
   const dark = s.scene.darkness ?? 0;
   return (
-    <div>
-      <Section title="Darkness">
-        <Slider value={dark} onCommit={(value) => actNow("scene.darkness", { value })} label="Level" />
-        <div class="flex gap-2 mt-2">
-          {[0, 0.25, 0.5, 0.75, 1].map((v) => (
-            <Btn key={v} size="sm" active={Math.abs(dark - v) < 0.01} onClick={() => actNow("scene.darkness", { value: v, animate: true })}>{v * 100}%</Btn>
-          ))}
-        </div>
-      </Section>
-      <Section title="Light groups" right={<>
-        <Btn size="sm" tone="amber" onClick={() => actNow("light.all", { on: true })}>All on</Btn>
-        <HoldButton tone="slate" onConfirm={() => actNow("light.all", { on: false })}>Hold: snuff all</HoldButton>
-      </>}>
-        <GroupGrid groups={s.lightGroups.filter((g) => g.kind !== "area")}
-          empty="Tag lights with Tagger (or the light's “Touch Deck group” field) for groups like “Torchlight” or “Alarm”." />
-      </Section>
-      {s.lightGroups.some((g) => g.kind === "area") && (
-        <Section title="Areas · from your map notes">
-          <GroupGrid groups={s.lightGroups.filter((g) => g.kind === "area")} />
+    <div class="grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] items-start">
+      <div>
+        <Section title="Darkness">
+          <Slider value={dark} onCommit={(value) => actNow("scene.darkness", { value })} label="Level" />
+          <div class="grid grid-cols-5 gap-1.5 mt-2">
+            {[0, 0.25, 0.5, 0.75, 1].map((v) => (
+              <Btn key={v} size="sm" class="num !text-lg" active={Math.abs(dark - v) < 0.01} onClick={() => actNow("scene.darkness", { value: v, animate: true })}>{v * 100}%</Btn>
+            ))}
+          </div>
         </Section>
-      )}
+        <Section title="Light groups" right={<>
+          <Btn size="sm" tone="amber" onClick={() => actNow("light.all", { on: true })}>All on</Btn>
+          <HoldButton tone="slate" onConfirm={() => actNow("light.all", { on: false })}>Hold: all off</HoldButton>
+        </>}>
+          <GroupGrid groups={s.lightGroups.filter((g) => g.kind !== "area")}
+            empty="Tag lights with Tagger, or fill in the light's “Touch Deck group” field, to get groups like “Torchlight” or “Alarm” here." />
+        </Section>
+        {s.lightGroups.some((g) => g.kind === "area") && (
+          <Section title="Areas" note="From your map notes">
+            <GroupGrid groups={s.lightGroups.filter((g) => g.kind === "area")} />
+          </Section>
+        )}
+      </div>
       <LightList />
     </div>
   );
 }
 
 function GroupGrid({ groups, empty }) {
-  if (!groups.length) return empty ? <div class="text-sm text-slate-500">{empty}</div> : null;
+  if (!groups.length) return empty ? <p class="text-ink-2">{empty}</p> : null;
   return (
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-1.5">
       {groups.map((g) => (
-        <button type="button" key={g.kind + g.name} onClick={() => actNow("light.group", { group: g.name, kind: g.kind, on: "toggle" })}
-          class={`press rounded-xl border-2 px-3 py-2 min-h-14 text-left ${g.on === true ? "border-amber-400 bg-amber-800/50" : g.on === "mixed" ? "border-amber-700 bg-stone-800" : "border-slate-700 bg-slate-900"}`}>
-          <span class="block font-semibold text-sm leading-tight line-clamp-2">{g.on === true ? "💡" : g.on === "mixed" ? "◐" : "🌑"} {g.name}</span>
-          <span class="text-xs text-slate-400">{g.count} light{g.count === 1 ? "" : "s"}{g.on === "mixed" ? " · some on" : ""}</span>
+        <button type="button" key={g.kind + g.name} aria-pressed={g.on === true} onClick={() => actNow("light.group", { group: g.name, kind: g.kind, on: "toggle" })}
+          class={`press rounded border px-3 py-2 min-h-14 text-left ${g.on === true ? "border-brass bg-brass-soft" : g.on === "mixed" ? "border-brass/60 border-dashed bg-leaf-2" : "border-rule-strong bg-leaf-2"}`}>
+          <span class="flex items-center gap-1.5 font-semibold leading-tight">
+            {g.on ? <Lightbulb size={16} class="text-brass-text shrink-0" aria-hidden="true" /> : <LightbulbOff size={16} class="text-ink-3 shrink-0" aria-hidden="true" />}
+            <span class="line-clamp-2">{g.name}</span>
+          </span>
+          <span class="text-sm text-ink-2">{g.count} light{g.count === 1 ? "" : "s"} · {g.on === true ? "on" : g.on === "mixed" ? "some on" : "off"}</span>
         </button>
       ))}
     </div>
@@ -148,25 +168,28 @@ function LightList() {
   list = hasSel ? [...list].sort((a, b) => (a.dist ?? 1e9) - (b.dist ?? 1e9)) : [...list].sort((a, b) => a.label.localeCompare(b.label));
   const onCount = s.lights.filter((l) => l.on).length;
   return (
-    <Section title={`Lights (${onCount} on / ${s.lights.length})`}>
-      <div class="flex flex-wrap gap-2 mb-3 items-center">
-        <input class="inp !w-60" type="search" placeholder="Search lights or areas" value={q} onInput={(e) => { setQ(e.currentTarget.value); setLimit(24); }} />
-        <Segmented value={show} onChange={setShow} options={[{ value: "all", label: "All" }, { value: "on", label: "On" }, { value: "off", label: "Off" }]} />
-        <span class="text-xs text-slate-500">{hasSel ? "Nearest to selected token first" : "Select a token to sort by distance"}</span>
+    <Section title="Every light" note={`${onCount} on of ${s.lights.length}`} pad={false}>
+      <div class="flex flex-wrap gap-2 items-center p-3 border-b border-rule bg-leaf-2">
+        <input class="inp flex-1 min-w-48" type="search" placeholder="Search lights or areas" aria-label="Search lights" value={q} onInput={(e) => { setQ(e.currentTarget.value); setLimit(24); }} />
+        <Segmented label="Filter lights" value={show} onChange={setShow} options={[{ value: "all", label: "All" }, { value: "on", label: "On" }, { value: "off", label: "Off" }]} />
+        <span class="w-full text-sm text-ink-2">{hasSel ? "Nearest to the selected token first" : "Select a token to sort by distance"}</span>
       </div>
-      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+      <div class="grid sm:grid-cols-2">
         {list.slice(0, limit).map((l) => (
-          <div key={l.id} class={`flex rounded-xl border ${l.on ? "border-amber-500/70 bg-amber-900/30" : "border-slate-700 bg-slate-900"}`}>
-            <button type="button" class="press flex-1 min-w-0 text-left px-3 py-2 min-h-12" onClick={() => actNow("light.toggle", { lightId: l.id })}>
-              <span class="block truncate text-sm font-semibold">{l.on ? "💡" : "🌑"} {l.label}</span>
-              {l.dist != null && <span class="text-xs text-slate-400">{l.dist} {s.scene.gridUnits ?? "ft"}</span>}
+          <div key={l.id} class={`flex border-b border-rule sm:odd:border-r ${l.on ? "bg-brass-soft" : ""}`}>
+            <button type="button" aria-pressed={l.on} class="press flex-1 min-w-0 flex items-center gap-2 text-left px-3 py-2 min-h-12" onClick={() => actNow("light.toggle", { lightId: l.id })}>
+              {l.on ? <Lightbulb size={18} class="text-brass-text shrink-0" aria-hidden="true" /> : <LightbulbOff size={18} class="text-ink-3 shrink-0" aria-hidden="true" />}
+              <span class="min-w-0">
+                <span class="block truncate font-semibold">{l.label}</span>
+                <span class="block text-sm text-ink-2">{l.on ? "On" : "Off"}{l.dist != null ? ` · ${l.dist} ${s.scene.gridUnits ?? "ft"}` : ""}</span>
+              </span>
             </button>
-            <button type="button" class="press px-3 text-slate-400 border-l border-slate-700/70" title="Pan to light" onClick={() => act("canvas.pan", { x: l.x, y: l.y })}>⌖</button>
+            <button type="button" class="press w-12 grid place-items-center text-ink-3 border-l border-rule" aria-label={`Pan to ${l.label}`} onClick={() => act("canvas.pan", { x: l.x, y: l.y })}><LocateFixed size={18} /></button>
           </div>
         ))}
       </div>
-      {list.length > limit && <Btn class="mt-3 w-full" onClick={() => setLimit(limit + 48)}>Show more ({list.length - limit} left)</Btn>}
-      {!list.length && <div class="text-sm text-slate-500">No lights match.</div>}
+      {list.length > limit && <div class="p-3"><Btn class="w-full" onClick={() => setLimit(limit + 48)}>Show more ({list.length - limit} left)</Btn></div>}
+      {!list.length && <Empty icon={LightbulbOff}>{s.lights.length ? "No light matches." : "This scene has no lights."}</Empty>}
     </Section>
   );
 }
@@ -174,25 +197,33 @@ function LightList() {
 function Audio() {
   const s = state.value;
   const [openId, setOpenId] = useState(null);
+  const playing = s.playlists.filter((p) => p.playing).length;
   return (
-    <div>
-      <Section title="Playlists" right={<HoldButton onConfirm={() => actNow("audio.stopAll")}>⏹ Hold: stop all</HoldButton>}>
-        {s.playlists.length === 0 ? <div class="text-sm text-slate-500">No playlists.</div> : (
-          <div class="flex flex-col gap-2">
+    <div class="grid gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] items-start">
+      <Section title="Playlists" note={playing ? `${playing} playing` : "Silent"} pad={false}
+        right={<HoldButton tone="slate" onConfirm={() => actNow("audio.stopAll")}><span class="inline-flex items-center gap-1.5"><Square size={14} aria-hidden="true" />Hold: stop all</span></HoldButton>}>
+        {s.playlists.length === 0 ? <Empty icon={Music}>This world has no playlists.</Empty> : (
+          <div class="ruled">
             {s.playlists.map((p) => (
-              <div key={p.id} class="rounded-xl border border-slate-700 bg-slate-900">
-                <div class="flex items-center gap-2 p-2">
-                  <Btn size="sm" tone={p.playing ? "emerald" : "slate"} onClick={() => actNow("audio.playlist", { playlistId: p.id, play: !p.playing })}>{p.playing ? "⏹" : "▶"}</Btn>
-                  <button type="button" class="flex-1 text-left font-semibold truncate" onClick={() => setOpenId(openId === p.id ? null : p.id)}>
-                    {p.name} <span class="text-xs text-slate-400">{p.sounds.length} tracks {openId === p.id ? "▴" : "▾"}</span>
+              <div key={p.id} class={p.playing ? "bg-brass-soft" : ""}>
+                <div class="flex items-center gap-2 px-3 py-2 min-h-14">
+                  <Btn size="sm" tone={p.playing ? "amber" : "slate"} aria-label={p.playing ? `Stop ${p.name}` : `Play ${p.name}`} onClick={() => actNow("audio.playlist", { playlistId: p.id, play: !p.playing })}>
+                    {p.playing ? <Square size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
+                  </Btn>
+                  <button type="button" class="press flex-1 min-w-0 flex items-center gap-2 text-left min-h-11" aria-expanded={openId === p.id} onClick={() => setOpenId(openId === p.id ? null : p.id)}>
+                    <span class="font-semibold truncate">{p.name}</span>
+                    <span class="text-sm text-ink-2 shrink-0">{p.sounds.length} tracks</span>
+                    {openId === p.id ? <ChevronUp size={18} class="ml-auto text-ink-3" aria-hidden="true" /> : <ChevronDown size={18} class="ml-auto text-ink-3" aria-hidden="true" />}
                   </button>
                 </div>
                 {openId === p.id && (
-                  <div class="grid sm:grid-cols-2 gap-1.5 p-2 pt-0">
+                  <div class="grid sm:grid-cols-2 gap-1.5 px-3 pb-3">
                     {p.sounds.map((t) => (
-                      <Btn key={t.id} size="sm" tone={t.playing ? "emerald" : "slate"} onClick={() => actNow("audio.track", { playlistId: p.id, soundId: t.id, play: !t.playing })}>
-                        <span class="truncate block text-left">{t.playing ? "⏹" : "▶"} {t.name}</span>
-                      </Btn>
+                      <button type="button" key={t.id} aria-pressed={t.playing} onClick={() => actNow("audio.track", { playlistId: p.id, soundId: t.id, play: !t.playing })}
+                        class={`press flex items-center gap-2 rounded border min-h-11 px-2.5 text-left ${t.playing ? "border-brass bg-leaf" : "border-rule bg-leaf-2"}`}>
+                        {t.playing ? <Square size={14} class="text-brass-text shrink-0" aria-hidden="true" /> : <Play size={14} class="text-ink-3 shrink-0" aria-hidden="true" />}
+                        <span class="truncate">{t.name}</span>
+                      </button>
                     ))}
                   </div>
                 )}
@@ -201,13 +232,15 @@ function Audio() {
           </div>
         )}
       </Section>
-      <Section title="Ambient sounds on this scene">
-        {s.sounds.length === 0 ? <div class="text-sm text-slate-500">None.</div> : (
-          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+      <Section title="Ambient sounds" note="On this scene">
+        {s.sounds.length === 0 ? <p class="text-ink-2">No ambient sounds placed on this scene.</p> : (
+          <div class="grid grid-cols-2 gap-1.5">
             {s.sounds.map((a) => (
-              <Btn key={a.id} tone={a.on ? "sky" : "slate"} onClick={() => actNow("audio.ambient", { soundId: a.id })}>
-                <span class="truncate block">{a.on ? "🔊" : "🔇"} {a.label}</span>
-              </Btn>
+              <button type="button" key={a.id} aria-pressed={a.on} onClick={() => actNow("audio.ambient", { soundId: a.id })}
+                class={`press flex items-center gap-2 rounded border min-h-12 px-3 text-left font-semibold ${a.on ? "border-brass bg-brass-soft" : "border-rule-strong bg-leaf-2"}`}>
+                {a.on ? <Volume2 size={18} class="text-brass-text shrink-0" aria-hidden="true" /> : <VolumeX size={18} class="text-ink-3 shrink-0" aria-hidden="true" />}
+                <span class="truncate">{a.label}</span>
+              </button>
             ))}
           </div>
         )}
@@ -220,37 +253,42 @@ function Triggers() {
   const s = state.value;
   const caps = s.capabilities ?? {};
   return (
-    <div>
-      <Section title="Active Tiles (Monk's Active Tiles)">
-        {!caps.matt ? <div class="text-sm text-slate-500">Monk's Active Tile Triggers is not active in this world.</div>
-          : s.tiles.length === 0 ? <div class="text-sm text-slate-500">No active tiles on this scene.</div> : (
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+    <div class="grid gap-3 lg:grid-cols-2 items-start">
+      <Section title="Active tiles" note="Monk's Active Tiles">
+        {!caps.matt ? <p class="text-ink-2">Monk's Active Tile Triggers is not active in this world.</p>
+          : s.tiles.length === 0 ? <p class="text-ink-2">No active tiles on this scene.</p> : (
+          <div class="grid sm:grid-cols-2 gap-1.5">
             {s.tiles.map((t) => (
               <button type="button" key={t.id} onClick={() => act("tile.trigger", { tileId: t.id }, { success: `Triggered ${t.label}` })}
-                class={`press rounded-xl border-2 ${t.active ? "border-red-500 bg-red-950/50" : "border-slate-700 bg-slate-900 opacity-60"} p-2 flex items-center gap-2 text-left min-h-16`}>
+                class={`press rounded border p-2 flex items-center gap-2.5 text-left min-h-16 ${t.active ? "border-ox bg-ox-soft" : "border-rule bg-leaf-2 opacity-70"}`}>
                 <Img src={t.img} size={40} class="w-10 h-10 rounded shrink-0" />
-                <span class="font-semibold text-sm line-clamp-2">⚡ {t.label}</span>
+                <span class="min-w-0">
+                  <span class="flex items-center gap-1 font-semibold line-clamp-2"><Zap size={15} class="shrink-0 text-ox-hi" aria-hidden="true" />{t.label}</span>
+                  <span class="block text-sm text-ink-2">{t.active ? "Tap to trigger" : "Inactive"}</span>
+                </span>
               </button>
             ))}
           </div>
         )}
       </Section>
-      <Section title="Regions">
-        {s.regions.length === 0 ? <div class="text-sm text-slate-500">No regions with behaviors on this scene.</div> : (
-          <div class="flex flex-col gap-2">
+      <Section title="Regions" pad={false}>
+        {s.regions.length === 0 ? <p class="p-3 text-ink-2">No regions with behaviors on this scene.</p> : (
+          <div class="ruled">
             {s.regions.map((r) => (
-              <div key={r.id} class="rounded-xl border border-slate-700 bg-slate-900 p-2.5">
+              <div key={r.id} class="p-3">
                 <div class="flex items-center gap-2 mb-2">
-                  <span class="w-3 h-3 rounded-full" style={{ background: r.color }} />
+                  <span class="w-3.5 h-3.5 rounded-[2px] border border-rule-strong" style={{ background: r.color }} aria-hidden="true" />
                   <span class="font-semibold flex-1 truncate">{r.name}</span>
-                  <Btn size="sm" onClick={() => act("canvas.pan", { x: r.x, y: r.y })}>Pan</Btn>
+                  <Btn size="sm" onClick={() => act("canvas.pan", { x: r.x, y: r.y })}><LocateFixed size={16} aria-hidden="true" />Pan</Btn>
                 </div>
                 <div class="flex flex-wrap gap-1.5">
                   {r.behaviors.map((b) => (
-                    <Btn key={b.id} size="sm" tone={b.disabled ? "slate" : "emerald"}
-                      onClick={() => actNow("region.behavior", { regionId: r.id, behaviorId: b.id, disabled: "toggle" })}>
-                      {b.disabled ? "○" : "●"} {b.name} <span class="opacity-60 text-xs">{b.type}</span>
-                    </Btn>
+                    <button type="button" key={b.id} aria-pressed={!b.disabled}
+                      onClick={() => actNow("region.behavior", { regionId: r.id, behaviorId: b.id, disabled: "toggle" })}
+                      class={`press inline-flex items-center gap-2 rounded border min-h-11 px-3 text-sm font-semibold ${b.disabled ? "border-rule-strong border-dashed text-ink-2" : "border-ok-fill bg-ok-soft"}`}>
+                      <span class={`cap text-xs rounded-[3px] px-1.5 ${b.disabled ? "bg-leaf-3 text-ink-2" : "bg-ok-fill text-white"}`}>{b.disabled ? "Off" : "On"}</span>
+                      {b.name} <span class="text-ink-3 font-normal">{b.type}</span>
+                    </button>
                   ))}
                 </div>
               </div>
@@ -267,23 +305,30 @@ function Scenes() {
   const [q, setQ] = useState("");
   const list = s.scenes.filter((sc) => !q || sc.name.toLowerCase().includes(q.toLowerCase()));
   return (
-    <div>
-    <input class="inp !w-72 mb-3" type="search" placeholder={`Search ${s.scenes.length} scenes`} value={q} onInput={(e) => setQ(e.currentTarget.value)} />
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-      {list.map((sc) => (
-        <div key={sc.id} class={`rounded-xl overflow-hidden border-2 ${sc.active ? "border-amber-400" : sc.viewed ? "border-sky-500" : "border-slate-700"} bg-slate-900`}>
-          <Img src={sc.thumb} size={320} class="w-full aspect-video" />
-          <div class="p-2">
-            <div class="font-semibold text-sm truncate">{sc.name}</div>
-            <div class="flex gap-1.5 mt-2">
-              <Btn size="sm" class="flex-1" onClick={() => act("scene.view", { sceneId: sc.id })}>View</Btn>
-              {sc.active ? <Btn size="sm" tone="amber" class="flex-1" disabled>Active</Btn>
-                : <HoldButton tone="amber" class="flex-1" onConfirm={() => act("scene.activate", { sceneId: sc.id }, { success: `Activated ${sc.name}` })}>Hold: activate</HoldButton>}
+    <Section title="Scenes" note={`${s.scenes.length}`} right={<input class="inp !w-56 !min-h-9 !py-1 !text-sm" type="search" placeholder="Search scenes" aria-label="Search scenes" value={q} onInput={(e) => setQ(e.currentTarget.value)} />}>
+      <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+        {list.map((sc) => (
+          <div key={sc.id} class={`rounded overflow-hidden border ${sc.active ? "border-brass ring-2 ring-brass" : sc.viewed ? "border-ink" : "border-rule"} bg-leaf-2`}>
+            <div class="relative">
+              <Img src={sc.thumb} size={320} class="w-full aspect-video" />
+              {(sc.active || sc.viewed) && (
+                <span class="absolute top-1.5 left-1.5 flex gap-1">
+                  {sc.active && <span class="cap text-xs bg-brass text-brass-ink rounded-[3px] px-1.5 py-0.5">Players here</span>}
+                  {sc.viewed && <span class="cap text-xs bg-ink text-leaf rounded-[3px] px-1.5 py-0.5">You're viewing</span>}
+                </span>
+              )}
+            </div>
+            <div class="p-2">
+              <div class="font-semibold truncate">{sc.name}</div>
+              <div class="flex gap-1.5 mt-2">
+                <Btn size="sm" class="flex-1" onClick={() => act("scene.view", { sceneId: sc.id })}><Eye size={16} aria-hidden="true" />View</Btn>
+                {!sc.active && <HoldButton tone="amber" class="flex-1" onConfirm={() => act("scene.activate", { sceneId: sc.id }, { success: `Activated ${sc.name}` })}>Hold: activate</HoldButton>}
+              </div>
             </div>
           </div>
-        </div>
-      ))}
-    </div>
-    </div>
+        ))}
+      </div>
+      {!list.length && <Empty>No scene matches “{q}”.</Empty>}
+    </Section>
   );
 }
