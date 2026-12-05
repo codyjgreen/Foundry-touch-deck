@@ -66,6 +66,13 @@ export function install() {
   tokenActor.rollSavingThrow = async (config, dialog, message) => rolls.push({ fn: "rollSavingThrow", config, dialog, message });
   tokenActor.applyDamage = async (amt) => { tokenActor.system.attributes.hp.value = Math.max(0, tokenActor.system.attributes.hp.value - amt); Hooks.callAll("updateActor", tokenActor, {}); };
   tokenActor.getRollData = () => ({});
+  tokenActor.toggleStatusEffect = async (id, { active } = {}) => {
+    const on = active ?? !tokenActor.statuses.has(id);
+    if (on) tokenActor.statuses.add(id); else tokenActor.statuses.delete(id);
+    Hooks.callAll(on ? "createActiveEffect" : "deleteActiveEffect", { parent: tokenActor, statuses: new Set([id]) }, {});
+    return on;
+  };
+  tokenActor.appliedEffects = [];
 
   const scene = new Doc("Scene", { id: "scene1", name: "Goblin Cave", navName: "", navigation: true, active: true, environment: { darknessLevel: 0.2 }, grid: { units: "ft" }, thumb: "thumbs/cave.webp" });
   const wall = (id, door, ds, c, tags) => new Doc("Wall", { id, door, ds, c, flags: tags ? { "foundry-touch-deck": { group: tags } } : {} }, scene);
@@ -111,6 +118,18 @@ export function install() {
   playlist.playAll = async () => { playlist.playing = true; Hooks.callAll("updatePlaylist", playlist, {}); };
   playlist.stopAll = async () => { playlist.playing = false; Hooks.callAll("updatePlaylist", playlist, {}); };
 
+  // DFReds Convenient Effects: installed but inactive until a test switches it on.
+  const dfredsCalls = [];
+  const dfreds = {
+    active: false,
+    api: {
+      findEffects: () => [{ name: "Bless", img: "modules/ce/bless.svg" }, { name: "Prone", img: "modules/ce/prone.svg" }],
+      hasEffectApplied: ({ effectName, uuid }) => dfredsCalls.some((c) => c.fn === "add" && c.effectName === effectName && c.uuid === uuid),
+      addEffect: async (o) => { dfredsCalls.push({ fn: "add", ...o }); return []; },
+      removeEffect: async (o) => { dfredsCalls.push({ fn: "remove", ...o }); },
+    },
+  };
+
   const settings = new Map();
   const g = globalThis;
   g.WebSocket = WebSocket;
@@ -131,7 +150,8 @@ export function install() {
   g.CONST = { WALL_DOOR_TYPES: { NONE: 0, DOOR: 1, SECRET: 2 }, WALL_DOOR_STATES: { CLOSED: 0, OPEN: 1, LOCKED: 2 } };
   g.CONFIG = {
     ChatMessage: { modes: { public: {}, gm: {}, blind: {}, self: {} } },
-    statusEffects: [{ id: "prone", name: "Prone" }],
+    statusEffects: [{ id: "prone", name: "Prone", img: "icons/prone.svg" }, { id: "dead", name: "Dead", img: "icons/dead.svg" }],
+    specialStatusEffects: { DEFEATED: "dead" },
     DND5E: {
       abilities: { str: { label: "Strength", abbreviation: "str" }, dex: { label: "Dexterity", abbreviation: "dex" } },
       skills: { ste: { label: "Stealth" }, prc: { label: "Perception" } },
@@ -149,12 +169,18 @@ export function install() {
   g.Roll = class { static validate(f) { return /^[\dd+\-* ()]+$/.test(f); } constructor(f) { this.formula = f; } async evaluate() { this.total = 4; } async toMessage(data, opts) { rolls.push({ fn: "formula", formula: this.formula, opts }); } };
   g.ChatMessage = { getSpeaker: () => ({}) };
   g.Combat = { create: async () => { throw new Error("not in fake"); } };
+  const created = [];
+  g.TokenDocument = { createCombatants: async (tokens, { combat }) => { created.push(...tokens.map((t) => t.id)); for (const t of tokens) combat.combatants.set(`cb-${t.id}`, { id: `cb-${t.id}`, tokenId: t.id, initiative: null }); } };
 
   const combatants = [
     { id: "c1", name: "Goblin Boss", img: "tokens/gob.webp", initiative: 17, tokenId: "tok1", isNPC: true },
     { id: "c2", name: "Seraphine", img: "tokens/pc1.webp", initiative: 15, tokenId: "tokX", isNPC: false },
     { id: "c3", name: "Goblin Archer", img: "tokens/gob2.webp", initiative: 9, tokenId: "tokY", isNPC: true, hidden: true },
   ].map((c) => ({ isDefeated: false, hidden: false, ...c }));
+  for (const c of combatants) {
+    c.update = async (changes) => { if ("defeated" in changes) c.isDefeated = changes.defeated; Object.assign(c, changes); Hooks.callAll("updateCombatant", c, changes); };
+    c.delete = async () => { combat.combatants.delete(c.id); Hooks.callAll("deleteCombatant", c); };
+  }
   combatants[0].actor = tokenActor;
   // Not yet rolled: a PC nobody has been given ownership of (fresh Forge world) and an NPC.
   const waiting = [
@@ -169,9 +195,12 @@ export function install() {
     async nextTurn() { this.turn = (this.turn + 1) % this.turns.length; if (!this.turn) this.round++; Hooks.callAll("updateCombat", this, {}); },
     async previousTurn() { this.turn = (this.turn + this.turns.length - 1) % this.turns.length; Hooks.callAll("updateCombat", this, {}); },
     async rollNPC() {},
+    async setInitiative(id, value) { const c = this.combatants.get(id); c.initiative = value; Hooks.callAll("updateCombatant", c, { initiative: value }); },
+    resetCount: 0,
+    async resetAll() { this.resetCount++; },
     async delete() {},
   };
-  const gm = { id: "gm1", name: "Gamemaster", isGM: true, active: true };
+  const gm = { id: "gm1", name: "Gamemaster", isGM: true, active: true, targets: new Set(), hotbar: { 1: "m1", 7: "gone" } };
   // A player character who is NOT on the viewed scene (tests party + off-scene HP).
   const pc = new Doc("Actor", {
     id: "pc1", name: "Seraphine", type: "character", img: "icons/sera.webp", hasPlayerOwner: true, statuses: new Set(["concentrating"]),
@@ -202,7 +231,7 @@ export function install() {
     togglePause(next, opts) { this.paused = next; this.lastPauseOpts = opts; Hooks.callAll("pauseGame", next); },
     world: { id: "w", title: "Test World" },
     system: { id: "dnd5e", version: "6.1.2" },
-    modules: new Map([["foundry-touch-deck", { active: true, version: "0.1.0" }], ["monks-active-tiles", { active: true }]]),
+    modules: new Map([["foundry-touch-deck", { active: true, version: "0.1.0" }], ["monks-active-tiles", { active: true }], ["dfreds-convenient-effects", dfreds]]),
     i18n: { localize: (s) => s },
     settings: {
       register: (m, k, d) => settings.set(k, d.default),
@@ -219,8 +248,15 @@ export function install() {
     scene,
     dimensions: { sceneRect: { x: 0, y: 0, width: 3000, height: 3000 } },
     grid: { size: 100, distance: 5 },
-    tokens: { controlled: [token], placeables: [token], get: (id) => (id === "tok1" ? token : undefined), releaseAll() {} },
+    tokens: {
+      controlled: [token], placeables: [token], get: (id) => (id === "tok1" ? token : undefined), releaseAll() {},
+      setTargets(ids, { mode = "replace" } = {}) {
+        if (mode === "replace") gm.targets.clear();
+        for (const id of ids) { const tk = this.get(id); if (!tk) continue; if (mode === "release") gm.targets.delete(tk); else gm.targets.add(tk); }
+        Hooks.callAll("targetToken", gm, null, true);
+      },
+    },
     animatePan() {},
   };
-  return { settings, rolls, shown, macroRuns, tileTriggers, scene, token, tokenActor, pc };
+  return { settings, rolls, shown, macroRuns, tileTriggers, scene, token, tokenActor, pc, combat, created, dfreds, dfredsCalls };
 }

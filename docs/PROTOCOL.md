@@ -31,9 +31,11 @@ Response: `{kind:"res", id, ok:true, data}` or `{kind:"res", id, ok:false, error
 | `pair.updated` | Pending pairing requests `[{pairId, user, world, system}]` (sent by the relay) |
 | `notify` | `{text, kind}` toast |
 
-State keys: `world, system, foundry, capabilities, scene, scenes, tokens, selected, selPos, combat, doors, lights, lightGroups, sounds, playlists, tiles, regions, macros, party, gm`.
+State keys: `world, system, foundry, capabilities, scene, scenes, tokens, selected, selPos, targets, statuses, hotbar, combat, doors, lights, lightGroups, sounds, playlists, tiles, regions, macros, party, gm`.
 
 `selPos` holds the selected tokens' centers; the deck computes door/light distances from it, so token movement doesn't rebuild heavy lists. `tokens[].hp` and `party[].hp` are compact `[value, max(, temp)]` arrays. `gm` = `{paused, tables: [{id, name, img, folder}]}`.
+
+`targets` = `[{id, name, img}]`, the tokens the GM is targeting. `statuses` = `[{id, name, img, kind: "status"|"dfreds"}]`: everything `actor.condition` can toggle (system statuses, plus DFReds Convenient Effects as `dfreds:<name>` when that module is active). `selected[].applied` lists what is on each token in the same terms: status ids, and lower-cased DFReds effect names. `hotbar` = `[{slot 1–50, id, name, img}]`, the GM's own Foundry macro hotbar (filled slots only; slots 1–10 are page 1).
 
 ## Actions
 `mode` is `normal|adv|dis`. `rollMode` is `public|gm|blind|self` (v14 message modes). `on`, `play` and `disabled` accept `true`, `false` or `"toggle"`.
@@ -49,7 +51,15 @@ State keys: `world, system, foundry, capabilities, scene, scenes, tokens, select
 | `roll.check` | `{tokenId, kind: skill\|save\|ability\|initiative\|perception\|death\|concentration, key, mode, rollMode}` |
 | `roll.attack` | `{tokenId, attackId, part: attack\|attack2\|attack3\|damage\|crit\|use, mode, rollMode}` |
 | `roll.formula` | `{formula, flavor?, tokenId?, rollMode}` |
-| `combat.start` / `next` / `prev` / `rollNPC` / `end` | — |
+| `combat.start` / `next` / `prev` / `rollNPC` / `rollAll` / `reset` / `end` | — (`rollAll`: everyone without initiative, PCs included; `reset`: clear all initiative) |
+| `combat.add` | `{tokenIds?}`: default = selected tokens; creates an encounter if there is none → `{id, added}` |
+| `combat.remove` / `combat.roll` | `{combatantId}` |
+| `combat.setInit` | `{combatantId, value}` (`null` clears it) |
+| `combat.defeated` | `{combatantId, defeated}`: also sets the system's defeated status, like Foundry's tracker |
+| `token.target` | `{tokenId, on, releaseOthers?}` → `{targeted}` |
+| `token.untargetAll` | — |
+| `token.hide` | `{tokenId, hidden}` → `{hidden}` |
+| `actor.condition` | `{tokenId \| actorId, statusId, on}` → `{statusId, on}`. `statusId` is a status id (`prone`) or `dfreds:<effect name>` |
 | `door.set` | `{wallId, state: open\|closed\|locked}` |
 | `door.reveal` | `{wallId, hide?}` |
 | `door.all` | `{state}` |

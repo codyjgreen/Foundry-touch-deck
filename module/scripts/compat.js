@@ -58,5 +58,16 @@ export function stripHtml(html) {
 
 export const isActive = (id) => !!game.modules.get(id)?.active;
 
+/** Keys of everything currently applied to an actor, as the deck's condition catalog names them:
+ *  core status ids, plus the lower-cased names of DFReds convenient effects. */
+export function appliedKeys(actor) {
+  const out = [];
+  for (const id of actor?.statuses ?? []) out.push(String(id));
+  for (const e of actor?.appliedEffects ?? actor?.effects ?? []) {
+    if (e?.flags?.["dfreds-convenient-effects"]?.isConvenient) out.push(String(e.name).toLowerCase());
+  }
+  return out;
+}
+
 export const flagGroup = (doc) =>
   String(doc.getFlag?.(MODULE_ID, "group") ?? "").split(",").map((s) => s.trim()).filter(Boolean);

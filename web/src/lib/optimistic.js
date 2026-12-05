@@ -10,6 +10,9 @@ function regroup(lights, groups) {
   });
 }
 
+/** How a condition appears in a token's `applied` list: core status id, or the lower-cased DFReds name. */
+export const conditionKey = (statusId) => (String(statusId).startsWith("dfreds:") ? String(statusId).slice(7).toLowerCase() : String(statusId));
+
 const PREDICT = {
   "light.toggle": (s, p) => {
     const lights = s.lights.map((l) => (l.id === p.lightId ? { ...l, on: p.on ?? !l.on } : l));
@@ -39,6 +42,39 @@ const PREDICT = {
   }),
   "audio.ambient": (s, p) => ({ sounds: s.sounds.map((a) => (a.id === p.soundId ? { ...a, on: p.on ?? !a.on } : a)) }),
   "audio.stopAll": (s) => ({ playlists: s.playlists.map((x) => ({ ...x, playing: false, sounds: x.sounds.map((t) => ({ ...t, playing: false })) })) }),
+  "token.target": (s, p) => {
+    const was = s.targets.some((t) => t.id === p.tokenId);
+    const on = p.on === "toggle" || p.on == null ? !was : !!p.on;
+    const tok = s.tokens.find((t) => t.id === p.tokenId);
+    const others = p.releaseOthers ? [] : s.targets.filter((t) => t.id !== p.tokenId);
+    return { targets: on && tok ? [...others, { id: tok.id, name: tok.name, img: tok.img }] : others };
+  },
+  "token.untargetAll": () => ({ targets: [] }),
+  "token.hide": (s, p) => {
+    const cur = s.tokens.find((t) => t.id === p.tokenId)?.hidden;
+    const hidden = p.hidden === "toggle" || p.hidden == null ? !cur : !!p.hidden;
+    return {
+      tokens: s.tokens.map((t) => (t.id === p.tokenId ? { ...t, hidden } : t)),
+      selected: s.selected.map((t) => (t.tokenId === p.tokenId ? { ...t, hidden } : t)),
+    };
+  },
+  "actor.condition": (s, p) => {
+    const key = conditionKey(p.statusId);
+    return {
+      selected: s.selected.map((t) => {
+        if (t.tokenId !== p.tokenId) return t;
+        const applied = t.applied ?? [];
+        const on = p.on === "toggle" || p.on == null ? !applied.includes(key) : !!p.on;
+        return { ...t, applied: on ? [...new Set([...applied, key])] : applied.filter((k) => k !== key) };
+      }),
+    };
+  },
+  "combat.defeated": (s, p) => ({
+    combat: s.combat && {
+      ...s.combat,
+      combatants: s.combat.combatants.map((c) => (c.id === p.combatantId ? { ...c, defeated: p.defeated === "toggle" || p.defeated == null ? !c.defeated : !!p.defeated } : c)),
+    },
+  }),
   "region.behavior": (s, p) => ({
     regions: s.regions.map((r) => (r.id !== p.regionId ? r : {
       ...r, behaviors: r.behaviors.map((b) => (b.id === p.behaviorId ? { ...b, disabled: p.disabled === "toggle" ? !b.disabled : !!p.disabled } : b)),

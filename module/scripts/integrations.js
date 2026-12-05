@@ -66,12 +66,50 @@ export async function requestGroupRoll({ request, dc, silent = false, fastForwar
   return { requested: request };
 }
 
+// ---- DFReds Convenient Effects --------------------------------------------
+const DFREDS_ID = "dfreds-convenient-effects";
+export const hasDfreds = () => isActive(DFREDS_ID) && typeof game.modules.get(DFREDS_ID)?.api?.addEffect === "function";
+const dfreds = () => (hasDfreds() ? game.modules.get(DFREDS_ID).api : null);
+
+/** The convenient-effect library as [{ id, name, img }] (ids are "dfreds:<name>"). Empty when the module is off. */
+export function convenientEffects() {
+  let list;
+  try { list = dfreds()?.findEffects?.(); } catch (e) { console.warn("Touch Deck | could not read convenient effects", e); return []; }
+  const out = [];
+  const seen = new Set();
+  for (const entry of list ?? []) {
+    // Current versions return the effects themselves; older ones return folders of effects.
+    for (const e of Array.isArray(entry?.effects) ? entry.effects : [entry]) {
+      const name = e?.name;
+      if (!name || seen.has(name.toLowerCase())) continue;
+      seen.add(name.toLowerCase());
+      out.push({ id: `dfreds:${name}`, name, img: e.img ?? e.icon ?? null });
+    }
+  }
+  return out;
+}
+
+/** Is this convenient effect on the actor right now? */
+export function convenientEffectApplied(name, uuid) {
+  try { return !!dfreds()?.hasEffectApplied?.({ effectName: name, uuid }); } catch { return false; }
+}
+
+/** Apply (on) or remove (!on) one convenient effect on an actor, by name. */
+export async function setConvenientEffect({ name, uuid, on }) {
+  const api = dfreds();
+  if (!api) throw new Error("DFReds Convenient Effects is not active");
+  if (on) await api.addEffect({ effectName: name, uuid });
+  else await api.removeEffect({ effectName: name, uuid });
+  return !!on;
+}
+
 export function capabilities() {
   return {
     tagger: hasTagger(),
     matt: hasMatt(),
     sequencer: hasSequencer(),
     tokenbar: hasTokenBar(),
+    dfreds: hasDfreds(),
     midi: isActive("midi-qol"),
     monksJournal: isActive("monks-enhanced-journal"),
   };

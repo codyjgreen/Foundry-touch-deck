@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
 import { conn, bridge, state, tab, setTab, loginError, rollPrefs, setRollPrefs, deck, pairs, act } from "./store.js";
 import { login, connect } from "./net/socket.js";
-import { Toasts, Segmented, Btn } from "./components/ui.jsx";
+import { Toasts, Segmented, Btn, Img } from "./components/ui.jsx";
 import { DeckButton } from "./components/DeckButton.jsx";
 import { DeckView } from "./views/DeckView.jsx";
 import { TokenView } from "./views/TokenView.jsx";
@@ -131,13 +131,59 @@ function PairBanner() {
   );
 }
 
+/**
+ * Bottom strip: the deck's own pinned buttons, or Foundry's macro hotbar (the GM's 5 pages of 10
+ * slots, mirrored live). A switch at the end flips between them; the choice is remembered.
+ */
 function Hotbar() {
   const items = deck.value?.hotbar ?? [];
-  if (!items.length) return null;
+  const macros = state.value.hotbar ?? [];
+  const [pick, setPick] = useState(localStorage.getItem("ftd.hotbarMode"));
+  const [page, setPage] = useState(Number(localStorage.getItem("ftd.hotbarPage")) || 1);
+  const mode = pick ?? (items.length ? "deck" : "foundry");
+  if (!items.length && !macros.length) return null;
+  const choose = (m) => { setPick(m); localStorage.setItem("ftd.hotbarMode", m); };
+  const turn = (d) => { const p = ((page - 1 + d + 5) % 5) + 1; setPage(p); localStorage.setItem("ftd.hotbarPage", String(p)); };
+  const showFoundry = mode === "foundry" && macros.length > 0;
   return (
-    <div class="flex gap-2 px-3 py-2 border-t border-slate-800 bg-[#0e1117] overflow-x-auto">
-      {items.map((b) => <DeckButton key={b.id} button={b} compact />)}
+    <div class="flex gap-2 px-3 py-2 border-t border-slate-800 bg-[#0e1117] items-center">
+      <div class="flex gap-2 overflow-x-auto flex-1 min-w-0">
+        {showFoundry || !items.length ? <FoundryHotbar macros={macros} page={page} turn={turn} /> : items.map((b) => <DeckButton key={b.id} button={b} compact />)}
+      </div>
+      {items.length > 0 && macros.length > 0 && (
+        <button type="button" onClick={() => choose(showFoundry ? "deck" : "foundry")} title={showFoundry ? "Show deck hotbar" : "Show Foundry macro hotbar"}
+          class="press shrink-0 rounded-xl border border-slate-700 bg-slate-900 w-12 h-14 flex flex-col items-center justify-center text-[10px] text-slate-400">
+          <span class="text-lg">{showFoundry ? "▦" : "⚡"}</span>{showFoundry ? "Deck" : "Macros"}
+        </button>
+      )}
     </div>
+  );
+}
+
+function FoundryHotbar({ macros, page, turn }) {
+  const bySlot = new Map(macros.map((m) => [m.slot, m]));
+  const slots = Array.from({ length: 10 }, (_, i) => (page - 1) * 10 + i + 1);
+  return (
+    <>
+      <div class="shrink-0 flex flex-col items-center justify-center w-10 text-xs text-slate-400">
+        <button type="button" class="press w-10 h-6" onClick={() => turn(-1)} title="Previous page">▲</button>
+        <span class="tabular-nums">{page}</span>
+        <button type="button" class="press w-10 h-6" onClick={() => turn(1)} title="Next page">▼</button>
+      </div>
+      {slots.map((slot) => {
+        const m = bySlot.get(slot);
+        const key = slot % 10;
+        if (!m) return <div key={slot} class="shrink-0 w-20 h-14 rounded-xl border border-dashed border-slate-800 text-[10px] text-slate-700 p-1">{key}</div>;
+        return (
+          <button type="button" key={slot} title={m.name} onClick={() => act("macro.execute", { id: m.id }, { success: m.name })}
+            class="press relative shrink-0 w-20 h-14 rounded-xl border border-slate-600 bg-slate-800 overflow-hidden flex flex-col items-center justify-end">
+            <Img src={m.img} size={56} class="absolute inset-0 w-full h-full object-cover opacity-50" />
+            <span class="absolute top-0.5 left-1 text-[10px] text-slate-300">{key}</span>
+            <span class="relative text-[11px] leading-tight font-semibold px-1 pb-0.5 line-clamp-2 text-center drop-shadow">{m.name}</span>
+          </button>
+        );
+      })}
+    </>
   );
 }
 

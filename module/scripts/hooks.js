@@ -74,6 +74,7 @@ export function registerStateHooks(bridge) {
 
   // Selection
   Hooks.on("controlToken", () => mark("selected", "selPos"));
+  Hooks.on("targetToken", (user) => { if (!user || user.id === game.user.id) mark("targets"); });
 
   // Actor/token data for selected tokens (HP, conditions, items)
   const partyIds = () => new Set(partyActors().map((a) => a.id));
@@ -90,7 +91,7 @@ export function registerStateHooks(bridge) {
   });
   // Party: who is online, who plays whom, pause and roll tables.
   Hooks.on("userConnected", () => mark("party"));
-  Hooks.on("updateUser", () => mark("party"));
+  Hooks.on("updateUser", (user) => { mark("party"); if (user?.id === game.user.id) mark("hotbar"); });
   Hooks.on("pauseGame", () => mark("gm"));
   onDocs(["RollTable"], () => mark("gm"));
   onDocs(["Token"], (doc, verb, changes) => {
@@ -124,7 +125,7 @@ export function registerStateHooks(bridge) {
 
   // World-level lists
   onDocs(["Playlist", "PlaylistSound"], () => mark("playlists"));
-  onDocs(["Macro"], () => mark("macros"));
+  onDocs(["Macro"], () => mark("macros", "hotbar"));
 
   // Tagger edits change light/door grouping.
   Hooks.on("tagger.updated", () => mark("doors", "lights"));

@@ -3,7 +3,7 @@
 import { build, ALL_KEYS, stats, partyActors, isPlayerCharacter } from "./state.js";
 import { getAdapter } from "./systems/index.js";
 import { absUrl, enrich, showJournal, stripHtml, messageOptions, systemRollMode } from "./compat.js";
-import { docsWithTag, triggerTile, playEffect, stopEffects, requestGroupRoll } from "./integrations.js";
+import { docsWithTag, triggerTile, playEffect, stopEffects, requestGroupRoll, hasDfreds, convenientEffectApplied, setConvenientEffect } from "./integrations.js";
 
 const STATE_TO_DS = { closed: 0, open: 1, locked: 2 };
 
@@ -32,6 +32,39 @@ function tokenFrom(params) {
   return token;
 }
 const toggle = (cur, want) => (want === "toggle" || want == null ? !cur : !!want);
+
+/** Actor from { tokenId } (token on the viewed scene), { actorId } (e.g. a party member off-scene), or the selection. */
+function actorFrom(params) {
+  if (params.actorId && !params.tokenId) {
+    const actor = game.actors.get(params.actorId);
+    if (!actor) throw new ActionError("NOT_FOUND", "Actor not found");
+    return { actor, token: null };
+  }
+  const token = tokenFrom(params);
+  return { actor: token.actor, token };
+}
+
+const combatOrThrow = () => game.combat ?? (() => { throw new ActionError("NO_COMBAT", "No active combat"); })();
+function combatantOrThrow(combat, id) {
+  const c = combat.combatants.get(need(id, "combatantId"));
+  if (!c) throw new ActionError("NOT_FOUND", "Combatant not found");
+  return c;
+}
+/** Add token documents to a combat, skipping ones already in it. Returns how many were added. */
+async function addCombatants(combat, scene, tokens) {
+  const existing = new Set(combat.combatants.map((c) => c.tokenId));
+  const fresh = tokens.filter((t) => !existing.has(t.id));
+  if (!fresh.length) return 0;
+  if (TokenDocument.createCombatants) await TokenDocument.createCombatants(fresh, { combat });
+  else await combat.createEmbeddedDocuments("Combatant", fresh.map((t) => ({ tokenId: t.id, sceneId: scene.id, actorId: t.actorId })));
+  return fresh.length;
+}
+function setTargets(ids, mode) {
+  if (canvas.tokens.setTargets) return canvas.tokens.setTargets(ids, { mode });
+  // Older cores: per-token API.
+  if (mode === "replace") for (const t of [...game.user.targets]) t.setTarget(false, { releaseOthers: false });
+  for (const id of ids) canvas.tokens.get(id)?.setTarget(mode !== "release", { releaseOthers: false });
+}
 
 async function getDoc(uuid, name, collection) {
   if (uuid) return fromUuid(uuid);
@@ -69,6 +102,22 @@ export const ACTIONS = {
     return { ok: true };
   },
   "token.release": () => { canvas.tokens.releaseAll(); return { ok: true }; },
+  /** Target or untarget one token (adds to the current targets unless releaseOthers). */
+  "token.target": ({ tokenId, on, releaseOthers = false }) => {
+    const t = canvas.tokens.get(need(tokenId, "tokenId"));
+    if (!t) throw new ActionError("NOT_FOUND", "Token not on the viewed scene");
+    const next = toggle(game.user.targets.has(t), on);
+    setTargets([t.id], next ? (releaseOthers ? "replace" : "acquire") : "release");
+    return { targeted: next };
+  },
+  "token.untargetAll": () => { setTargets([], "replace"); return { ok: true }; },
+  "token.hide": async ({ tokenId, hidden }) => {
+    const t = canvas.tokens.get(need(tokenId, "tokenId"));
+    if (!t) throw new ActionError("NOT_FOUND", "Token not on the viewed scene");
+    const next = toggle(t.document.hidden, hidden);
+    await t.document.update({ hidden: next });
+    return { hidden: next };
+  },
   "token.pan": (p) => { const t = tokenFrom(p); canvas.animatePan({ x: t.center.x, y: t.center.y, duration: 400 }); return { ok: true }; },
   "canvas.pan": ({ x, y, scale }) => { canvas.animatePan({ x: Number(x), y: Number(y), scale, duration: 400 }); return { ok: true }; },
   "document.open": async ({ uuid }) => {
@@ -80,24 +129,33 @@ export const ACTIONS = {
 
   // ---- actors & rolls -------------------------------------------------------
   "actor.statblock": async (p) => {
-    if (p.actorId && !p.tokenId) {
-      const actor = game.actors.get(p.actorId);
-      if (!actor) throw new ActionError("NOT_FOUND", "Actor not found");
-      return getAdapter().statblock(actor, null);
-    }
-    const t = tokenFrom(p);
-    return getAdapter().statblock(t.actor, t);
+    const { actor, token } = actorFrom(p);
+    return getAdapter().statblock(actor, token);
   },
   "actor.hp": async (p) => {
     const delta = Number(p.delta);
     if (!Number.isFinite(delta) || delta === 0) throw new ActionError("BAD_PARAMS", "delta must be a non-zero number");
-    if (p.actorId && !p.tokenId) { // party members who aren't on the viewed scene
-      const actor = game.actors.get(p.actorId);
-      if (!actor) throw new ActionError("NOT_FOUND", "Actor not found");
-      return getAdapter().adjustHp(actor, null, delta);
+    const { actor, token } = actorFrom(p); // actorId: party members who aren't on the viewed scene
+    return getAdapter().adjustHp(actor, token, delta);
+  },
+  /**
+   * Turn a condition on/off. statusId is a core status id ("prone") or "dfreds:<effect name>"
+   * for a DFReds Convenient Effect ("dfreds:Bless"). on: true | false | "toggle".
+   */
+  "actor.condition": async (p) => {
+    const statusId = String(need(p.statusId, "statusId"));
+    const { actor } = actorFrom(p);
+    if (statusId.startsWith("dfreds:")) {
+      if (!hasDfreds()) throw new ActionError("NOT_AVAILABLE", "DFReds Convenient Effects is not active");
+      const name = statusId.slice("dfreds:".length);
+      const next = toggle(convenientEffectApplied(name, actor.uuid), p.on);
+      await setConvenientEffect({ name, uuid: actor.uuid, on: next });
+      return { statusId, on: next };
     }
-    const t = tokenFrom(p);
-    return getAdapter().adjustHp(t.actor, t, delta);
+    if (!CONFIG.statusEffects?.find?.((s) => s.id === statusId)) throw new ActionError("NOT_FOUND", `Unknown condition "${statusId}"`);
+    const next = toggle(actor.statuses?.has(statusId), p.on);
+    await actor.toggleStatusEffect(statusId, { active: next });
+    return { statusId, on: next };
   },
 
   /** Roll the same check for several actors at once (default: the whole party, blind). Returns totals to the deck. */
@@ -161,21 +219,63 @@ export const ACTIONS = {
     if (!combat) {
       const scene = sceneOrThrow();
       combat = await Combat.create({ scene: scene.id, active: true });
-      const tokens = canvas.tokens.controlled.map((t) => t.document);
-      if (tokens.length) {
-        if (TokenDocument.createCombatants) await TokenDocument.createCombatants(tokens, { combat });
-        else await combat.createEmbeddedDocuments("Combatant", tokens.map((t) => ({ tokenId: t.id, sceneId: scene.id, actorId: t.actorId })));
-      }
+      await addCombatants(combat, scene, canvas.tokens.controlled.map((t) => t.document));
     }
     if (!combat.started && combat.combatants.size) await combat.startCombat();
     return { id: combat.id, started: combat.started };
   },
-  "combat.next": async () => { const c = game.combat ?? (() => { throw new ActionError("NO_COMBAT", "No active combat"); })(); await c.nextTurn(); return { round: c.round, turn: c.turn }; },
-  "combat.prev": async () => { const c = game.combat ?? (() => { throw new ActionError("NO_COMBAT", "No active combat"); })(); await c.previousTurn(); return { round: c.round, turn: c.turn }; },
+  /** Add tokens (default: the selected ones) to the combat, creating an encounter if there is none. */
+  "combat.add": async ({ tokenIds } = {}) => {
+    const scene = sceneOrThrow();
+    const tokens = Array.isArray(tokenIds) && tokenIds.length
+      ? tokenIds.map((id) => canvas.tokens.get(id)?.document).filter(Boolean)
+      : canvas.tokens.controlled.map((t) => t.document);
+    if (!tokens.length) throw new ActionError("NO_TOKEN", "Select a token first");
+    const combat = game.combat ?? await Combat.create({ scene: scene.id, active: true });
+    return { id: combat.id, added: await addCombatants(combat, scene, tokens) };
+  },
+  "combat.remove": async ({ combatantId }) => {
+    const c = combatantOrThrow(combatOrThrow(), combatantId);
+    await c.delete();
+    return { removed: c.id };
+  },
+  "combat.next": async () => { const c = combatOrThrow(); await c.nextTurn(); return { round: c.round, turn: c.turn }; },
+  "combat.prev": async () => { const c = combatOrThrow(); await c.previousTurn(); return { round: c.round, turn: c.turn }; },
+  /** Roll initiative for everyone who hasn't rolled yet, PCs included. */
+  "combat.rollAll": async () => {
+    const combat = combatOrThrow();
+    const ids = combat.combatants.filter((c) => c.initiative == null).map((c) => c.id);
+    if (ids.length) await combat.rollInitiative(ids);
+    return { rolled: ids.length };
+  },
+  "combat.roll": async ({ combatantId }) => {
+    const combat = combatOrThrow();
+    const c = combatantOrThrow(combat, combatantId);
+    await combat.rollInitiative([c.id]);
+    return { ok: true };
+  },
+  "combat.setInit": async ({ combatantId, value }) => {
+    const combat = combatOrThrow();
+    const c = combatantOrThrow(combat, combatantId);
+    const v = value === null || value === "" || value === undefined ? null : Number(value);
+    if (v !== null && !Number.isFinite(v)) throw new ActionError("BAD_PARAMS", "value must be a number");
+    await combat.setInitiative(c.id, v);
+    return { initiative: v };
+  },
+  "combat.defeated": async ({ combatantId, defeated }) => {
+    const c = combatantOrThrow(combatOrThrow(), combatantId);
+    const next = toggle(c.isDefeated, defeated);
+    await c.update({ defeated: next });
+    // Like Foundry's tracker: also set the defeated status (dnd5e: "dead" overlay) on the actor.
+    const status = CONFIG.specialStatusEffects?.DEFEATED;
+    if (status && c.actor?.toggleStatusEffect) await c.actor.toggleStatusEffect(status, { active: next, overlay: true });
+    return { defeated: next };
+  },
+  /** Clear every initiative (deck confirms with a hold). */
+  "combat.reset": async () => { await combatOrThrow().resetAll(); return { ok: true }; },
   // Not Foundry's rollNPC(): that treats any PC without a player owner as an NPC.
   "combat.rollNPC": async () => {
-    const combat = game.combat;
-    if (!combat) throw new ActionError("NO_COMBAT", "No active combat");
+    const combat = combatOrThrow();
     const ids = combat.combatants.filter((c) => c.initiative == null && !isPlayerCharacter(c.actor)).map((c) => c.id);
     if (ids.length) await combat.rollInitiative(ids);
     return { rolled: ids.length };

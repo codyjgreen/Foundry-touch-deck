@@ -1,12 +1,12 @@
 // Builds the JSON state the deck renders. `build(keys)` returns only the requested slices.
 import { absUrl } from "./compat.js";
 import { getAdapter } from "./systems/index.js";
-import { capabilities, tagsOf, isActiveTile, hasMatt } from "./integrations.js";
+import { capabilities, tagsOf, isActiveTile, hasMatt, convenientEffects } from "./integrations.js";
 import { MODULE_ID, PROTOCOL_VERSION } from "./constants.js";
 
 const DOOR_STATE = { 0: "closed", 1: "open", 2: "locked" };
 
-export const ALL_KEYS = ["meta", "scene", "scenes", "tokens", "selected", "selPos", "combat", "doors", "lights", "sounds", "playlists", "tiles", "regions", "macros", "party", "gm"];
+export const ALL_KEYS = ["meta", "scene", "scenes", "tokens", "selected", "selPos", "targets", "statuses", "hotbar", "combat", "doors", "lights", "sounds", "playlists", "tiles", "regions", "macros", "party", "gm"];
 
 /** Rolling performance counters, readable via the `debug.stats` action. */
 export const stats = { builds: {}, emits: 0, emitBytes: 0, since: Date.now() };
@@ -60,6 +60,23 @@ function placeLabel(kind, tags, notes, p, area = nearestNote(notes, p)) {
   return area ? `${kind} · ${area}` : `${kind} · ${compass(p)}`;
 }
 
+/** Everything the deck can toggle on a token: [{ id, name, img, kind: "status" | "dfreds" }].
+ *  Core statuses come first and win when both lists carry the same name. */
+function statusCatalog() {
+  const out = [];
+  const seen = new Set();
+  const add = (id, rawName, img, kind) => {
+    const name = game.i18n?.localize?.(rawName) || rawName;
+    const key = String(name).toLowerCase();
+    if (!name || seen.has(key)) return;
+    seen.add(key);
+    out.push({ id, name, img: absUrl(img), kind });
+  };
+  for (const s of Object.values(CONFIG.statusEffects ?? {})) add(s.id, s.name ?? s.label ?? s.id, s.img ?? s.icon, "status");
+  for (const e of convenientEffects()) add(e.id, e.name, e.img, "dfreds");
+  return out;
+}
+
 const BUILDERS = {
   meta: () => ({
     world: { id: game.world.id, title: game.world.title },
@@ -110,6 +127,25 @@ const BUILDERS = {
 
   /** Just the selected tokens' centers: tiny, so token movement doesn't rebuild heavy slices. The deck computes distances. */
   selPos: () => ({ selPos: (canvas?.tokens?.controlled ?? []).map((t) => ({ x: Math.round(t.center.x), y: Math.round(t.center.y) })) }),
+
+  /** Tokens the GM is targeting right now (Midi-QOL, Sequencer "at target" and AutoAnimations read these). */
+  targets: () => ({
+    targets: [...(game.user?.targets ?? [])].map((t) => ({ id: t.id, name: t.name, img: absUrl(t.document?.texture?.src ?? t.actor?.img) })),
+  }),
+
+  /** Everything the deck can toggle on a token (system statuses, plus DFReds effects when active). */
+  statuses: () => ({ statuses: statusCatalog() }),
+
+  /** The GM's own Foundry macro hotbar (5 pages of 10 slots), so those macros are one tap away. */
+  hotbar: () => ({
+    hotbar: Object.entries(game.user?.hotbar ?? {})
+      .map(([slot, id]) => {
+        const m = game.macros.get(id);
+        return m ? { slot: Number(slot), id: m.id, name: m.name, img: absUrl(m.img) } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.slot - b.slot),
+  }),
 
   selected: () => {
     const adapter = getAdapter();

@@ -43,6 +43,13 @@ export function liveStatus(b) {
       return { on: null, badge: `R${c.round}`, sub: b.action === "combat.next" ? `→ ${next?.name ?? ""}` : null };
     }
     case "combat.start": return { on: !!s.combat?.started };
+    case "actor.condition": {
+      const t = s.selected[0];
+      if (!t) return { on: null };
+      const key = String(p.statusId ?? "").startsWith("dfreds:") ? String(p.statusId).slice(7).toLowerCase() : String(p.statusId ?? "");
+      return { on: (t.applied ?? []).includes(key) };
+    }
+    case "token.untargetAll": return { on: null, badge: s.targets?.length ? `${s.targets.length}` : null };
     case "game.pause": return { on: !!s.gm?.paused, badge: s.gm?.paused ? "PAUSED" : null };
     case "token.control": {
       const t = s.tokens.find((x) => x.id === p.tokenId) ?? s.tokens.find((x) => x.name === p.name);
@@ -58,5 +65,5 @@ export function liveStatus(b) {
 }
 
 /** Actions that should require a deliberate hold instead of a tap. */
-export const DESTRUCTIVE = new Set(["combat.end", "scene.activate", "audio.stopAll", "door.all"]);
+export const DESTRUCTIVE = new Set(["combat.end", "combat.reset", "scene.activate", "audio.stopAll", "door.all"]);
 export const needsHold = (b) => b.hold ?? (DESTRUCTIVE.has(b.action) || (b.action === "light.all" && !b.params?.on));

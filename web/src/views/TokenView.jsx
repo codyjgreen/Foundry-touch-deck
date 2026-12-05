@@ -3,6 +3,7 @@ import { state, act, consumeRollPrefs, journalTarget, setTab, toast } from "../s
 import { Btn, Drawer, Empty, Section, Img, FoundryHtml } from "../components/ui.jsx";
 import { HoldButton } from "../components/DeckButton.jsx";
 import { request } from "../net/socket.js";
+import { actNow, conditionKey } from "../lib/optimistic.js";
 
 const fmt = (n) => (n == null ? "—" : n >= 0 ? `+${n}` : `${n}`);
 
@@ -13,6 +14,7 @@ export function TokenView() {
   return (
     <div class="p-3 grid gap-4 lg:grid-cols-[1fr_320px]">
       <div class="min-w-0">
+        <TargetsStrip />
         {s.selected.length > 1 && (
           <div class="flex gap-2 mb-3 overflow-x-auto">
             {s.selected.map((x) => (
@@ -58,15 +60,18 @@ function TokenPicker() {
         <Section key={title} title={`${title} (${list.length})`}>
           <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
             {list.map((x) => (
-              <button type="button" key={x.id} onClick={() => act("token.control", { tokenId: x.id, pan: true })}
-                class="press flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 p-1.5 text-left min-h-14">
-                <Img src={x.img} size={44} class="w-11 h-11 rounded-lg shrink-0" />
-                <span class="min-w-0">
-                  <span class="block text-sm font-semibold truncate">{x.label}</span>
-                  <span class="block text-xs text-slate-500">{x.hidden ? "Hidden · " : ""}{DISPO[x.disposition] ?? ""}{x.hp ? ` · ${x.hp[0]}/${x.hp[1]}` : ""}</span>
-                  <HpBar hp={x.hp} />
-                </span>
-              </button>
+              <div key={x.id} class="flex items-stretch rounded-xl border border-slate-700 bg-slate-900 min-h-14 overflow-hidden">
+                <button type="button" onClick={() => act("token.control", { tokenId: x.id, pan: true })}
+                  class="press flex-1 min-w-0 flex items-center gap-2 p-1.5 text-left">
+                  <Img src={x.img} size={44} class="w-11 h-11 rounded-lg shrink-0" />
+                  <span class="min-w-0">
+                    <span class="block text-sm font-semibold truncate">{x.label}</span>
+                    <span class="block text-xs text-slate-500">{x.hidden ? "Hidden · " : ""}{DISPO[x.disposition] ?? ""}{x.hp ? ` · ${x.hp[0]}/${x.hp[1]}` : ""}</span>
+                    <HpBar hp={x.hp} />
+                  </span>
+                </button>
+                <TargetToggle tokenId={x.id} class="border-l border-slate-700" />
+              </div>
             ))}
           </div>
         </Section>
@@ -77,6 +82,8 @@ function TokenPicker() {
 
 function TokenPanel({ t }) {
   const [statblock, setStatblock] = useState(null);
+  const [conditionsOpen, setConditionsOpen] = useState(false);
+  const targeted = state.value.targets.some((x) => x.id === t.tokenId);
   const [skillFilter, setSkillFilter] = useState("");
   const roll = (kind, key, label) => act("roll.check", { tokenId: t.tokenId, kind, key, ...consumeRollPrefs() }, { success: `${t.name}: ${label}` });
   const attack = (a, part) => act("roll.attack", { tokenId: t.tokenId, attackId: a.id, part, ...consumeRollPrefs() }, { success: `${a.label} — ${part}` });
@@ -125,7 +132,10 @@ function TokenPanel({ t }) {
 
       <div class="flex flex-wrap gap-2 mb-5">
         <Btn tone="amber" onClick={openStatblock}>📜 Statblock</Btn>
-        <Btn onClick={() => act("token.pan", { tokenId: t.tokenId })}>🎯 Pan to</Btn>
+        <Btn tone={targeted ? "red" : "slate"} active={targeted} onClick={() => actNow("token.target", { tokenId: t.tokenId, on: "toggle" })}>🎯 {targeted ? "Targeted" : "Target"}</Btn>
+        <Btn tone={t.hidden ? "violet" : "slate"} active={t.hidden} onClick={() => actNow("token.hide", { tokenId: t.tokenId, hidden: "toggle" })}>{t.hidden ? "👁 Show" : "🙈 Hide"}</Btn>
+        <Btn onClick={() => setConditionsOpen(true)}>🩸 Conditions</Btn>
+        <Btn onClick={() => act("token.pan", { tokenId: t.tokenId })}>📍 Pan to</Btn>
         <Btn onClick={() => act("token.release", {})} title="Deselect in Foundry">✕ Release</Btn>
         <HpAdjust t={t} />
       </div>
@@ -191,6 +201,9 @@ function TokenPanel({ t }) {
         </Section>
       )}
 
+      <Drawer open={conditionsOpen} onClose={() => setConditionsOpen(false)} title={`Conditions · ${state.value.selected.length > 1 ? `${state.value.selected.length} selected tokens` : t.name}`} wide>
+        <ConditionsPicker focus={t} />
+      </Drawer>
       <Drawer open={!!statblock} onClose={() => setStatblock(null)} title={statblock?.name} wide>
         {statblock?.loading ? <Empty>Loading…</Empty> : statblock && <Statblock sb={statblock} tokenId={t.tokenId} />}
       </Drawer>
@@ -238,6 +251,73 @@ export function Statblock({ sb, tokenId }) {
           </div>
         </details>
       ))}
+    </div>
+  );
+}
+
+/** Tokens the GM is targeting: chips with ✕, plus Clear. Hidden when nothing is targeted. */
+function TargetsStrip() {
+  const targets = state.value.targets ?? [];
+  if (!targets.length) return null;
+  return (
+    <div class="flex items-center gap-2 mb-3 overflow-x-auto no-scrollbar">
+      <span class="text-xs uppercase tracking-wide text-red-300 shrink-0">🎯 Targets</span>
+      {targets.map((x) => (
+        <button type="button" key={x.id} onClick={() => actNow("token.target", { tokenId: x.id, on: false })} title="Untarget"
+          class="press shrink-0 flex items-center gap-1.5 rounded-full border border-red-700 bg-red-900/40 pr-2.5">
+          <Img src={x.img} size={28} class="w-7 h-7 rounded-full" /><span class="text-sm">{x.name}</span><span class="text-red-300">✕</span>
+        </button>
+      ))}
+      <Btn size="sm" onClick={() => actNow("token.untargetAll", {})}>Clear</Btn>
+    </div>
+  );
+}
+
+/** Small 🎯 toggle used on picker rows and combatants. */
+function TargetToggle({ tokenId, class: cls = "" }) {
+  if (!tokenId) return null;
+  const on = state.value.targets.some((x) => x.id === tokenId);
+  return (
+    <button type="button" title={on ? "Untarget" : "Target"} onClick={(e) => { e.stopPropagation(); actNow("token.target", { tokenId, on: !on }); }}
+      class={`press shrink-0 w-11 flex items-center justify-center text-lg ${on ? "bg-red-700/60" : "opacity-50"} ${cls}`}>🎯</button>
+  );
+}
+
+/**
+ * Searchable grid of every condition (system statuses + DFReds effects). Lit when on for the focused
+ * token; a tap sets the same on/off state on every selected token.
+ */
+function ConditionsPicker({ focus }) {
+  const [q, setQ] = useState("");
+  const s = state.value;
+  const all = s.statuses ?? [];
+  const appliedOn = (tok, st) => (tok.applied ?? []).includes(conditionKey(st.id));
+  const needle = q.trim().toLowerCase();
+  const list = all.filter((st) => !needle || st.name.toLowerCase().includes(needle));
+  // Active ones first, so the GM sees what's on before scrolling the library.
+  const sorted = [...list.filter((st) => appliedOn(focus, st)), ...list.filter((st) => !appliedOn(focus, st))];
+  const set = (st) => {
+    const on = !appliedOn(focus, st);
+    const tokens = s.selected.length ? s.selected : [focus];
+    for (const tok of tokens) if (appliedOn(tok, st) !== on) actNow("actor.condition", { tokenId: tok.tokenId, statusId: st.id, on });
+  };
+  if (!all.length) return <Empty>No conditions available from this system.</Empty>;
+  return (
+    <div>
+      <input class="inp mb-3" type="search" placeholder={s.capabilities?.dfreds ? "Search conditions and Convenient Effects" : "Search conditions"} value={q} onInput={(e) => setQ(e.currentTarget.value)} />
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+        {sorted.map((st) => {
+          const on = appliedOn(focus, st);
+          return (
+            <button type="button" key={st.id} onClick={() => set(st)}
+              class={`press flex items-center gap-2 rounded-xl border p-1.5 text-left min-h-12 ${on ? "border-amber-400 bg-amber-500/15" : "border-slate-700 bg-slate-900"}`}>
+              <Img src={st.img} size={32} class="w-8 h-8 shrink-0" />
+              <span class="text-sm leading-tight line-clamp-2">{st.name}</span>
+            </button>
+          );
+        })}
+      </div>
+      {!sorted.length && <Empty>No match.</Empty>}
     </div>
   );
 }
@@ -291,6 +371,9 @@ function HpBar({ hp }) {
 
 function CombatPanel() {
   const c = state.value.combat;
+  const [menu, setMenu] = useState(null); // combatant id with its menu open
+  const hasSelection = state.value.selected.length > 0;
+  const menuFor = c?.combatants.find((x) => x.id === menu);
   return (
     <aside class="order-first lg:order-none rounded-2xl border border-slate-800 bg-[#0f131a] p-3 h-fit lg:sticky lg:top-0 min-w-0">
       <div class="flex items-center gap-2 mb-2">
@@ -310,12 +393,19 @@ function CombatPanel() {
         {c && <Btn size="sm" onClick={() => act("combat.rollNPC")} title="Roll NPC initiative">🎲 NPC</Btn>}
         {c && <HoldButton tone="slate" onConfirm={() => act("combat.end", {}, { success: "Combat ended" })}>Hold: end</HoldButton>}
       </div>
+      {(c || hasSelection) && (
+        <div class="flex flex-wrap gap-2 mb-3">
+          {hasSelection && <Btn size="sm" onClick={() => act("combat.add", {}, { success: (d) => (d?.added ? `Added ${d.added}` : "Already in combat") })}>+ Add selected</Btn>}
+          {c && <Btn size="sm" onClick={() => act("combat.rollAll", {}, { success: (d) => `Rolled ${d?.rolled ?? 0}` })} title="Roll initiative for everyone who hasn't rolled">🎲 All</Btn>}
+          {c && <HoldButton tone="slate" onConfirm={() => act("combat.reset", {}, { success: "Initiative cleared" })}>Hold: reset init</HoldButton>}
+        </div>
+      )}
       {c?.combatants?.length ? (
         <ol class="flex lg:flex-col gap-1.5 overflow-x-auto no-scrollbar lg:overflow-visible">
           {c.combatants.map((x) => (
-            <li key={x.id} class="shrink-0 w-44 lg:w-auto">
+            <li key={x.id} class={`shrink-0 w-56 lg:w-auto flex items-stretch rounded-xl border overflow-hidden ${x.id === c.current ? "border-amber-400 bg-amber-500/10" : "border-slate-800"}`}>
               <button type="button" onClick={() => x.tokenId && act("token.control", { tokenId: x.tokenId, pan: true })}
-                class={`press w-full flex items-center gap-2 rounded-xl p-1.5 border text-left ${x.id === c.current ? "border-amber-400 bg-amber-500/10" : "border-slate-800"} ${x.defeated ? "opacity-40 line-through" : ""}`}>
+                class={`press flex-1 min-w-0 flex items-center gap-2 p-1.5 text-left ${x.defeated ? "opacity-40 line-through" : ""}`}>
                 <Img src={x.img} size={36} class="w-9 h-9 rounded-lg shrink-0" />
                 <span class="flex-1 min-w-0">
                   <span class="block truncate text-sm">{x.name}{x.hidden ? " 👁‍🗨" : ""}</span>
@@ -323,10 +413,35 @@ function CombatPanel() {
                 </span>
                 <span class="tabular-nums font-bold w-8 text-right">{x.initiative ?? "—"}</span>
               </button>
+              <TargetToggle tokenId={state.value.tokens.some((t) => t.id === x.tokenId) ? x.tokenId : null} />
+              <button type="button" title="More" onClick={() => setMenu(x.id)} class="press shrink-0 w-9 text-slate-400">⋯</button>
             </li>
           ))}
         </ol>
       ) : <div class="text-sm text-slate-500">{c ? "No combatants yet." : "Start combat to add the selected tokens."}</div>}
+      <Drawer open={!!menuFor} onClose={() => setMenu(null)} title={menuFor?.name}>
+        {menuFor && <CombatantMenu x={menuFor} close={() => setMenu(null)} />}
+      </Drawer>
     </aside>
+  );
+}
+
+function CombatantMenu({ x, close }) {
+  const [init, setInit] = useState(x.initiative ?? "");
+  const id = x.id;
+  return (
+    <div class="grid gap-3">
+      <div class="flex gap-2">
+        <Btn tone="indigo" class="flex-1" onClick={() => { act("combat.roll", { combatantId: id }, { success: `${x.name}: initiative rolled` }); close(); }}>🎲 Roll initiative</Btn>
+      </div>
+      <div class="flex gap-2 items-center">
+        <input class="inp !w-24 text-center" inputMode="numeric" placeholder="—" value={init} onInput={(e) => setInit(e.currentTarget.value.replace(/[^\d.-]/g, ""))} />
+        <Btn class="flex-1" onClick={() => { act("combat.setInit", { combatantId: id, value: init === "" ? null : Number(init) }, { success: "Initiative set" }); close(); }}>Set initiative</Btn>
+      </div>
+      <Btn tone={x.defeated ? "emerald" : "red"} onClick={() => { actNow("combat.defeated", { combatantId: id, defeated: !x.defeated }); close(); }}>
+        {x.defeated ? "💚 Not defeated" : "💀 Mark defeated"}
+      </Btn>
+      <HoldButton tone="slate" onConfirm={() => { act("combat.remove", { combatantId: id }, { success: `${x.name} removed` }); close(); }}>Hold: remove from combat</HoldButton>
+    </div>
   );
 }

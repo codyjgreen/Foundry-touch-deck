@@ -6,6 +6,7 @@ import http from "node:http";
 import os from "node:os";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { WebSocket } from "ws";
 import { createAuth } from "../src/auth.js";
 import { isAllowedHost } from "../src/net.js";
@@ -16,7 +17,8 @@ let proc;
 
 before(async () => {
   proc = spawn(process.execPath, ["src/server.js"], {
-    cwd: new URL("..", import.meta.url).pathname,
+    // fileURLToPath, not .pathname: "/C:/…" from a URL is not a directory Windows can spawn in.
+    cwd: fileURLToPath(new URL("..", import.meta.url)),
     env: { ...process.env, FTD_PORT: String(PORT), FTD_DATA_DIR: dataDir, FTD_NO_QR: "1" },
     stdio: "ignore",
   });

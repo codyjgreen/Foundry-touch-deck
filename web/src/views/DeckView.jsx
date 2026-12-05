@@ -45,6 +45,17 @@ export function DeckView() {
     toast(`Created a page with ${buttons.length} live keys`, "ok");
   };
 
+  /** Copy Foundry's macro hotbar (every filled slot, in slot order) into a deck page you can rearrange. */
+  const importHotbar = () => {
+    const macros = state.value.hotbar ?? [];
+    if (!macros.length) return toast("Your Foundry hotbar is empty", "error");
+    const buttons = macros.map((m) => ({ id: uid(), label: m.name.slice(0, 40), icon: m.img || "⚡", color: "slate", action: "macro.execute", params: { id: m.id, name: m.name } }));
+    const id = uid();
+    mutate((d) => d.pages.push({ id, name: "Foundry hotbar", columns: 5, buttons }));
+    selectPage(id);
+    toast(`Imported ${buttons.length} macros`, "ok");
+  };
+
   const addPage = () => {
     const name = prompt("Page name?");
     if (!name) return;
@@ -68,6 +79,7 @@ export function DeckView() {
         </button>
         {editing && <Btn size="sm" onClick={addPage}>+ Page</Btn>}
         {editing && <Btn size="sm" tone="emerald" onClick={generatePage}>✨ Page from this scene</Btn>}
+        {editing && <Btn size="sm" tone="indigo" onClick={importHotbar}>📥 Import Foundry hotbar</Btn>}
         <div class="flex-1" />
         <Btn size="sm" tone={editing ? "amber" : "slate"} onClick={() => setEditing(!editing)}>{editing ? "Done" : "Edit"}</Btn>
       </div>

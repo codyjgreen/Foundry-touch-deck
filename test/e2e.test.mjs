@@ -232,3 +232,74 @@ test("Roll NPC initiative never rolls player characters, even un-owned ones", as
   const s = await call("state.get");
   assert.equal(s.combat.combatants.find((c) => c.name === "Goblin Boss").isNPC, true);
 });
+
+test("targets: target, untarget, clear, and the targets slice is pushed", async () => {
+  await call("state.get");
+  msgs = msgs.filter((m) => m.kind !== "evt");
+  assert.deepEqual(await call("token.target", { tokenId: "tok1" }), { targeted: true });
+  const evt = await waitFor((m) => m.topic === "state.patch" && m.data.targets);
+  assert.deepEqual(evt.data.targets.map((t) => t.id), ["tok1"]);
+  assert.deepEqual(await call("token.target", { tokenId: "tok1" }), { targeted: false }, "second tap untargets");
+  await call("token.target", { tokenId: "tok1", on: true });
+  await call("token.untargetAll");
+  assert.equal(game.user.targets.size, 0);
+  await assert.rejects(call("token.target", { tokenId: "nope" }), /not on the viewed scene/);
+});
+
+test("hide/show a token", async () => {
+  assert.deepEqual(await call("token.hide", { tokenId: "tok1" }), { hidden: true });
+  assert.equal(fake.token.document.hidden, true);
+  assert.deepEqual(await call("token.hide", { tokenId: "tok1", hidden: false }), { hidden: false });
+});
+
+test("conditions: core statuses, catalog and applied keys", async () => {
+  const s = await call("state.get");
+  assert.deepEqual(s.statuses.map((x) => [x.id, x.kind]), [["prone", "status"], ["dead", "status"]], "no DFReds entries while it is off");
+  assert.ok(s.selected[0].applied.includes("prone"));
+  assert.deepEqual(await call("actor.condition", { tokenId: "tok1", statusId: "prone" }), { statusId: "prone", on: false });
+  assert.equal(fake.tokenActor.statuses.has("prone"), false);
+  assert.deepEqual(await call("actor.condition", { tokenId: "tok1", statusId: "prone", on: true }), { statusId: "prone", on: true });
+  await assert.rejects(call("actor.condition", { tokenId: "tok1", statusId: "flying-pig" }), /Unknown condition/);
+  await assert.rejects(call("actor.condition", { tokenId: "tok1", statusId: "dfreds:Bless" }), /not active/);
+});
+
+test("conditions through DFReds Convenient Effects when it is active", async () => {
+  fake.dfreds.active = true;
+  try {
+    const s = await call("state.get");
+    assert.equal(s.capabilities.dfreds, true);
+    assert.deepEqual(s.statuses.map((x) => x.id), ["prone", "dead", "dfreds:Bless"], "core Prone wins over the DFReds copy");
+    assert.deepEqual(await call("actor.condition", { tokenId: "tok1", statusId: "dfreds:Bless" }), { statusId: "dfreds:Bless", on: true });
+    assert.deepEqual(await call("actor.condition", { tokenId: "tok1", statusId: "dfreds:Bless" }), { statusId: "dfreds:Bless", on: false });
+    assert.deepEqual(fake.dfredsCalls.map((c) => [c.fn, c.effectName, c.uuid]), [["add", "Bless", "Actor.actor1"], ["remove", "Bless", "Actor.actor1"]]);
+  } finally { fake.dfreds.active = false; }
+});
+
+test("combat: add, roll, set, defeated, remove, reset", async () => {
+  const c = fake.combat;
+  assert.deepEqual(await call("combat.add"), { id: "cmb1", added: 0 }, "selected token is already in combat");
+  await call("combat.add", { tokenIds: ["tok1"] });
+  assert.deepEqual(fake.created, []);
+  const r = await call("combat.rollAll");
+  assert.equal(r.rolled, 2, "everyone without initiative, PCs included");
+  assert.deepEqual(c.rolledIds, ["c4", "c5"]);
+  await call("combat.roll", { combatantId: "c1" });
+  assert.deepEqual(c.rolledIds, ["c1"]);
+  assert.deepEqual(await call("combat.setInit", { combatantId: "c2", value: "21" }), { initiative: 21 });
+  await assert.rejects(call("combat.setInit", { combatantId: "c2", value: "abc" }), /number/);
+  assert.deepEqual(await call("combat.defeated", { combatantId: "c1" }), { defeated: true });
+  assert.equal(fake.tokenActor.statuses.has("dead"), true, "defeated also sets the dead status, like Foundry's tracker");
+  await call("combat.defeated", { combatantId: "c1", defeated: false });
+  assert.equal(fake.tokenActor.statuses.has("dead"), false);
+  await call("combat.reset");
+  assert.equal(c.resetCount, 1);
+  await call("combat.remove", { combatantId: "c3" });
+  assert.equal(c.combatants.has("c3"), false);
+  await assert.rejects(call("combat.remove", { combatantId: "zzz" }), /not found/);
+});
+
+test("Foundry hotbar: assigned slots with macro names, missing macros skipped", async () => {
+  const s = await call("state.get");
+  assert.deepEqual(s.hotbar.map((h) => [h.slot, h.id, h.name]), [[1, "m1", "Boom"]]);
+  assert.ok(s.hotbar[0].img.startsWith("https://foundry.example.com/"));
+});

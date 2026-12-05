@@ -1,5 +1,5 @@
 // Shared helpers + the generic adapter every system adapter extends.
-import { absUrl, enrich, messageOptions, normalizeMode } from "../compat.js";
+import { absUrl, appliedKeys, enrich, messageOptions, normalizeMode } from "../compat.js";
 
 export const num = (v) => (v == null || v === "" || Number.isNaN(Number(v)) ? null : Number(v));
 export const signed = (n) => (n == null ? "—" : n >= 0 ? `+${n}` : `${n}`);
@@ -37,6 +37,7 @@ export class BaseAdapter {
       defenses: actor ? this.defenses(actor) : [],
       resources: actor ? this.resources(actor) : [],
       conditions: actor ? this.conditions(actor) : [],
+      applied: actor ? appliedKeys(actor) : [],
       checks: actor ? this.checks(actor) : {},
       attacks: actor ? this.attacks(actor).slice(0, 40) : [],
     };
