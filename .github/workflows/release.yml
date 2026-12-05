@@ -26,14 +26,17 @@ jobs:
           if [ "v$v" != "$GITHUB_REF_NAME" ]; then echo "Tag $GITHUB_REF_NAME does not match module.json version $v"; exit 1; fi
       - run: npm test
       - run: npm run package:module -- "$GITHUB_REPOSITORY"
+      - run: npm run build
+      - name: Portable relays (Windows, macOS, Linux)
+        run: npm run package:portable
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Re-pushing a tag (e.g. after a fix) refreshes the assets instead of failing.
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
-            gh release upload "$GITHUB_REF_NAME" dist/module.json dist/module.zip --clobber
+            gh release upload "$GITHUB_REF_NAME" dist/module.json dist/module.zip dist/portable/*.zip --clobber
           else
-            gh release create "$GITHUB_REF_NAME" dist/module.json dist/module.zip \
+            gh release create "$GITHUB_REF_NAME" dist/module.json dist/module.zip dist/portable/*.zip \
               --title "Foundry Touch Deck $GITHUB_REF_NAME" --generate-notes
           fi

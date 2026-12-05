@@ -13,7 +13,8 @@
     "dev:web": "npm run dev -w web",
     "test": "npm test -w relay && node --test test/*.test.mjs",
     "package:module": "node scripts/package-module.mjs",
-    "demo": "node scripts/demo-bridge.mjs"
+    "demo": "node scripts/demo-bridge.mjs",
+    "package:portable": "node scripts/build-portable.mjs"
   },
   "engines": {
     "node": ">=20"

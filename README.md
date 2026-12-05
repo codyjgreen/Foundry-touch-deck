@@ -11,7 +11,17 @@ A touch-friendly control deck for **Foundry VTT v14**, served from your own comp
 
 The module runs **inside the GM's browser tab** and connects out to the relay on the **same computer**. That works even when Foundry itself is hosted remotely over HTTPS: browsers allow `ws://127.0.0.1` from secure pages, and Chrome asks once for **local network access** (click *Allow*). The iPad only talks to the relay over your LAN, so you don't need certificates or CORS setup.
 
-## Quick start (Windows + Chrome)
+## Easiest: portable version (nothing to install)
+
+1. From the [latest release](https://github.com/codyjgreen/Foundry-touch-deck/releases/latest), download the ZIP for your GM computer: `foundry-touch-deck-win-x64.zip`, `-mac-arm64` (Apple Silicon), `-mac-x64` (Intel Mac) or `-linux-x64`.
+2. Extract it anywhere (Desktop, a USB stick…).
+3. Double-click **Start Foundry Touch Deck** (`.bat` on Windows; on a Mac, right-click the `.command` file and choose **Open** the first time). The window shows the deck address, the PIN and a **QR code**. Keep it open while you play.
+   - Windows may say *"Windows protected your PC"*: click **More info → Run anyway**. If the firewall asks about Node.js, allow **Private networks**.
+4. On the iPad, scan the QR code and enter the PIN. Then continue from step 3 below to install and pair the module.
+
+It bundles its own Node.js. Your PIN, layouts and settings are kept in your user profile (`%APPDATA%\FoundryTouchDeck`, `~/Library/Application Support/FoundryTouchDeck` or `~/.config/foundry-touch-deck`), so updating is just extracting the new ZIP. Build them yourself with `npm run package:portable`.
+
+## Quick start from source (Windows + Chrome)
 
 1. **Install Node.js 20+** (from nodejs.org).
 2. Set up the relay and web app:

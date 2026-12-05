@@ -59,7 +59,15 @@ setInterval(() => {
   }
 }, 15_000).unref();
 
-server.listen(cfg.port, cfg.host, () => {
+server.on("error", (e) => {
+  if (e.code === "EADDRINUSE") {
+    console.error(`\n  Port ${cfg.port} is already in use. Foundry Touch Deck is probably already running in another window.`);
+    console.error(`  Close that window first, or change "port" in ${cfg.configFile}\n`);
+  } else console.error("\n  Relay failed to start:", e.message, "\n");
+  process.exit(1);
+});
+
+server.listen(cfg.port, cfg.host, async () => {
   const urls = lanAddresses().map((a) => `http://${a}:${cfg.port}`);
   console.log(`\n  Foundry Touch Deck relay\n  ────────────────────────`);
   console.log(`  Deck (iPad / any browser):  ${urls.join("  ") || `http://localhost:${cfg.port}`}`);
@@ -68,4 +76,10 @@ server.listen(cfg.port, cfg.host, () => {
   console.log(`                              Bridge secret: ${cfg.bridgeSecret}`);
   console.log(`  Install module (Manifest URL): ${(urls[0] ?? `http://localhost:${cfg.port}`)}/module/module.json`);
   console.log(`  Config file:                ${cfg.configFile}\n`);
+  if (urls[0] && process.env.FTD_NO_QR !== "1") {
+    try {
+      const qr = (await import("qrcode-terminal")).default;
+      qr.generate(urls[0], { small: true }, (code) => console.log(`  Scan with the iPad camera to open the deck:\n${code.replace(/^/gm, "  ")}\n`));
+    } catch { /* QR is a nicety */ }
+  }
 });
