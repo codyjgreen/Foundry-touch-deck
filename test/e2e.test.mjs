@@ -1214,3 +1214,15 @@ test("Item Piles: fill a pile from the deck: search items, add, take out, coins,
     await assert.rejects(call("pile.addItems", { tokenId: "tok1", items: [{ uuid: "Item.potion1" }] }), /isn't a loot pile/);
   } finally { fake.mods.itemPiles.active = false; fake.pileState.clear(); }
 });
+
+test("item search puts the exact name first", async () => {
+  fake.mods.itemPiles.active = true;
+  const extra = { id: "potion2", uuid: "Item.potion2", documentName: "Item", name: "Potion of Healing (Greater)", img: "", type: "consumable" };
+  game.items.set("potion2", extra);
+  try {
+    const order = (await call("items.search", { query: "potion of healing" })).results.map((x) => x.name);
+    assert.deepEqual(order, ["Potion of Healing", "Potion of Healing (Greater)"]);
+    game.items.delete("potion1"); game.items.set("potion1", { id: "potion1", uuid: "Item.potion1", documentName: "Item", name: "Potion of Healing", img: "icons/potion.webp", type: "consumable" });
+    assert.equal((await call("items.search", { query: "potion of healing" })).results[0].name, "Potion of Healing", "exact first even when listed later");
+  } finally { game.items.delete("potion2"); fake.mods.itemPiles.active = false; }
+});

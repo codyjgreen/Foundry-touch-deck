@@ -45,7 +45,8 @@ export const LOOT_ACTIONS = {
     if (!words.length) return { results: [] };
     const hit = (name) => { const n = String(name).toLowerCase(); return words.every((w) => n.includes(w)); };
     const lootish = (type) => !type || LOOT_TYPES.has(type);
-    const max = Math.min(100, Number(limit) || 40);
+    const want = Math.min(100, Number(limit) || 40);
+    const max = want * 3;
     const out = [];
     for (const i of game.items) {
       if (out.length >= max) break;
@@ -58,7 +59,9 @@ export const LOOT_ACTIONS = {
         if (lootish(e.type) && hit(e.name)) out.push({ uuid: e.uuid ?? `Compendium.${pack.collection}.Item.${e._id}`, name: e.name, img: absUrl(e.img), type: e.type ?? null, source: pack.title });
       }
     }
-    return { results: out };
+    const q = words.join(" ");
+    const rank = (x) => { const n = x.name.toLowerCase(); return n === q ? 0 : n.startsWith(q) ? 1 : 2; };
+    return { results: out.map((x, i) => [x, i]).sort((a, b) => rank(a[0]) - rank(b[0]) || a[1] - b[1]).map(([x]) => x).slice(0, want) };
   },
 
   /** Put items in a pile: [{ uuid, quantity }]. Same-named items stack (Item Piles merges them). */

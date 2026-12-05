@@ -44,8 +44,8 @@ export function TokenView() {
       </div>
       <aside class="min-w-0 lg:col-start-2 xl:col-start-auto">
         <TargetsLeaf selfId={t?.tokenId} />
-        {t && <ConditionsLeaf t={t} />}
-        {t && <LootControls t={t} />}
+        {t && !t.pile && <ConditionsLeaf t={t} />}
+        {t && !t.pile && <LootControls t={t} />}
       </aside>
     </div>
   );
@@ -338,6 +338,8 @@ function TokenPanel({ t }) {
     try { setStatblock(await request("actor.statblock", { tokenId: t.tokenId })); }
     catch (e) { toast(e.message, "error"); setStatblock(null); }
   }
+  // A loot pile is an object: no HP, defences, rolls or "Use" buttons; its contents show here instead.
+  const pile = !!t.pile;
   const skills = (t.checks?.skills ?? []).filter((k) => !skillFilter || k.label.toLowerCase().includes(skillFilter.toLowerCase()));
   const ref = [
     t.ac != null && { label: "Armor class", value: t.ac },
@@ -355,7 +357,8 @@ function TokenPanel({ t }) {
               <h2 class="cap text-[2.5rem] leading-none truncate">{t.name}</h2>
               {t.hidden && <span class="cap text-sm bg-magic-fill text-white rounded-[3px] px-1.5 py-0.5 inline-flex items-center gap-1"><EyeOff size={14} aria-hidden="true" />Hidden</span>}
             </div>
-            {t.hp && <HpLine hp={t.hp} />}
+            {t.hp && !pile && <HpLine hp={t.hp} />}
+            {pile && <div class="text-ink-2 mt-1">Loot pile</div>}
             {headerConditions(t).length > 0 && (
               <div class="flex flex-wrap gap-1.5 mt-2">
                 {headerConditions(t).map((c) => <span key={c.id ?? c.label} class="text-sm font-semibold bg-ox-soft border border-ox/60 rounded-[3px] px-2 py-0.5">{c.label}</span>)}
@@ -363,7 +366,7 @@ function TokenPanel({ t }) {
             )}
           </div>
         </div>
-        {ref.length > 0 && (
+        {ref.length > 0 && !pile && (
           <div class="grid border-t border-rule" style={{ gridTemplateColumns: `repeat(${Math.min(ref.length, 6)}, minmax(0, 1fr))` }}>
             {ref.slice(0, 6).map((r, i) => (
               <div key={r.label} class={`px-3 py-2 ${i ? "border-l border-rule" : ""}`}>
@@ -374,20 +377,21 @@ function TokenPanel({ t }) {
           </div>
         )}
         <div class="flex flex-wrap gap-2 p-3 border-t border-rule bg-leaf-2">
-          <Btn onClick={openStatblock}><ScrollText {...I} />Statblock</Btn>
+          {!pile && <Btn onClick={openStatblock}><ScrollText {...I} />Statblock</Btn>}
           <Btn tone={targeted ? "red" : "slate"} onClick={() => actNow("token.target", { tokenId: t.tokenId, on: "toggle" })} active={targeted}><Crosshair {...I} />{targeted ? "Targeted" : "Target"}</Btn>
           <Btn onClick={() => actNow("token.hide", { tokenId: t.tokenId, hidden: "toggle" })} active={t.hidden}>{t.hidden ? <Eye {...I} /> : <EyeOff {...I} />}{t.hidden ? "Show" : "Hide"}</Btn>
-          <Btn onClick={() => setConditionsOpen(true)}><ShieldAlert {...I} />Conditions</Btn>
+          {!pile && <Btn onClick={() => setConditionsOpen(true)}><ShieldAlert {...I} />Conditions</Btn>}
           {state.value.capabilities?.tokenmagic && <Btn onClick={() => setFxOpen(true)}><Sparkles {...I} />Token FX</Btn>}
           <Btn onClick={() => act("token.pan", { tokenId: t.tokenId })}><LocateFixed {...I} />Pan to</Btn>
           <Btn onClick={() => act("token.release", {})} title="Deselect in Foundry"><X {...I} />Release</Btn>
-          <HpAdjust t={t} />
+          {!pile && <HpAdjust t={t} />}
         </div>
       </Section>
+      {pile && <LootControls t={t} />}
 
       {last && last.tokenId === t.tokenId && <RollResult r={last} onDamage={(part) => attack(last.attack, part)} onClose={() => setLast(null)} />}
 
-      {t.attacks?.length > 0 && (
+      {!pile && t.attacks?.length > 0 && (
         <Section title="Actions" note="Tap a name for details" pad={false}>
           <div class="ruled">
             {t.attacks.map((a) => (
@@ -410,7 +414,7 @@ function TokenPanel({ t }) {
         </Section>
       )}
 
-      {(t.checks?.abilities?.length > 0 || t.checks?.saves?.length > 0) && (
+      {!pile && (t.checks?.abilities?.length > 0 || t.checks?.saves?.length > 0) && (
         <Section title={t.checks?.abilities?.length ? "Abilities" : "Saving throws"} note={t.checks?.abilities?.length ? "Check or save" : null} pad={false}>
           <div class="grid grid-cols-3 sm:grid-cols-6">
             {(t.checks.abilities?.length ? t.checks.abilities : t.checks.saves).map((c, i) => {
@@ -435,14 +439,14 @@ function TokenPanel({ t }) {
           </div>
         </Section>
       )}
-      {t.checks?.other?.length > 0 && (
+      {!pile && t.checks?.other?.length > 0 && (
         <Section title="Other rolls">
           <div class="flex flex-wrap gap-2">
             {t.checks.other.map((c) => <RollBtn key={c.kind + c.key} c={c} onClick={() => roll(c.kind, c.key, c.label)} />)}
           </div>
         </Section>
       )}
-      {t.checks?.skills?.length > 0 && (
+      {!pile && t.checks?.skills?.length > 0 && (
         <Section title="Skills" pad={false} right={<input class="inp !min-h-9 !py-1 !w-40 !text-sm" placeholder="Filter skills" aria-label="Filter skills" value={skillFilter} onInput={(e) => setSkillFilter(e.currentTarget.value)} />}>
           <div class="grid grid-cols-2 sm:grid-cols-3 2xl:grid-cols-4">
             {skills.map((c) => (

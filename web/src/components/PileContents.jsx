@@ -33,7 +33,7 @@ export function PileContents({ tokenId, name, pile }) {
           {items.map((it) => (
             <div key={it.id} class="flex items-center gap-2 px-2.5 py-1.5 min-h-12">
               <Img src={it.img} size={32} class="w-8 h-8 rounded-[3px] shrink-0" />
-              <span class="flex-1 min-w-0 truncate font-semibold">{it.name}</span>
+              <span class="flex-1 min-w-0 font-semibold break-words leading-tight">{it.name}</span>
               {it.qty > 1 && <span class="num text-lg text-ink-2">×{it.qty}</span>}
               {it.qty > 1 && <Btn size="sm" onClick={() => take(it, 1)} aria-label={`Take one ${it.name} out`}><Minus {...I} />1</Btn>}
               <Btn size="sm" onClick={() => take(it)} aria-label={`Take ${it.qty > 1 ? "all " : ""}${it.name} out`}>{it.qty > 1 ? "All" : "Take out"}</Btn>

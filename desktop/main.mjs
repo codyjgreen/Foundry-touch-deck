@@ -40,7 +40,10 @@ const prefs = (() => { try { return { beta: false, ...JSON.parse(fs.readFileSync
 const savePrefs = () => fs.writeFileSync(PREFS_FILE, JSON.stringify(prefs, null, 2));
 
 // ---- one copy only ------------------------------------------------------------------------------
-if (!app.requestSingleInstanceLock()) app.quit();
+// A second launch (Start menu while it's already in the tray) just brings the running copy's window forward.
+// app.exit, not app.quit: quit lets this copy carry on starting (its own window, relay attempt and updater).
+const GOT_LOCK = app.requestSingleInstanceLock();
+if (!GOT_LOCK) app.exit(0);
 app.on("second-instance", () => showWindow());
 if (IS_WIN) app.setAppUserModelId(APP_ID);
 
@@ -70,12 +73,14 @@ async function stopRelay() {
 }
 
 // ---- updates: download quietly, install only when asked ------------------------------------------
-let update = { state: app.isPackaged ? "idle" : "dev" }; // idle|checking|none|downloading|ready|error|dev
+let update = { state: app.isPackaged ? "idle" : "dev" };
+let installing = false; // idle|checking|none|downloading|ready|error|dev
 function setUpdate(u) { update = { ...update, ...u }; push(); }
 function setupUpdates() {
   if (!app.isPackaged) return;
   autoUpdater.logger = { info: (m) => log("update:", m), warn: (m) => log("update warn:", m), error: (m) => log("update error:", m), debug: () => {} };
   autoUpdater.autoDownload = true;
+  autoUpdater.disableWebInstaller = true;
   autoUpdater.autoInstallOnAppQuit = false; // "ask first": never install behind your back
   autoUpdater.allowPrerelease = !!prefs.beta;
   autoUpdater.on("checking-for-update", () => setUpdate({ state: "checking", error: null }));
@@ -103,8 +108,10 @@ function friendlyUpdateError(e) {
   if (/latest(-linux)?\.yml/i.test(m) && /404/.test(m)) return "The newest release doesn't include an installer update yet. It'll check again later.";
   return m.split("\n")[0].slice(0, 200);
 }
+/** Only ever called from the "Restart and update" button or tray item. */
 async function installUpdate() {
-  if (update.state !== "ready") return;
+  if (update.state !== "ready" || installing) return;
+  installing = true;
   log("installing", update.version);
   await stopRelay();
   quitting = true;
@@ -194,7 +201,7 @@ function buildTray(s) {
   const statusLine = !s.running ? (s.error?.code === "EADDRINUSE" ? `Port ${relayPortGuess()} is in use` : "Relay stopped")
     : s.bridge?.online ? `Foundry connected · ${s.bridge.world ?? ""}` : "Waiting for Foundry";
   const upd = s.update;
-  const updateItem = upd.state === "ready" ? { label: `Restart to update to ${upd.version}`, click: installUpdate }
+  const updateItem = upd.state === "ready" ? { label: `Restart to update to ${upd.version}`, click: () => { log("install requested from the tray"); installUpdate(); } }
     : upd.state === "downloading" ? { label: `Downloading update ${upd.version ?? ""} (${upd.percent ?? 0}%)`, enabled: false }
       : { label: "Check for updates", enabled: upd.state !== "dev" && upd.state !== "checking", click: () => autoUpdater.checkForUpdates().catch(() => {}) };
   tray.setToolTip(`Foundry Touch Deck ${s.version}: ${statusLine}`);
@@ -227,7 +234,7 @@ ipcMain.handle("action", async (_e, name, arg) => {
     case "openFolder": shell.openPath(DATA_DIR); return;
     case "restart": await restartRelay(); return snapshot();
     case "check": if (app.isPackaged) autoUpdater.checkForUpdates().catch(() => {}); return;
-    case "install": await installUpdate(); return;
+    case "install": log("install requested from the window"); await installUpdate(); return;
     case "startAtLogin": setStartAtLogin(!!arg); return snapshot();
     case "beta":
       prefs.beta = !!arg; savePrefs();
@@ -244,7 +251,7 @@ app.on("window-all-closed", () => { /* keep running in the tray */ });
 app.on("before-quit", () => { quitting = true; });
 process.on("uncaughtException", (e) => log("uncaught", e));
 
-app.whenReady().then(async () => {
+if (GOT_LOCK) app.whenReady().then(async () => {
   log(`start ${app.getVersion()} ${process.platform} packaged=${app.isPackaged} hidden=${START_HIDDEN}`);
   try {
     tray = new Tray(nativeImage.createFromPath(ICON).resize({ width: IS_WIN ? 16 : 22 }));
