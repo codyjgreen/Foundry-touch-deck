@@ -179,6 +179,64 @@ export const SUGGESTERS = [
     };
   },
 
+  // ---- optional modules ------------------------------------------------------------------------------
+  /** JB2A: one page of spell effects, grouped (healing and buffs, attacks, big moments). */
+  function spellEffects({ inspect, newId }) {
+    const groups = inspect.jb2a ?? [];
+    const n = groups.reduce((k, g) => k + g.effects.length, 0);
+    if (!n) return null;
+    const color = { "Healing and buffs": "emerald", Attacks: "red", "Area and big moments": "amber" };
+    return {
+      id: "spell-effects", name: "Spell effects", columns: 6,
+      reason: `JB2A is installed: ${plural(n, "spell effect")} in ${groups.map((g) => g.group.toLowerCase()).join(", ")}. Each plays on the selected token (or at your targets: edit the key).`,
+      buttons: [
+        ...groups.flatMap((g) => g.effects.map((e) => ({ id: newId(), label: cut(e.label), icon: "lucide:sparkles", color: color[g.group] ?? "violet", action: "fx.play", params: { file: e.path, at: "selected", scale: 1 } }))),
+        { id: newId(), label: "Stop effects", icon: "lucide:stop", color: "slate", action: "fx.stop", params: {} },
+      ],
+    };
+  },
+
+  /** Item Piles / TokenBar: turn the fallen into loot, give XP, take a break. */
+  function lootAndRewards({ inspect, newId }) {
+    const c = inspect.capabilities ?? {};
+    if (!c.itempiles && !c.tokenbar && !c.breaktime) return null;
+    const b = [];
+    const add = (label, icon, color, action, params = {}) => b.push({ id: newId(), label, icon: `lucide:${icon}`, color, action, params });
+    if (c.itempiles) add("Make loot pile", "package", "amber", "pile.create");
+    if (c.tokenbar) { add("Make lootable", "coins", "amber", "tokenbar.lootable"); for (const xp of [50, 100, 250, 500]) add(`${xp} XP`, "star", "emerald", "tokenbar.xp", { xp }); }
+    if (c.breaktime) { add("Call a break", "beer", "slate", "break.start"); add("End the break", "play", "slate", "break.end"); }
+    const names = [c.itempiles && "Item Piles", c.tokenbar && "Monk's TokenBar", c.breaktime && "Monk's Break Time"].filter(Boolean);
+    return { id: "loot", name: "Loot and rewards", columns: 4, reason: `${names.join(", ")}: loot piles from the selected token${c.tokenbar ? ", XP awards split by TokenBar" : ""}${c.breaktime ? ", and a break button" : ""}. Fill a pile from the Token tab.`, buttons: b };
+  },
+
+  /** Token Magic FX: a few looks to toggle on the selected token. */
+  function tokenFx({ inspect, newId }) {
+    const all = inspect.tmfxPresets ?? [];
+    if (!inspect.capabilities?.tokenmagic || !all.length) return null;
+    const wanted = ["glow", "bloodSplat", "fire", "electric", "frozen", "invisibility", "shadow", "smoky area", "pure fire aura", "spectral body", "dream", "mantle of madness"];
+    const shown = [...wanted.filter((w) => all.includes(w)), ...all.filter((p) => !wanted.includes(p))].slice(0, 11);
+    return {
+      id: "token-fx", name: "Token FX", columns: 4, reason: `Token Magic FX is active: ${plural(shown.length, "look")} to switch on or off on the selected token, plus Clear.`,
+      buttons: [
+        ...shown.map((p) => ({ id: newId(), label: cut(p.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (x) => x.toUpperCase())), icon: "lucide:wand", color: "violet", action: "tmfx.apply", params: { preset: p, target: "selected", on: "toggle" } })),
+        { id: newId(), label: "Clear token FX", icon: "lucide:undo", color: "slate", action: "tmfx.clear", params: { target: "selected" } },
+      ],
+    };
+  },
+
+  /** Monk's Common Display, Scene Transitions, Syrinscape: what the table TV shows, title cards, ambience. */
+  function tableExtras({ inspect, newId }) {
+    const c = inspect.capabilities ?? {};
+    const b = [];
+    const add = (label, icon, color, action, params = {}) => b.push({ id: newId(), label, icon: `lucide:${icon}`, color, action, params });
+    if (c.commonDisplay) { add("TV: combat", "image", "indigo", "display.set", { screen: "combat", screenOn: true }); add("TV: whole scene", "image", "indigo", "display.set", { screen: "scene", screenOn: true }); add("TV: my view", "image", "indigo", "display.set", { screen: "gm", screenOn: true }); }
+    if (c.transitions) for (const sc of (inspect.scenes ?? []).filter((x) => !x.viewed).slice(0, 4)) add(`Title: ${cut(sc.name, 24)}`, "film", "sky", "scene.transition", { sceneId: sc.id, text: sc.name, seconds: 4 });
+    if (c.syrinscape) add("Stop Syrinscape", "mute", "red", "syrinscape.stopAll");
+    if (!b.length) return null;
+    const names = [c.commonDisplay && "Monk's Common Display (what the table TV shows)", c.transitions && "Scene Transitions (title cards for your scenes)", c.syrinscape && "Syrinscape (add moods from Scene > Audio)"].filter(Boolean);
+    return { id: "table-extras", name: "Table extras", columns: 4, reason: names.join("; ") + ".", buttons: b };
+  },
+
   function moods({ doc, newId }) {
     const list = doc?.moods ?? [];
     if (!list.length) return null;

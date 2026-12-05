@@ -33,6 +33,13 @@ export const CATALOG = [
   { group: "Game", action: "scene.transition", label: "Title card (Scene Transitions)", params: { text: "", sceneId: "", seconds: 4 }, picker: "scene", cap: "transitions",
     fields: [{ key: "text", label: "Text on the card", type: "text" }, { key: "seconds", label: "Seconds on screen", type: "number" }] },
 
+  { group: "Game", action: "pile.create", label: "Make the selected token a loot pile (Item Piles)", params: {}, cap: "itempiles" },
+  { group: "Game", action: "tokenbar.lootable", label: "Make the selected token lootable (Monk's TokenBar)", params: {}, cap: "tokenbar" },
+  { group: "Game", action: "tokenbar.xp", label: "Award XP to the party (Monk's TokenBar)", params: { xp: 100, reason: "" }, cap: "tokenbar",
+    fields: [{ key: "xp", label: "XP", type: "number" }, { key: "reason", label: "Reason (optional)", type: "text" }] },
+  { group: "Game", action: "break.start", label: "Call a break (Monk's Break Time)", params: {}, cap: "breaktime" },
+  { group: "Game", action: "break.end", label: "End the break (Monk's Break Time)", params: {}, cap: "breaktime" },
+
   { group: "Combat", action: "combat.start", label: "Start combat", params: {} },
   { group: "Combat", action: "combat.next", label: "Next turn", params: {} },
   { group: "Combat", action: "combat.prev", label: "Previous turn", params: {} },

@@ -104,6 +104,7 @@ export function registerStateHooks(bridge) {
   for (const verb of ["create", "update"]) Hooks.on(`${verb}Setting`, (s) => {
     const key = String(settingKey(s));
     if (key.startsWith("breaktime.")) mark("gm");
+    if (key === "foundry-touch-deck.partyActorIds") mark("party");
     if (key.startsWith("monks-common-display.")) mark("gm"); // the table display's mode
     if (key === "core.combatTrackerConfig") mark("combat"); // "Skip Defeated" changes where Next lands
   });

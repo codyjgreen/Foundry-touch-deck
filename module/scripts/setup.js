@@ -1,7 +1,10 @@
 // Setup wizard support (setup.inspect: what this world has, so the deck can suggest pages).
 // Read-only: counts and names, never the layout (the deck owns that and builds the pages itself).
-import { partyActors } from "./state.js";
+import { partyActors, partySource } from "./state.js";
 import { getAdapter } from "./systems/index.js";
+import { absUrl, isActive } from "./compat.js";
+import { ActionError } from "./errors.js";
+import { MODULE_ID } from "./constants.js";
 import { capabilities, hasFxmaster, hasSequencer, weatherState, searchEffects } from "./integrations.js";
 
 export const SETUP_LIMITS = { scenes: 60, effects: 8, checks: 30 };
@@ -11,6 +14,16 @@ const EFFECT_WORDS = [
   ["Explosion", "explosion"], ["Healing", "healing"], ["Fire", "fire"], ["Lightning", "lightning"],
   ["Smoke", "smoke"], ["Ice", "ice"], ["Darkness", "darkness"], ["Magic circle", "magic_signs circle"],
 ];
+/** With JB2A installed: a spell-effects page grouped the way GMs reach for them. [group, label, search words]. */
+const JB2A_GROUPS = [
+  ["Healing and buffs", [["Cure wounds", "cure_wounds"], ["Healing burst", "healing_generic burst"], ["Bless", "bless"], ["Shield", "shield_spell"], ["Aura", "aura"], ["Sacred flame", "sacred_flame"]]],
+  ["Attacks", [["Fire bolt", "fire_bolt"], ["Magic missile", "magic_missile"], ["Eldritch blast", "eldritch_blast"], ["Arrow", "arrow physical"], ["Lightning bolt", "lightning_bolt"], ["Ray of frost", "ray_of_frost"]]],
+  ["Area and big moments", [["Fireball", "fireball explosion"], ["Explosion", "explosion"], ["Thunderwave", "thunderwave"], ["Darkness", "darkness"], ["Misty step", "misty_step"], ["Blood splatter", "blood_splatter"]]],
+];
+/** Optional modules the wizard knows about (the deck has the descriptions). */
+const KNOWN_MODULES = ["sequencer", "jb2a_patreon", "JB2A_DnD5e", "fxmaster", "monks-active-tiles", "monks-tokenbar", "item-piles", "dfreds-convenient-effects", "tagger",
+  "breaktime", "monks-enhanced-journal", "tokenmagic", "scene-transitions", "monks-common-display", "syrinscape-control", "foundryvtt-simple-calendar",
+  "foundryvtt-simple-calendar-reborn", "seasons-and-stars", "midi-qol", "dice-so-nice"];
 
 const size = (c) => (c == null ? 0 : typeof c.size === "number" ? c.size : Array.isArray(c) ? c.length : c.contents?.length ?? 0);
 const count = (c, fn) => (c ? (c.filter ? c.filter(fn).length : 0) : 0);
@@ -46,6 +59,24 @@ function partyChecks(actors) {
   };
 }
 
+/** JB2A spell effects by group (only entries that exist in this world's Sequencer database). */
+function jb2aGroups() {
+  if (!hasSequencer() || !(isActive("jb2a_patreon") || isActive("JB2A_DnD5e"))) return null;
+  const out = [];
+  const seen = new Set();
+  for (const [group, items] of JB2A_GROUPS) {
+    const found = [];
+    for (const [label, words] of items) {
+      try {
+        const hit = searchEffects({ query: words, limit: 30 }).results.find((r) => !r.sound && !seen.has(r.path) && /jb2a/i.test(r.path));
+        if (hit) { seen.add(hit.path); found.push({ label, path: hit.path }); }
+      } catch { /* database not ready */ }
+    }
+    if (found.length) out.push({ group, effects: found });
+  }
+  return out.length ? out : null;
+}
+
 function effectList() {
   if (!hasSequencer()) return null;
   const out = [];
@@ -66,6 +97,15 @@ async function journalCount() {
 }
 
 export const SETUP_ACTIONS = {
+  /** The GM's party: these actors, in this order (empty list = go back to working it out). */
+  "party.set": async ({ actorIds }) => {
+    if (!Array.isArray(actorIds) || actorIds.length > 16) throw new ActionError("BAD_PARAMS", "actorIds must be a list of up to 16 actor ids");
+    const actors = actorIds.map((id) => game.actors.get(id)).filter(Boolean);
+    if (actors.length !== actorIds.length) throw new ActionError("NOT_FOUND", "One of those characters isn't in this world");
+    await game.settings.set(MODULE_ID, "partyActorIds", actors.map((a) => a.id));
+    Hooks.callAll("foundry-touch-deck.refresh", "party");
+    return { party: actors.map((a) => a.name), source: partySource() };
+  },
   /** What this world has: counts, scenes, party check names, weather presets and a few effects. */
   "setup.inspect": async () => {
     const party = partyActors();
@@ -75,7 +115,22 @@ export const SETUP_ACTIONS = {
       try { weather = { presets: (await weatherState()).presets }; } catch (e) { console.warn("Touch Deck | weather presets", e); }
     }
     const combat = game.combat;
+    const partyIds = new Set(party.map((a) => a.id));
+    let tmfxPresets = null;
+    try {
+      const T = globalThis.TokenMagic;
+      if (isActive("tokenmagic") && T) tmfxPresets = (T.getPresets?.("tmfx-main") ?? T.getPresets?.() ?? []).map((p) => (typeof p === "string" ? p : p?.name)).filter(Boolean).slice(0, 60);
+    } catch { tmfxPresets = null; }
     return {
+      world: { id: game.world.id, title: game.world.title },
+      modules: KNOWN_MODULES.map((id) => { const m = game.modules.get(id); return m ? { id, active: !!m.active, title: m.title ?? id, version: m.version ?? null } : null; }).filter(Boolean),
+      characters: game.actors.filter((a) => a.type === "character").slice(0, 80).map((a) => ({
+        id: a.id, name: a.name, img: absUrl(a.img), inParty: partyIds.has(a.id), owned: !!a.hasPlayerOwner,
+        player: game.users.find((u) => !u.isGM && u.character?.id === a.id)?.name ?? null,
+      })),
+      partySource: partySource(),
+      jb2a: jb2aGroups(),
+      tmfxPresets,
       system: { id: game.system.id, version: game.system.version, title: game.system.title ?? game.system.id },
       capabilities: capabilities(),
       combat: combat ? { active: true, started: !!combat.started, combatants: size(combat.combatants) } : { active: false, started: false, combatants: 0 },

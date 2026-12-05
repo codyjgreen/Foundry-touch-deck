@@ -5,7 +5,7 @@ import {
   Pencil, Check, Plus, Sparkles, Download, Upload, Undo2, RefreshCw, GripVertical, Zap, Search, Copy, Play,
   ChevronLeft, ChevronRight, FileJson, X, LayoutGrid, ArrowLeftRight, MapPin, WandSparkles, Link2,
 } from "lucide-preact";
-import { deck, state, act, toast, deckPage, setDeckPage, deckEditing, follow, setFollow, profile, setProfile } from "../store.js";
+import { deck, state, act, toast, deckPage, setDeckPage, deckEditing, follow, setFollow, profile, setProfile, bridge } from "../store.js";
 import { layoutsFor } from "../lib/layouts.js";
 import { DeckButton, HoldButton, runButton } from "../components/DeckButton.jsx";
 import { Btn, Drawer, Empty, Segmented, IconGrid, ColorRow, thumb } from "../components/ui.jsx";
@@ -30,6 +30,8 @@ export function DeckView() {
   const setEditing = (v) => { deckEditing.value = v; };
   useEffect(() => () => { deckEditing.value = false; }, []); // leaving the tab ends editing, so following resumes
   const [wizard, setWizard] = useState(false);
+  const [wizardFirstRun, setWizardFirstRun] = useState(false);
+  const openWizard = (firstRun) => { setWizardFirstRun(!!firstRun); setWizard(true); };
   const [library, setLibrary] = useState(false);
   const [linksOpen, setLinksOpen] = useState(false); // Follow scene + this page's scene links, folded away by default
   const [linkOfferOff, setLinkOfferOff] = useState(() => localStorage.getItem("ftd.linkOffer") === "off");
@@ -40,6 +42,12 @@ export function DeckView() {
   if (!doc) return <Empty>Loading deck…</Empty>;
   const macrosPage = pageId === "__macros";
   const s = state.value;
+  // Brand-new deck: open the wizard by itself once per session, as soon as Foundry is there.
+  useEffect(() => {
+    if (!bridge.value.online || !isStarterLayout(doc) || doc.setup?.done || sessionStorage.getItem("ftd.autoWizard")) return;
+    sessionStorage.setItem("ftd.autoWizard", "1");
+    openWizard(true);
+  }, [bridge.value.online, doc.rev]);
   const mode = follow.value;
   // Hiding uses the followed scene (the viewed one when following is off); editing shows every page.
   const pageSceneId = currentSceneId(s, mode === "off" ? "viewed" : mode);
@@ -171,6 +179,10 @@ export function DeckView() {
   }).then((ok) => { if (ok) toast("Linked. Each page opens when you view its scene. Undo is in the edit toolbar.", "ok", 3000); });
   const hideLinkOffer = () => { localStorage.setItem("ftd.linkOffer", "off"); setLinkOfferOff(true); };
   const showSetupBanner = !editing && isStarterLayout(doc) && !doc.setup?.done;
+  // A world this deck hasn't been set up for (the deck remembers worlds it ran the wizard in, or was told "not now").
+  const worldId = state.value.world?.id;
+  const newWorld = !editing && !showSetupBanner && bridge.value.online && !!worldId && !(doc.setup?.worlds ?? []).includes(worldId);
+  const notNow = () => mutate((d) => { d.setup = { ...(d.setup ?? {}), done: d.setup?.done ?? true, worlds: [...new Set([...(d.setup?.worlds ?? []), worldId])].slice(-50) }; });
   const dismissSetup = () => save({ ...structuredClone(doc), setup: { ...(doc.setup ?? {}), done: true, at: Date.now(), dismissed: true } });
 
   return (
@@ -317,12 +329,22 @@ export function DeckView() {
           <div class="bar">Set up your deck</div>
           <div class="p-3 flex flex-wrap items-center gap-3">
             <p class="flex-1 min-w-60">The deck can look at your world and suggest pages: combat, music, macros, this scene, party checks and more. You pick which ones, and nothing you have is replaced.</p>
-            <Btn tone="amber" onClick={() => setWizard(true)}><WandSparkles size={16} aria-hidden="true" />Suggest pages</Btn>
+            <Btn tone="amber" onClick={() => openWizard(true)}><WandSparkles size={16} aria-hidden="true" />Set up the deck</Btn>
             <Btn onClick={dismissSetup}><X size={16} aria-hidden="true" />Dismiss</Btn>
           </div>
         </div>
       )}
-      {!showSetupBanner && !linkOfferOff && oldScenePages.length > 0 && (
+      {newWorld && (
+        <div class="leaf mb-3" role="region" aria-label="New world">
+          <div class="bar">New world: {state.value.world?.title ?? "this world"}</div>
+          <div class="p-3 flex flex-wrap items-center gap-3">
+            <p class="flex-1 min-w-60">This deck hasn't been set up for this world yet. The wizard checks its modules, lets you choose the party, and suggests pages for it. Your pages stay as they are.</p>
+            <Btn tone="amber" onClick={() => openWizard(true)}><WandSparkles size={16} aria-hidden="true" />Set up for this world</Btn>
+            <Btn onClick={notNow}><X size={16} aria-hidden="true" />Not now</Btn>
+          </div>
+        </div>
+      )}
+      {!showSetupBanner && !newWorld && !linkOfferOff && oldScenePages.length > 0 && (
         <div class="leaf mb-3 px-3 py-2.5 flex flex-wrap items-center gap-2 bg-brass-soft" role="region" aria-label="Link scene pages">
           <MapPin size={18} aria-hidden="true" />
           <span class="flex-1 min-w-48">{oldScenePages.length === 1 ? `“${oldScenePages[0].name}” was` : `${oldScenePages.length} pages were`} made from a scene. Link {oldScenePages.length === 1 ? "it" : "them"} so {oldScenePages.length === 1 ? "it opens" : "each opens"} when you view that scene?</span>
@@ -360,7 +382,7 @@ export function DeckView() {
         </div>
       )}
 
-      <SetupWizard open={wizard} onClose={() => setWizard(false)} />
+      <SetupWizard open={wizard} firstRun={wizardFirstRun} onClose={() => setWizard(false)} />
       {library && <LayoutLibrary onPick={(l) => { setLibrary(false); setImporting(structuredClone(l.layout)); }} onClose={() => setLibrary(false)} />}
 
       <ButtonEditor

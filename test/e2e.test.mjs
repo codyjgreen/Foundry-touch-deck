@@ -1233,9 +1233,35 @@ test("debug.info: versions, modules, scene counts, party source and recent failu
   assert.equal(d.system.id, "dnd5e");
   assert.ok(Array.isArray(d.modules) && d.modules.some((m) => m.startsWith("foundry-touch-deck@")));
   assert.equal(typeof d.scene.tokens, "number");
-  assert.match(d.party.source, /assigned|fallback/);
+  assert.match(d.party.source, /assigned|fallback|chosen|owned/);
   const f = d.failures.at(-1);
   assert.equal(f.action, "door.set");
   assert.ok(f.code);
   assert.ok(!JSON.stringify(d).match(/secret|session/i), "no secrets in the report");
+});
+
+test("party.set: the GM's chosen party wins over assigned characters, survives scene changes, and can be cleared", async () => {
+  const npcPc = { id: "pc2", name: "Hired Sword", type: "character", img: "", hasPlayerOwner: false, system: fake.pc.system, items: [], statuses: new Set() };
+  game.actors.set("pc2", npcPc);
+  try {
+    let s = await call("state.get");
+    assert.deepEqual(s.party.map((p) => p.id), ["pc1"], "assigned character by default");
+    const inspect = await call("setup.inspect");
+    assert.equal(inspect.partySource, "assigned");
+    assert.deepEqual(inspect.characters.map((c) => [c.name, c.inParty, c.player]), [["Seraphine", true, "Alex"], ["Hired Sword", false, null]]);
+    assert.deepEqual(await call("party.set", { actorIds: ["pc2", "pc1"] }), { party: ["Hired Sword", "Seraphine"], source: "chosen" });
+    s = await call("state.get");
+    assert.deepEqual(s.party.map((p) => p.id), ["pc2", "pc1"]);
+    await assert.rejects(call("party.set", { actorIds: ["ghost"] }), /isn't in this world/);
+    await call("party.set", { actorIds: [] });
+    assert.deepEqual((await call("state.get")).party.map((p) => p.id), ["pc1"], "cleared: back to assigned");
+  } finally { game.actors.delete("pc2"); await call("party.set", { actorIds: [] }).catch(() => {}); }
+});
+
+test("setup.inspect lists known modules with their state, JB2A groups only with JB2A, Token FX presets", async () => {
+  const d = await call("setup.inspect");
+  assert.equal(d.world.title, "Test World");
+  assert.ok(d.modules.some((m) => m.id === "sequencer"));
+  assert.equal(d.jb2a, null, "no JB2A in the fake world");
+  assert.equal(d.tmfxPresets, null);
 });

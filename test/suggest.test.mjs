@@ -152,3 +152,24 @@ test("table tools: rest keys only when the system can rest", () => {
   const noRest = suggestPages(inspect(), state(), doc(), newId).find((x) => x.id === "tabletools").page.buttons;
   assert.ok(!noRest.some((b) => b.action === "party.rest"));
 });
+
+test("module suggestions: spell effects (JB2A groups), loot and rewards, token FX, table extras: only when their module is active", async () => {
+  const { suggestPages } = await import("../web/src/lib/pageBuilders.js");
+  let n = 0;
+  const id = () => `k${++n}`;
+  const none = suggestPages({ capabilities: {} }, {}, { pages: [] }, id).map((x) => x.id);
+  for (const k of ["spell-effects", "loot", "token-fx", "table-extras"]) assert.ok(!none.includes(k), k);
+  const inspect = {
+    capabilities: { itempiles: true, tokenbar: true, breaktime: true, tokenmagic: true, commonDisplay: true, transitions: true, syrinscape: true },
+    jb2a: [{ group: "Attacks", effects: [{ label: "Fire bolt", path: "jb2a.fire_bolt.orange" }] }],
+    tmfxPresets: ["glow", "fire", "zzz"],
+    scenes: [{ id: "s1", name: "Cave", viewed: true }, { id: "s2", name: "Town", viewed: false }],
+  };
+  const out = Object.fromEntries(suggestPages(inspect, {}, { pages: [] }, id).map((x) => [x.id, x.page.buttons]));
+  assert.deepEqual(out["spell-effects"].map((b) => [b.label, b.action]), [["Fire bolt", "fx.play"], ["Stop effects", "fx.stop"]]);
+  assert.deepEqual(out.loot.map((b) => b.action), ["pile.create", "tokenbar.lootable", "tokenbar.xp", "tokenbar.xp", "tokenbar.xp", "tokenbar.xp", "break.start", "break.end"]);
+  assert.deepEqual(out["token-fx"].map((b) => b.label), ["Glow", "Fire", "Zzz", "Clear token FX"]);
+  assert.deepEqual(out["table-extras"].map((b) => b.label), ["TV: combat", "TV: whole scene", "TV: my view", "Title: Town", "Stop Syrinscape"]);
+  const { ICONS } = await import("../web/src/lib/icons.js").catch(() => ({ ICONS: null }));
+  if (ICONS) for (const bs of Object.values(out)) for (const b of bs) assert.ok(ICONS[b.icon.replace("lucide:", "")], b.icon);
+});

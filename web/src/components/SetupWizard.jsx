@@ -1,18 +1,27 @@
 // Setup wizard: look at the world (setup.inspect), suggest pages with a reason for each, preview them with
 // editable names, then make them all in one save (one Undo).
 import { useEffect, useState } from "preact/hooks";
-import { Check, ChevronLeft, ChevronRight, MapPin, RefreshCw, LayoutGrid } from "lucide-preact";
+import { Check, ChevronLeft, ChevronRight, MapPin, RefreshCw, LayoutGrid, CircleCheck, CirclePlus, Users } from "lucide-preact";
+import { moduleSummary } from "../lib/moduleInfo.js";
 import { state, deck, toast, setDeckPage } from "../store.js";
 import { request } from "../net/socket.js";
-import { Btn, Drawer, Empty } from "./ui.jsx";
+import { Btn, Drawer, Empty, Img } from "./ui.jsx";
 import { DeckButton } from "./DeckButton.jsx";
 import { suggestPages, inspectFromState, addSuggestedPages } from "../lib/pageBuilders.js";
 import { mutate } from "../lib/deckEdit.js";
 
 const MODULE_NAMES = { fxmaster: "FXMaster", sequencer: "Sequencer", tokenbar: "Monk's TokenBar", matt: "Monk's Active Tiles", dfreds: "DFReds Convenient Effects", itempiles: "Item Piles", tagger: "Tagger", breaktime: "Monk's Break Time", midi: "Midi-QOL", monksJournal: "Monk's Enhanced Journal" };
 
-export function SetupWizard({ open, onClose }) {
-  const [phase, setPhase] = useState("loading"); // loading | error | pick | preview
+/** firstRun: start with "Your world" and "Party" (new deck or a world this deck hasn't set up yet). */
+/** Remember that this world has been set up (or skipped), so the deck stops offering the wizard for it. */
+function markWorld(d, worldId) {
+  d.setup = { ...(d.setup ?? {}), done: true, at: Date.now() };
+  if (worldId) d.setup.worlds = [...new Set([...(d.setup.worlds ?? []), worldId])].slice(-50);
+}
+
+export function SetupWizard({ open, onClose, firstRun = false }) {
+  const [phase, setPhase] = useState("loading"); // loading | error | welcome | party | pick | preview
+  const [partyPick, setPartyPick] = useState(null); // Set of actor ids while choosing
   const [inspect, setInspect] = useState(null);
   const [items, setItems] = useState([]); // suggestPages() rows, plus edits (checked, name)
   const [err, setErr] = useState(null);
@@ -32,8 +41,27 @@ export function SetupWizard({ open, onClose }) {
     }
     setInspect(data);
     setItems(suggestPages(data, state.value, deck.value));
+    setPartyPick(new Set((data.characters ?? []).filter((c) => c.inParty).map((c) => c.id)));
+    setPhase(firstRun && data.modules ? "welcome" : "pick");
+  };
+  /** Save the party (if it changed), then look again so party checks use it. */
+  const saveParty = async () => {
+    const before = (inspect.characters ?? []).filter((c) => c.inParty).map((c) => c.id).sort().join();
+    const ids = (inspect.characters ?? []).filter((c) => partyPick.has(c.id)).map((c) => c.id);
+    if (ids.slice().sort().join() !== before || inspect.partySource === "scene") {
+      setBusy(true);
+      try {
+        await request("party.set", { actorIds: ids });
+        const data = await request("setup.inspect");
+        setInspect(data);
+        setItems(suggestPages(data, state.value, deck.value));
+        toast(ids.length ? `Party: ${ids.length} character${ids.length === 1 ? "" : "s"}` : "Party: worked out automatically again", "ok");
+      } catch (e) { toast(e.message, "error"); setBusy(false); return; }
+      setBusy(false);
+    }
     setPhase("pick");
   };
+  const skip = async () => { await mutate((d) => { markWorld(d, inspect?.world?.id); }); onClose(); };
   useEffect(() => { if (open) load(); }, [open]);
   if (!open) return null;
 
@@ -43,7 +71,7 @@ export function SetupWizard({ open, onClose }) {
     if (!chosen.length) return;
     setBusy(true);
     const pages = chosen.map((x) => ({ ...x.page, name: x.name }));
-    const ok = await mutate((d) => addSuggestedPages(d, pages));
+    const ok = await mutate((d) => { addSuggestedPages(d, pages); markWorld(d, inspect?.world?.id); });
     setBusy(false);
     if (!ok) return;
     setDeckPage(pages[0].id);
@@ -53,7 +81,10 @@ export function SetupWizard({ open, onClose }) {
 
   const sys = inspect?.system;
   const mods = Object.entries(inspect?.capabilities ?? {}).filter(([k, v]) => v && MODULE_NAMES[k]).map(([k]) => MODULE_NAMES[k]);
-  const title = phase === "preview" ? "Check the pages" : "Suggested pages";
+  const title = { welcome: "Set up the deck for this world", party: "Who's in the party?", preview: "Check the pages" }[phase] ?? "Suggested pages";
+  const summary = moduleSummary(inspect?.modules ?? []);
+  const steps = firstRun ? ["Your world", "Party", "Pages", "Check"] : null;
+  const stepAt = { welcome: 0, party: 1, pick: 2, preview: 3 }[phase];
 
   return (
     <Drawer open onClose={onClose} title={title} wide>
@@ -65,12 +96,79 @@ export function SetupWizard({ open, onClose }) {
         </div>
       )}
 
-      {phase === "pick" && <>
-        <p class="text-ink-2 mb-1">
-          {sys?.id ? <>System: <span class="font-semibold text-ink">{sys.title ?? sys.id}{sys.version ? ` ${sys.version}` : ""}</span>. </> : null}
-          Modules the deck uses: <span class="font-semibold text-ink">{mods.length ? mods.join(", ") : "none active"}</span>.
+      {steps && stepAt != null && (
+        <ol class="flex flex-wrap gap-x-4 gap-y-1 mb-4 text-sm" aria-label="Steps">
+          {steps.map((x, i) => <li key={x} class={i === stepAt ? "font-semibold text-ink" : "text-ink-3"} aria-current={i === stepAt ? "step" : undefined}>{i + 1}. {x}</li>)}
+        </ol>
+      )}
+
+      {phase === "welcome" && <>
+        <p class="text-ink-2 mb-3">
+          The deck looked at <span class="font-semibold text-ink">{inspect.world?.title ?? "your world"}</span>
+          {sys?.id ? <> ({sys.title ?? sys.id}{sys.version ? ` ${sys.version}` : ""})</> : null}:{" "}
+          {inspect.scenes?.length ?? 0} scenes, {inspect.counts?.playlistsWithTracks ?? 0} playlists, {inspect.counts?.macros ?? 0} macros, {inspect.counts?.tables ?? 0} roll tables.
+          Next you pick the party and the pages to make. Nothing you have is replaced.
         </p>
-        <p class="text-ink-2 mb-3">Tick the pages you want. You can rename them on the next step, and change any key later.</p>
+        <section class="leaf mb-3" aria-label="Modules found">
+          <div class="bar">Modules found<span class="bar-note">{summary.active.length}</span></div>
+          {summary.active.length ? (
+            <ul class="ruled">
+              {summary.active.map((m) => (
+                <li key={m.id} class="flex items-start gap-2.5 px-3 py-2"><CircleCheck size={18} class="text-ok mt-0.5 shrink-0" aria-hidden="true" />
+                  <span><span class="font-semibold">{m.name}</span><span class="block text-sm text-ink-2">{m.adds}</span></span></li>
+              ))}
+            </ul>
+          ) : <p class="p-3 text-ink-2">None of the modules the deck works with are active. Everything core (combat, doors, lights, music, rolls, journals) still works.</p>}
+        </section>
+        {summary.missing.length > 0 && (
+          <section class="leaf mb-4" aria-label="Worth adding">
+            <div class="bar">Worth adding<span class="bar-note">optional</span></div>
+            <ul class="ruled">
+              {summary.missing.map((m) => (
+                <li key={m.id} class="flex items-start gap-2.5 px-3 py-2"><CirclePlus size={18} class="text-ink-3 mt-0.5 shrink-0" aria-hidden="true" />
+                  <span><span class="font-semibold">{m.name}</span>{m.installed && <span class="text-sm text-ink-3"> · installed but not active in this world</span>}<span class="block text-sm text-ink-2">{m.why}</span></span></li>
+              ))}
+            </ul>
+            <p class="px-3 pb-2.5 text-sm text-ink-2">Install them from Foundry's Add-on Modules (or the Forge Bazaar), turn them on in the world, then run this again from Edit deck › Add suggested pages.</p>
+          </section>
+        )}
+        <div class="flex flex-wrap gap-2 border-t border-rule pt-4">
+          <Btn tone="amber" size="lg" onClick={() => setPhase("party")}>Next: the party<ChevronRight size={18} aria-hidden="true" /></Btn>
+          <Btn onClick={skip}>Skip setup</Btn>
+        </div>
+      </>}
+
+      {phase === "party" && <>
+        <p class="text-ink-2 mb-3">
+          Party rolls, rests, HP on the Party tab and the party checks page use these characters.
+          {inspect.partySource === "scene" && <span class="block mt-1 text-bad">Nobody has a character assigned in Foundry, so until you choose, the deck guesses from the tokens on the scene you're viewing.</span>}
+        </p>
+        {(inspect.characters ?? []).length ? (
+          <div class="leaf ruled mb-4 max-h-[50vh] overflow-y-auto">
+            {inspect.characters.map((c) => (
+              <label key={c.id} class="flex items-center gap-3 px-3 py-2 cursor-pointer min-h-12">
+                <input type="checkbox" class="w-6 h-6 accent-[var(--ox)] shrink-0" checked={partyPick.has(c.id)}
+                  onChange={(e) => { const n = new Set(partyPick); if (e.currentTarget.checked) n.add(c.id); else n.delete(c.id); setPartyPick(n); }} />
+                <Img src={c.img} size={36} class="w-9 h-9 rounded-[3px] shrink-0" />
+                <span class="flex-1 min-w-0"><span class="font-semibold block truncate">{c.name}</span>
+                  <span class="text-sm text-ink-2">{c.player ? `Played by ${c.player}` : c.owned ? "Owned by a player" : "No player assigned"}</span></span>
+              </label>
+            ))}
+          </div>
+        ) : <Empty icon={Users}>This world has no player characters yet. You can choose the party later from this wizard.</Empty>}
+        <div class="flex flex-wrap gap-2 border-t border-rule pt-4">
+          <Btn tone="amber" size="lg" disabled={busy} onClick={saveParty}>Next: pages ({partyPick?.size ?? 0} in the party)<ChevronRight size={18} aria-hidden="true" /></Btn>
+          <Btn onClick={() => setPhase("welcome")}><ChevronLeft size={16} aria-hidden="true" />Back</Btn>
+        </div>
+      </>}
+
+      {phase === "pick" && <>
+        {!firstRun && <p class="text-ink-2 mb-1">
+          {sys?.id ? <>System: <span class="font-semibold text-ink">{sys.title ?? sys.id}{sys.version ? ` ${sys.version}` : ""}</span>. </> : null}
+          Modules the deck uses: <span class="font-semibold text-ink">{summary.active.length ? summary.active.map((m) => m.name).join(", ") : mods.length ? mods.join(", ") : "none active"}</span>.
+        </p>}
+        <p class="text-ink-2 mb-3">Tick the pages you want. You can rename them on the next step, and change any key later.
+          {!firstRun && inspect?.characters && <> <button type="button" class="underline text-ink" onClick={() => setPhase("party")}>Choose the party…</button></>}</p>
         {items.length ? (
           <div class="leaf ruled mb-4">
             {items.map((x) => (
@@ -90,7 +188,7 @@ export function SetupWizard({ open, onClose }) {
         ) : <Empty icon={LayoutGrid}>Nothing to suggest yet. Add playlists, macros or roll tables in Foundry, then try again.</Empty>}
         <div class="flex flex-wrap gap-2 border-t border-rule pt-4">
           <Btn tone="amber" size="lg" disabled={!chosen.length} onClick={() => setPhase("preview")}>Next: check {chosen.length} page{chosen.length === 1 ? "" : "s"}<ChevronRight size={18} aria-hidden="true" /></Btn>
-          <Btn onClick={onClose}>Cancel</Btn>
+          {firstRun ? <Btn onClick={() => setPhase("party")}><ChevronLeft size={16} aria-hidden="true" />Back</Btn> : <Btn onClick={onClose}>Cancel</Btn>}
         </div>
       </>}
 

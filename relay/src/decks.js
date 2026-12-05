@@ -67,7 +67,8 @@ export function validDecks(doc) {
       ids.add(pr.id);
     }
   }
-  if (doc.setup != null && (!isObj(doc.setup) || typeof doc.setup.done !== "boolean" || (doc.setup.at != null && typeof doc.setup.at !== "number"))) return false;
+  if (doc.setup != null && (!isObj(doc.setup) || typeof doc.setup.done !== "boolean" || (doc.setup.at != null && typeof doc.setup.at !== "number")
+    || (doc.setup.worlds != null && (!isStrList(doc.setup.worlds) || doc.setup.worlds.length > 50)))) return false;
   if (doc.moods != null) {
     if (!Array.isArray(doc.moods)) return false;
     const ids = new Set();

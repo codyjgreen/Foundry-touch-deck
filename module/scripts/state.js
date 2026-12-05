@@ -414,7 +414,23 @@ export function isPlayerCharacter(actor) {
   return game.users.some((u) => !u.isGM && u.character?.id === actor.id);
 }
 
+/** Actor ids the GM chose as the party (empty when they haven't). */
+export function chosenPartyIds() {
+  try { const v = game.settings.get(MODULE_ID, "partyActorIds"); return Array.isArray(v) ? v.filter((x) => typeof x === "string") : []; } catch { return []; }
+}
+
+/** Where the party list comes from, in words for the wizard and the debug report. */
+export function partySource() {
+  if (chosenPartyIds().some((id) => game.actors.get(id))) return "chosen";
+  if (game.users.some((u) => !u.isGM && u.character)) return "assigned";
+  if (game.actors.some((a) => a.type === "character" && a.hasPlayerOwner)) return "owned";
+  return "scene";
+}
+
 export function partyActors() {
+  // 1. The GM's own choice wins (stable across scenes).
+  const chosen = chosenPartyIds().map((id) => game.actors.get(id)).filter(Boolean);
+  if (chosen.length) return chosen.slice(0, 16);
   const players = game.users.filter((u) => !u.isGM);
   const assigned = new Map();
   for (const u of players) if (u.character) assigned.set(u.character.id, u.character);

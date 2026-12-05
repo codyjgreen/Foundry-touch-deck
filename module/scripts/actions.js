@@ -1,6 +1,6 @@
 // Action registry: deck request `action` -> handler(params, ctx). Only these actions exist;
 // there is intentionally no "eval arbitrary code" action — use Macros for custom logic.
-import { build, ALL_KEYS, stats, partyActors, isPlayerCharacter } from "./state.js";
+import { build, ALL_KEYS, stats, partyActors, isPlayerCharacter, partySource } from "./state.js";
 import { getAdapter } from "./systems/index.js";
 import { absUrl, enrich, showJournal, stripHtml, messageOptions, systemRollMode, userSpeaker } from "./compat.js";
 import { ActionError, need, sceneOrThrow, toggle } from "./errors.js";
@@ -571,7 +571,6 @@ const DEBUG_ACTIONS = {
   "debug.info": async () => {
     const sc = canvas?.scene;
     const party = partyActors();
-    const anyAssigned = game.users.some((u) => !u.isGM && u.character);
     return {
       foundry: game.version, system: { id: game.system.id, version: game.system.version }, world: game.world.title,
       module: MODULE_VERSION, user: game.user.name, isGM: game.user.isGM, activeGM: game.users.activeGM?.name ?? null,
@@ -579,7 +578,7 @@ const DEBUG_ACTIONS = {
       scene: sc ? { name: sc.name, active: !!sc.active, ...Object.fromEntries(["tokens", "lights", "sounds", "tiles", "regions", "notes"].map((k) => [k, sc[k]?.size ?? 0])),
         doors: (sc.walls?.filter?.((w) => w.door) ?? []).length } : null,
       combat: game.combat ? { started: game.combat.started, round: game.combat.round, combatants: game.combat.combatants.size, scene: game.combat.scene?.name ?? null } : null,
-      party: { names: party.map((a) => a.name), source: anyAssigned ? "characters assigned to players" : "fallback (no player has a character assigned)" },
+      party: { names: party.map((a) => a.name), source: { chosen: "chosen by the GM", assigned: "characters assigned to players", owned: "player-owned characters", scene: "fallback: character tokens on the viewed scene" }[partySource()] },
       users: game.users.map((u) => `${u.name}${u.isGM ? " (GM)" : ""}${u.active ? " online" : ""}${u.character ? ` → ${u.character.name}` : ""}`),
       failures: recentFailures.slice(-30),
     };
