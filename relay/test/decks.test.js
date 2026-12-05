@@ -37,3 +37,23 @@ test("basic shape: pages and hotbar arrays", () => {
   assert.equal(validDecks({ pages: [null] }), false);
   assert.equal(validDecks({ pages: [] }), true, "hotbar is optional");
 });
+
+test("setup wizard fields: hideOffScene, source and doc.setup are accepted when well formed", () => {
+  const d = base();
+  d.pages.push({ id: "p2", name: "Goblin Cave", buttons: [], scenes: ["scene1"], sceneNames: ["Goblin Cave"], hideOffScene: true, source: { kind: "suggested", id: "scene:scene1" } });
+  d.pages[0].source = { kind: "scene", sceneId: "scene1" };
+  d.setup = { done: true, at: 1733390000000 };
+  assert.equal(validDecks(d), true);
+  assert.equal(validDecks({ ...base(), setup: { done: false } }), true, "at is optional");
+});
+
+test("setup wizard fields are rejected when malformed", () => {
+  for (const patch of [{ hideOffScene: "yes" }, { hideOffScene: 1 }, { source: "suggested" }, { source: { id: "music" } }, { source: [] }]) {
+    const d = base();
+    Object.assign(d.pages[0], patch);
+    assert.equal(validDecks(d), false, JSON.stringify(patch));
+  }
+  for (const setup of ["done", [], { at: 1 }, { done: "true" }, { done: true, at: "now" }]) {
+    assert.equal(validDecks({ ...base(), setup }), false, JSON.stringify(setup));
+  }
+});

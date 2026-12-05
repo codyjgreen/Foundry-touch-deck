@@ -5,7 +5,7 @@ import { setWeather } from "./integrations.js";
 
 export const SEQUENCE_LIMITS = { steps: 20, delayMs: 10_000, budgetMs: 60_000, canvasWaitMs: 10_000, dataBytes: 2048 };
 /** Actions that can't be a step: no nesting, and nothing that only reads or floods the deck with state. */
-const NOT_A_STEP = new Set(["sequence.run", "state.get", "debug.stats", "ping"]);
+const NOT_A_STEP = new Set(["sequence.run", "state.get", "debug.stats", "ping", "setup.inspect"]);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

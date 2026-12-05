@@ -20,7 +20,7 @@ Deck → relay: `{kind:"req", id, action, params}`.
 - Long actions get a longer budget (`LONG_ACTIONS` in `relay/src/hub.js`): `sequence.run` 70 s, `damage.prepare` 30 s, `party.rest` 30 s, `setup.inspect` 15 s. The web app waits 2 s longer than the relay for each, so the relay's `TIMEOUT` arrives first.
 
 ## Deck layout (`deck.get` / `deck.save`)
-`{rev, hotbar: [button], pages: [{id, name, columns, buttons: [button], source?, scenes?: [sceneId], sceneNames?: [name]}], moods?: [mood]}`.
+`{rev, hotbar: [button], pages: [{id, name, columns, buttons: [button], source?: {kind, …}, scenes?: [sceneId], sceneNames?: [name], hideOffScene?: boolean}], moods?: [mood], setup?: {done, at?}}`. Scene following and page hiding are done by the deck (`web/src/lib/sceneFollow.js`); the follow mode is per device (`localStorage["ftd.follow"]`: `viewed|active|off`).
 A button is `{id, label, icon, color, action, params, hold?}`. The relay checks the shape: `pages[].scenes` and `sceneNames` must be string lists, and `moods` a list of objects with a unique string `id` and a `name`.
 
 A mood (the module never sees these; the deck compiles them, see `mood.apply` below):
@@ -108,6 +108,7 @@ State keys: `world, system, foundry, capabilities, scene, scenes, tokens, select
 | `table.roll` | `{tableId, rollMode? = "gm"}` → `{table, total, results: [text]}` |
 | `game.pause` | `{paused: true\|false\|"toggle"}` → `{paused}` (broadcast to all clients) |
 | `actor.hp` / `actor.statblock` | also accept `{actorId}` instead of `tokenId`, for PCs not on the viewed scene |
+| `setup.inspect` | — → `{system:{id, version, title}, capabilities, combat:{active, started, combatants}, counts:{playlists, playlistsWithTracks, macros, hotbar, tables, party, journals}, scenes:[{id, name, active, viewed, doors, lights, notes, sounds, tiles}] (≤60, viewed/active first), checks:{skills, saves, other}\|null, weather:{presets}\|null, effects:[{label, path}]\|null}`. Read-only; used by the setup wizard. Not allowed as a sequence step |
 | `sequence.run` | `{steps: [{action, params, delayMs?}], stopOnError? = true}` → `{ok, completed, total, stopped, results: [{action, ok, data?, error?}]}`. 1–20 steps; `delayMs` 0–10000 is a wait before that step; 60 s budget for the whole run. Every step is checked before any runs: nested `sequence.run`, `state.get`, `debug.stats`, `ping` and unknown actions are `BAD_PARAMS`. After a `scene.view` to another scene the next step waits for that scene's canvas (up to 10 s). `data` over 2 KB is dropped from `results` |
 | `light.set` | `{on?: [lightId], off?: [lightId], exact? = false}` → `{changed, missing, lit}`. With `exact`, every light not in `on` is turned off. One update, only for lights that differ; running it twice changes nothing |
 | `audio.ambientSet` | `{on?: [soundId], off?: [soundId], exact? = false}` → `{changed, missing}`: ambient sounds on the viewed scene, like `light.set` |

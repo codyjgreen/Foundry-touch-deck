@@ -685,3 +685,33 @@ test("weather.set: only the difference is toggled, so running it twice changes n
     assert.deepEqual((await call("weather.set", { presets: [] })).active, []);
   } finally { fake.mods.fxmaster.active = false; }
 });
+
+test("setup.inspect: counts, scenes (viewed first), party check names, no weather/effects without the modules", async () => {
+  const r = await call("setup.inspect");
+  assert.deepEqual(r.system, { id: "dnd5e", version: "6.1.2", title: "dnd5e" });
+  assert.equal(r.capabilities.matt, true);
+  assert.deepEqual(r.combat, { active: true, started: true, combatants: globalThis.game.combat.combatants.size }, "earlier tests add and remove combatants");
+  assert.deepEqual(r.counts, { playlists: 2, playlistsWithTracks: 2, macros: 1, hotbar: 1, tables: 1, party: 1, journals: 1 }, "the hotbar slot pointing at a deleted macro doesn't count");
+  assert.deepEqual(r.scenes, [
+    { id: "scene1", name: "Goblin Cave", active: true, viewed: true, doors: 2, lights: 4, notes: 1, sounds: 1, tiles: 1 },
+    { id: "scene2", name: "Tavern", active: false, viewed: false, doors: 0, lights: 0, notes: 0, sounds: 0, tiles: 0 },
+  ]);
+  assert.deepEqual(r.checks.skills, [{ kind: "skill", key: "prc", label: "Perception" }], "names only, no modifiers");
+  assert.equal(r.weather, null);
+  assert.equal(r.effects, null);
+  await assert.rejects(call("sequence.run", { steps: [{ action: "setup.inspect" }] }), /can't be used inside a sequence/);
+});
+
+test("setup.inspect: FXMaster presets and a few Sequencer effects when those modules are active", async () => {
+  fake.mods.fxmaster.active = true;
+  fake.mods.sequencer.active = true;
+  try {
+    const r = await call("setup.inspect");
+    assert.deepEqual(r.weather.presets.map((p) => p.name), ["rain", "fog", "heat-wave"]);
+    assert.deepEqual(r.effects, [
+      { label: "Explosion", path: "jb2a.explosion.01.orange" },
+      { label: "Healing", path: "jb2a.healing_generic.200px.blue" },
+      { label: "Fire", path: "psfx.impacts.fire.01" },
+    ], "one per word, shortest path, never a sound");
+  } finally { fake.mods.fxmaster.active = false; fake.mods.sequencer.active = false; }
+});

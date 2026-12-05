@@ -45,8 +45,9 @@ const isStrList = (v) => Array.isArray(v) && v.every((x) => typeof x === "string
 
 /**
  * Shape check for a layout (the deck owns the details; this keeps garbage out of the shared file).
- * pages[] with buttons[]; optional pages[].scenes / sceneNames (string lists, per-scene pages);
- * optional moods[] of objects with a string id and name. Returns true or false.
+ * pages[] with buttons[]; optional pages[].scenes / sceneNames (string lists, per-scene pages),
+ * pages[].hideOffScene (boolean), pages[].source (object with a string kind); optional moods[] of objects
+ * with a string id and name; optional setup {done: boolean, at?: number}. Returns true or false.
  */
 export function validDecks(doc) {
   if (!isObj(doc) || !Array.isArray(doc.pages) || !Array.isArray(doc.hotbar ?? [])) return false;
@@ -54,7 +55,10 @@ export function validDecks(doc) {
     if (!isObj(p) || !Array.isArray(p.buttons ?? [])) return false;
     if (p.scenes != null && !isStrList(p.scenes)) return false;
     if (p.sceneNames != null && !isStrList(p.sceneNames)) return false;
+    if (p.hideOffScene != null && typeof p.hideOffScene !== "boolean") return false;
+    if (p.source != null && (!isObj(p.source) || typeof p.source.kind !== "string")) return false;
   }
+  if (doc.setup != null && (!isObj(doc.setup) || typeof doc.setup.done !== "boolean" || (doc.setup.at != null && typeof doc.setup.at !== "number"))) return false;
   if (doc.moods != null) {
     if (!Array.isArray(doc.moods)) return false;
     const ids = new Set();

@@ -34,6 +34,13 @@ export function setDeckPage(id) {
   if (id) localStorage.setItem("ftd.page", id); else localStorage.removeItem("ftd.page");
 }
 
+/** True while the Deck tab is in edit mode (scene following never switches or hides pages then). */
+export const deckEditing = signal(false);
+
+/** Per-device scene following for linked pages: "viewed" (default), "active" or "off". */
+export const follow = signal(["viewed", "active", "off"].includes(localStorage.getItem("ftd.follow")) ? localStorage.getItem("ftd.follow") : "viewed");
+export function setFollow(mode) { follow.value = mode; localStorage.setItem("ftd.follow", mode); }
+
 function emptyState() {
   return {
     world: null, system: null, capabilities: {},

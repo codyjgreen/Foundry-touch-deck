@@ -3,19 +3,21 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
   Pencil, Check, Plus, Sparkles, Download, Upload, Undo2, RefreshCw, GripVertical, Zap, Search, Copy, Play,
-  ChevronLeft, ChevronRight, FileJson, X, LayoutGrid, ArrowLeftRight,
+  ChevronLeft, ChevronRight, FileJson, X, LayoutGrid, ArrowLeftRight, MapPin, WandSparkles, Link2,
 } from "lucide-preact";
-import { deck, state, act, toast, deckPage, setDeckPage } from "../store.js";
+import { deck, state, act, toast, deckPage, setDeckPage, deckEditing, follow, setFollow } from "../store.js";
 import { DeckButton, HoldButton, runButton } from "../components/DeckButton.jsx";
 import { Btn, Drawer, Empty, Segmented, IconGrid, ColorRow, thumb } from "../components/ui.jsx";
 import { ActionForm } from "../components/ActionForm.jsx";
 import { SequenceEditor } from "../components/SequenceEditor.jsx";
 import { catalogFor } from "../lib/catalog.js";
 import { applyHint } from "../lib/pickers.js";
-import { sceneButtons, hotbarButtons } from "../lib/pageBuilders.js";
+import { sceneButtons, hotbarButtons, isStarterLayout } from "../lib/pageBuilders.js";
+import { currentSceneId, sceneName, visiblePages, isLinked } from "../lib/sceneFollow.js";
+import { SetupWizard } from "../components/SetupWizard.jsx";
 import { ICON_NAMES } from "../lib/icons.js";
 import { needsHold } from "../lib/live.js";
-import { uid, history, mutate, undo, moveItem } from "../lib/deckEdit.js";
+import { uid, history, mutate, undo, moveItem, save } from "../lib/deckEdit.js";
 
 // Keys grow to fill big screens but stop at a comfortable size (and never shrink below a touch target).
 const KEY_MAX_PX = 240;
@@ -23,14 +25,23 @@ const KEY_MAX_PX = 240;
 export function DeckView() {
   const doc = deck.value;
   const pageId = deckPage.value;
-  const [editing, setEditing] = useState(false);
+  const editing = deckEditing.value;
+  const setEditing = (v) => { deckEditing.value = v; };
+  useEffect(() => () => { deckEditing.value = false; }, []); // leaving the tab ends editing, so following resumes
+  const [wizard, setWizard] = useState(false);
+  const [linkOfferOff, setLinkOfferOff] = useState(() => localStorage.getItem("ftd.linkOffer") === "off");
   const [edit, setEdit] = useState(null); // { where: "page"|"hotbar", button }
   const [naming, setNaming] = useState(null); // null | "new" | "rename"
   const [importing, setImporting] = useState(null); // parsed layout awaiting a choice
   const fileRef = useRef();
   if (!doc) return <Empty>Loading deck…</Empty>;
   const macrosPage = pageId === "__macros";
-  const page = macrosPage ? null : doc.pages.find((p) => p.id === pageId) ?? doc.pages[0];
+  const s = state.value;
+  const mode = follow.value;
+  // Hiding uses the followed scene (the viewed one when following is off); editing shows every page.
+  const pageSceneId = currentSceneId(s, mode === "off" ? "viewed" : mode);
+  const pages = visiblePages(doc.pages, pageSceneId, { editing, name: sceneName(s, pageSceneId) });
+  const page = macrosPage ? null : pages.find((p) => p.id === pageId) ?? pages[0];
   const selectPage = setDeckPage;
   const pageOf = (d) => d.pages.find((p) => p.id === page.id);
 
@@ -39,13 +50,14 @@ export function DeckView() {
     if (!s.scene) return toast("No scene is being viewed in Foundry", "error");
     const buttons = sceneButtons(s);
     const id = uid();
-    mutate((d) => d.pages.push({ id, name: s.scene.name.slice(0, 24), columns: 6, buttons, source: { kind: "scene", sceneId: s.scene.id } }));
+    mutate((d) => d.pages.push({ id, name: s.scene.name.slice(0, 24), columns: 6, buttons, source: { kind: "scene", sceneId: s.scene.id }, scenes: [s.scene.id], sceneNames: [s.scene.name] }));
     selectPage(id);
-    toast(`Made a page with ${buttons.length} live keys`, "ok");
+    toast(`Made a page with ${buttons.length} live keys. It opens when you view ${s.scene.name}.`, "ok", 3000);
   };
   const refreshPage = () => {
     const s = state.value;
     if (!s.scene) return toast("No scene is being viewed in Foundry", "error");
+    // Only the keys change: the page keeps its name, columns and scene links.
     mutate((d) => { const p = pageOf(d); p.buttons = sceneButtons(s); p.source = { kind: "scene", sceneId: s.scene.id }; });
     toast(`Rebuilt from ${s.scene.name}`, "ok");
   };
@@ -123,13 +135,44 @@ export function DeckView() {
   };
   const cols = page ? colsFor(page.columns) : 5;
 
+  // ---- Scene links (pages for a scene) ----
+  /** Link the open page to a scene; scenes[i] and sceneNames[i] stay paired. */
+  const linkScene = (id, name) => mutate((d) => {
+    const p = pageOf(d);
+    if (p.scenes?.includes(id)) return;
+    const names = p.sceneNames ?? [];
+    p.sceneNames = [...(p.scenes ?? []).map((_, i) => names[i] ?? ""), name ?? ""];
+    p.scenes = [...(p.scenes ?? []), id];
+  }).then((ok) => { if (ok) toast(`This page now opens when you view ${name ?? "that scene"}.`, "ok", 2400); });
+  const unlinkScene = (i) => mutate((d) => {
+    const p = pageOf(d);
+    p.scenes = (p.scenes ?? []).filter((_, j) => j !== i);
+    p.sceneNames = (p.sceneNames ?? []).filter((_, j) => j !== i);
+    if (!p.scenes.length) { delete p.scenes; delete p.sceneNames; delete p.hideOffScene; }
+  });
+  const linkName = (p, i) => sceneName(s, p.scenes[i]) || p.sceneNames?.[i] || "a scene not in the scene list";
+  // Pages made from a scene before pages could follow scenes: offer to link them once.
+  const oldScenePages = doc.pages.filter((p) => p.source?.kind === "scene" && p.source.sceneId && !isLinked(p));
+  const linkOld = () => mutate((d) => {
+    for (const p of d.pages) {
+      if (p.source?.kind !== "scene" || !p.source.sceneId || isLinked(p)) continue;
+      p.scenes = [p.source.sceneId];
+      p.sceneNames = [sceneName(s, p.source.sceneId) ?? p.name];
+    }
+  }).then((ok) => { if (ok) toast("Linked. Each page opens when you view its scene. Undo is in the edit toolbar.", "ok", 3000); });
+  const hideLinkOffer = () => { localStorage.setItem("ftd.linkOffer", "off"); setLinkOfferOff(true); };
+  const showSetupBanner = !editing && isStarterLayout(doc) && !doc.setup?.done;
+  const dismissSetup = () => save({ ...structuredClone(doc), setup: { ...(doc.setup ?? {}), done: true, at: Date.now(), dismissed: true } });
+
   return (
     <div class="p-3">
       <div class="flex items-end gap-2 border-b-2 border-ink mb-3">
         <div class="flex items-end gap-1 overflow-x-auto no-scrollbar flex-1 min-w-0" role="tablist" aria-label="Deck pages">
-          {doc.pages.map((p) => (
+          {pages.map((p) => (
             <button type="button" role="tab" aria-selected={page?.id === p.id} key={p.id} onClick={() => selectPage(p.id)}
-              class={`press shrink-0 rounded-t px-4 min-h-11 cap text-lg ${page?.id === p.id ? "bg-ink text-leaf" : "text-ink-2 hover:bg-leaf-2"}`}>{p.name}</button>
+              class={`press shrink-0 rounded-t px-4 min-h-11 cap text-lg inline-flex items-center gap-1.5 ${page?.id === p.id ? "bg-ink text-leaf" : "text-ink-2 hover:bg-leaf-2"}`}>
+              {isLinked(p) && <MapPin size={15} aria-hidden="true" />}{p.name}{isLinked(p) && <span class="sr-only">, opens with its scene</span>}
+            </button>
           ))}
           <button type="button" role="tab" aria-selected={macrosPage} onClick={() => selectPage("__macros")}
             class={`press shrink-0 rounded-t px-4 min-h-11 cap text-lg inline-flex items-center gap-1.5 ${macrosPage ? "bg-ink text-leaf" : "text-ink-2 hover:bg-leaf-2"}`}>
@@ -152,6 +195,7 @@ export function DeckView() {
               <Btn size="sm" onClick={() => setNaming("new")}><Plus size={16} aria-hidden="true" />New page</Btn>
               <Btn size="sm" onClick={generatePage}><Sparkles size={16} aria-hidden="true" />Page from this scene</Btn>
               <Btn size="sm" onClick={importHotbar}><Zap size={16} aria-hidden="true" />Copy Foundry hotbar</Btn>
+              <Btn size="sm" onClick={() => setWizard(true)}><WandSparkles size={16} aria-hidden="true" />Add suggested pages</Btn>
               <span class="w-px self-stretch bg-rule mx-1" aria-hidden="true" />
               <Btn size="sm" onClick={exportLayout}><Download size={16} aria-hidden="true" />Export layout</Btn>
               <Btn size="sm" onClick={() => fileRef.current?.click()}><Upload size={16} aria-hidden="true" />Import layout</Btn>
@@ -165,6 +209,14 @@ export function DeckView() {
               <Btn size="sm" tone="amber" onClick={() => applyImport("add")}>Add pages</Btn>
               <Btn size="sm" tone="red" onClick={() => applyImport("replace")}>Replace deck</Btn>
               <Btn size="sm" onClick={() => setImporting(null)}><X size={16} aria-hidden="true" />Cancel</Btn>
+            </div>
+          )}
+          {!naming && (
+            <div class="px-2.5 py-2 border-t border-rule flex flex-wrap items-center gap-2">
+              <span class="cap text-ink-2 mr-1">Follow scene</span>
+              <Segmented label="Linked pages follow" value={mode} onChange={setFollow}
+                options={[{ value: "viewed", label: "Viewed" }, { value: "active", label: "Active" }, { value: "off", label: "Off" }]} />
+              <span class="text-sm text-ink-2">{mode === "viewed" ? "Opens a page linked to the scene you view in Foundry." : mode === "active" ? "Opens a page linked to the scene your players are on." : "Pages never switch by themselves."} This iPad only.</span>
             </div>
           )}
           {page && !naming && (
@@ -183,6 +235,45 @@ export function DeckView() {
               {doc.pages.length > 1 && <HoldButton onConfirm={() => { mutate((d) => { d.pages = d.pages.filter((p) => p.id !== page.id); }); toast("Page deleted. Undo is in the toolbar.", "info"); }}>Hold: delete page</HoldButton>}
             </div>
           )}
+          {page && !naming && (
+            <div class="px-2.5 py-2 border-t border-rule flex flex-wrap items-center gap-2">
+              <span class="cap text-ink-2 mr-1">Scenes</span>
+              {isLinked(page) ? page.scenes.map((id, i) => (
+                <span key={id} class="inline-flex items-center gap-1 rounded border border-rule-strong bg-leaf-2 pl-2.5 min-h-10 text-sm font-semibold">
+                  <MapPin size={15} aria-hidden="true" />Linked to {linkName(page, i)}
+                  <button type="button" class="press min-h-10 px-2 text-ink-2 hover:text-ink" aria-label={`Unlink ${linkName(page, i)}`} onClick={() => unlinkScene(i)}><X size={15} aria-hidden="true" /></button>
+                </span>
+              )) : <span class="text-sm text-ink-2">Not linked: this page never opens by itself.</span>}
+              {s.scene && !page.scenes?.includes(s.scene.id) && <Btn size="sm" title={`Link to ${s.scene.name}`} onClick={() => linkScene(s.scene.id, s.scene.name)}><Link2 size={15} aria-hidden="true" />Link to this scene</Btn>}
+              <ScenePicker scenes={(s.scenes ?? []).filter((x) => !page.scenes?.includes(x.id))} onPick={(x) => linkScene(x.id, x.name)} />
+              {isLinked(page) && (
+                <label class="inline-flex items-center gap-2 cursor-pointer min-h-10">
+                  <input type="checkbox" class="w-5 h-5 accent-[var(--ox)]" checked={!!page.hideOffScene}
+                    onChange={(e) => { const on = e.currentTarget.checked; mutate((d) => { const p = pageOf(d); if (on) p.hideOffScene = true; else delete p.hideOffScene; }); }} />
+                  <span class="text-sm font-semibold">Hide on other scenes</span>
+                </label>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {showSetupBanner && (
+        <div class="leaf mb-3" role="region" aria-label="Set up your deck">
+          <div class="bar">Set up your deck</div>
+          <div class="p-3 flex flex-wrap items-center gap-3">
+            <p class="flex-1 min-w-60">The deck can look at your world and suggest pages: combat, music, macros, this scene, party checks and more. You pick which ones, and nothing you have is replaced.</p>
+            <Btn tone="amber" onClick={() => setWizard(true)}><WandSparkles size={16} aria-hidden="true" />Suggest pages</Btn>
+            <Btn onClick={dismissSetup}><X size={16} aria-hidden="true" />Dismiss</Btn>
+          </div>
+        </div>
+      )}
+      {!showSetupBanner && !linkOfferOff && oldScenePages.length > 0 && (
+        <div class="leaf mb-3 px-3 py-2.5 flex flex-wrap items-center gap-2 bg-brass-soft" role="region" aria-label="Link scene pages">
+          <MapPin size={18} aria-hidden="true" />
+          <span class="flex-1 min-w-48">{oldScenePages.length === 1 ? `“${oldScenePages[0].name}” was` : `${oldScenePages.length} pages were`} made from a scene. Link {oldScenePages.length === 1 ? "it" : "them"} so {oldScenePages.length === 1 ? "it opens" : "each opens"} when you view that scene?</span>
+          <Btn size="sm" tone="amber" onClick={linkOld}><Link2 size={15} aria-hidden="true" />Link {oldScenePages.length === 1 ? "it" : "them"}</Btn>
+          <Btn size="sm" onClick={hideLinkOffer}>Not now</Btn>
         </div>
       )}
 
@@ -214,6 +305,8 @@ export function DeckView() {
           </div>
         </div>
       )}
+
+      <SetupWizard open={wizard} onClose={() => setWizard(false)} />
 
       <ButtonEditor
         edit={edit}
@@ -451,6 +544,20 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove, on
 }
 
 const params0 = (text) => { try { return JSON.parse(text || "{}"); } catch { return null; } };
+
+/** "Scenes…": link the page to any scene in Foundry's navigation list. */
+function ScenePicker({ scenes, onPick }) {
+  if (!scenes.length) return null;
+  return (
+    <label class="inline-flex items-center gap-1.5">
+      <MapPin size={16} class="text-ink-3" aria-hidden="true" />
+      <select class="inp !w-auto !min-h-10" aria-label="Link to a scene" value="" onChange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ""; const x = scenes.find((y) => y.id === v); if (x) onPick(x); }}>
+        <option value="">Scenes…</option>
+        {scenes.map((x) => <option key={x.id} value={x.id}>{x.name}{x.active ? " (players are here)" : ""}</option>)}
+      </select>
+    </label>
+  );
+}
 
 /** "Copy to page…" / "Move to page…": a native select, so it works the same everywhere. */
 function SendTo({ label, pages, skip, onPick }) {

@@ -56,7 +56,30 @@ A new deck also comes with a **Main** page of seven keys: Start Combat, Roll NPC
 
 ## 2. Quick start: your first page in 10 minutes
 
-You need the deck connected first (see the [README](../README.md)). Then:
+You need the deck connected first (see the [README](../README.md)).
+
+### The fast way: suggested pages (1 minute)
+
+A new deck shows a **Set up your deck** box on the Deck tab. Tap **Suggest pages**. The deck looks at your world and lists pages it can build, each with the reason ("8 playlists with tracks", "FXMaster is active"):
+
+| Page | When it's offered | Keys |
+|---|---|---|
+| **Combat** | Always | Add to combat, Start, Roll NPC init, Roll everyone, Previous, Next, Clear targets, End combat |
+| **Music** | You have playlists with tracks | One key per playlist (up to 15), plus Stop audio |
+| **Macros** | You have macros | Your Foundry hotbar in slot order, or the first 15 macros if the hotbar is empty |
+| **(the scene you're viewing)** | A scene is open | The same keys as [Page from this scene](#page-from-this-scene), linked to that scene |
+| **Party checks** | Players have characters | Secret party rolls for the usual calls (Perception, Insight, Stealth…) and saves, in your game system's terms |
+| **Weather** | FXMaster is active | Each preset on or off, plus Clear weather |
+| **Effects** | Sequencer is active | A few common effects found in your installed packs |
+| **Tables** | You have roll tables | One key per table (up to 15); results go to you only |
+| **Moods** | You saved moods | One key per mood |
+
+Untick what you don't want, tap **Next**, rename pages if you like, then **Make N pages**. Nothing you already have is replaced, and one **Undo** takes all the new pages back. Pages you already have show **Have it** and start unticked. **Dismiss** hides the box for good.
+
+You can run it again any time: **Edit deck > Add suggested pages**.
+
+### The hands-on way
+
 
 1. Open the **Deck** tab.
 2. Tap **Edit deck** (top right). The edit toolbar opens.
@@ -138,7 +161,28 @@ Delete the keys you don't need. Change colours and labels as you like.
 
 Pages made with **Page from this scene** get a **Rebuild from this scene** button under **This page**. Use it after you add lights, groups or notes to the map.
 
-Rebuild **replaces every key on the page** with a fresh set from the scene you are viewing now. Your edits to that page are lost. If you rebuild by mistake, tap **Undo**.
+Rebuild **replaces every key on the page** with a fresh set from the scene you are viewing now. Your edits to that page are lost. If you rebuild by mistake, tap **Undo**. The page keeps its name, columns and scene links.
+
+### Pages for a scene (opens by itself)
+
+A page can be **linked** to one or more scenes. When that scene comes up in Foundry, the deck opens the page for you. Linked pages show a pin icon on their tab.
+
+- **Page from this scene** and the suggested scene page are linked automatically.
+- To link any page: **Edit deck**, open the page, then under **Scenes** tap **Link to this scene** (the scene you're viewing) or pick one from **Scenes…**. Tap the **×** on a link to remove it.
+- **Hide on other scenes** (shown once a page is linked) keeps the page's tab out of the way unless you're on its scene. In edit mode every page shows, so you can always find it.
+- Pages made from a scene in an older version get a one-time **Link them** offer on the Deck tab.
+
+**Follow scene** in the edit toolbar decides which scene counts. It's saved per device, so each iPad can differ:
+
+| Setting | The deck opens the page linked to… |
+|---|---|
+| **Viewed** (default) | the scene you're viewing in Foundry |
+| **Active** | the scene your players are on |
+| **Off** | nothing; pages never switch by themselves (hiding still uses the viewed scene) |
+
+The deck only switches when the scene **changes**. If you pick another page while on a scene, it stays put until the next scene change. It never switches while you're editing, and never changes the top tab: if you're on the Token tab, the right page is waiting when you go back to Deck.
+
+Links are stored by scene id plus the scene's name, so a layout imported into another world still finds a scene with the same name.
 
 ### Copy Foundry hotbar
 
@@ -802,6 +846,14 @@ It follows the scene you are **viewing** in Foundry. Switch scenes in Foundry, o
 ### The Party tab is empty or wrong
 
 Assign each player their character in Foundry. See [Who counts as the party](#8-who-counts-as-the-party).
+
+### The deck switched pages by itself
+
+That page is linked to the scene that just came up (it has a pin icon). See [Pages for a scene](#pages-for-a-scene-opens-by-itself). To stop it, set **Follow scene** to **Off** on that device, or remove the page's link.
+
+### A page tab disappeared
+
+It's set to **Hide on other scenes**. Go to its scene, or tap **Edit deck** to see every page.
 
 ### Undo is missing
 
