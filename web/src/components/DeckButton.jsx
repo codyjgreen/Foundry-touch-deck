@@ -76,7 +76,18 @@ function usePress({ hold, onFire, disabled }) {
 export function DeckButton({ button: b, compact, editing, onEdit }) {
   const live = liveStatus(b);
   const hold = !editing && needsHold(b);
-  const { holding, handlers } = usePress({ hold, disabled: false, onFire: () => (editing ? onEdit?.(b) : runButton(b)) });
+  // In flight: further presses are ignored at once; the key dims only if the answer takes a moment
+  // (quick optimistic toggles never flicker).
+  const running = useRef(false);
+  const [slow, setSlow] = useState(false);
+  const fire = async () => {
+    if (editing) return onEdit?.(b);
+    if (running.current) return;
+    running.current = true;
+    const t = setTimeout(() => setSlow(true), 250);
+    try { await runButton(b); } finally { clearTimeout(t); running.current = false; setSlow(false); }
+  };
+  const { holding, handlers } = usePress({ hold, disabled: false, onFire: fire });
   const cls = COLORS[b.color] ?? COLORS.slate;
   const icon = b.icon || live.img;
   const isImg = isImageIcon(icon);
@@ -93,10 +104,11 @@ export function DeckButton({ button: b, compact, editing, onEdit }) {
       type="button"
       {...(editing ? { onClick: () => onEdit?.(b) } : handlers)}
       aria-pressed={live.on === true || live.on === false ? live.on : undefined}
+      aria-busy={slow || undefined}
       aria-label={`${b.label}${on ? `, ${live.tag ?? "on"}` : live.on === false ? `, ${live.sub ?? "off"}` : ""}${hold ? ", hold to confirm" : ""}`}
       class={`press relative overflow-hidden rounded border ${cls} ${frame} ${dim} flex flex-col items-center justify-center text-center font-semibold select-none
         ${compact ? "min-w-24 h-14 px-2 text-sm shrink-0" : "w-full aspect-square p-2 text-[15px]"}
-        ${editing ? "outline-2 outline-solid outline-offset-2 outline-brass-text" : ""} ${live.missing ? "border-dashed opacity-70" : ""}`}
+        ${editing ? "outline-2 outline-solid outline-offset-2 outline-brass-text" : ""} ${slow ? "opacity-60" : ""} ${live.missing ? "border-dashed opacity-70" : ""}`}
     >
       {isImg ? (
         <img src={thumb(icon, compact ? 28 : 96)} alt="" decoding="async"

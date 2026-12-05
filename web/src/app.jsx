@@ -206,12 +206,12 @@ function Header() {
           </span>
         </button>
         {/* Phones and iPad portrait: the roll settings fold behind one summary button so the status keeps its room. */}
-        <button type="button" class="lg:hidden press inline-flex items-center gap-1.5 rounded min-h-11 px-3 text-sm font-semibold border border-ox-ink/35"
+        <button type="button" class={`min-[56rem]:hidden press inline-flex items-center gap-1.5 rounded min-h-11 px-3 text-sm font-semibold border ${p.mode !== "normal" ? "bg-brass text-brass-ink border-brass" : "border-ox-ink/35"}`}
           aria-expanded={bandOpen} aria-controls="ftd-roll-settings" onClick={() => setBandOpen(!bandOpen)}>
           {MODE_LABEL[p.mode]} · {WHO_LABEL[p.rollMode]}{p.sticky ? " · Stays" : ""}
           {bandOpen ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
         </button>
-        <div id="ftd-roll-settings" class={`${bandOpen ? "flex" : "hidden"} lg:contents flex-wrap items-center gap-x-3 gap-y-1.5 basis-full lg:basis-auto`}>
+        <div id="ftd-roll-settings" class={`${bandOpen ? "flex" : "hidden"} min-[56rem]:contents flex-wrap items-center gap-x-3 gap-y-1.5 basis-full min-[56rem]:basis-auto`}>
         <Segmented
           variant="band" label="Roll mode"
           value={p.mode}

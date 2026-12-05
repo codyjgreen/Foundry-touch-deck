@@ -76,7 +76,7 @@ export function distFromSelected(p) {
 export const primary = computed(() => state.value.selected?.[0] ?? null);
 
 let toastId = 0;
-/** A short message at the top. `action` = { label, run } adds a button (e.g. Undo); the toast then stays longer. */
+/** A short message just above the bottom bar. `action` = { label, run } adds a button (e.g. Undo); the toast then stays longer. */
 export function toast(text, kind = "info", ms = 2600, action = null) {
   const id = ++toastId;
   if (action) ms = Math.max(ms, 6000);
@@ -99,8 +99,10 @@ export async function act(action, params = {}, { success } = {}) {
         { label: "Discard", run: () => { tapQueue.clear(); queued.value = 0; } });
       return undefined;
     }
-    // Errors stay up longer and offer Retry, so a GM looking away doesn't miss them.
-    toast(e.message || "Action failed", "error", 12000, { label: "Retry", run: () => act(action, params, { success }) });
+    // Errors stay up longer, so a GM looking away doesn't miss them. Retry only when Foundry said no:
+    // after a time-out it may have done it anyway, and a second try could hit twice.
+    if (e.code === "TIMEOUT") toast("Timed out. Check Foundry before trying again: it may have happened anyway.", "error", 12000);
+    else toast(e.message || "Action failed", "error", 12000, { label: "Retry", run: () => act(action, params, { success }) });
     navigator.vibrate?.(60);
     return undefined;
   }

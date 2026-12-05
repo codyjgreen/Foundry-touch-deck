@@ -19,7 +19,7 @@ export function UndoLastHp({ class: cls = "" }) {
   }, [u?.at]);
   if (!live) return null;
   return (
-    <Btn size="sm" class={`max-w-full ${cls}`} onClick={() => undoDamage(u.undoId)} title={`Undo: ${u.label}`} aria-label={`Undo the last HP change: ${u.label}`}>
+    <Btn size="sm" class={`max-w-full ${cls}`} onClick={() => undoDamage(u.undoId)} title={`Undo: ${u.full ?? u.label}`} aria-label={`Undo the last HP change: ${u.label}`}>
       <Undo2 size={16} aria-hidden="true" /><span class="truncate max-w-[14rem]">Undo: {u.label}</span>
     </Btn>
   );

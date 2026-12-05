@@ -27,7 +27,9 @@ export async function applyWithUndo(params) {
   const d = await act("targets.damage", params);
   if (!d) return d;
   const text = d.applied.map((a) => `${a.name}: ${params.heal ? "+" : "−"}${d.total}${a.hp ? ` → ${a.hp.value}/${a.hp.max}` : ""}`).join(" · ");
-  if (d.undoId) lastDamageUndo.value = { undoId: d.undoId, label: text, at: Date.now() };
+  const sign = params.heal ? "+" : "−";
+  const short = d.applied.length === 1 ? `${d.applied[0].name} ${sign}${d.total}` : `${sign}${d.total} to ${d.applied.length} targets`;
+  if (d.undoId) lastDamageUndo.value = { undoId: d.undoId, label: short, full: text, at: Date.now() };
   toast(text, "ok", 8000, d.undoId ? { label: "Undo", run: () => undoDamage(d.undoId) } : null);
   return d;
 }

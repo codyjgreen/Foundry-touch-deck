@@ -348,7 +348,13 @@ function TokenPanel({ t }) {
   const [last, setLast] = useState(null); // newest roll made from this tab, shown in RollResult
   const seq = useRef(0);
   const show = (r) => setLast({ ...r, seq: ++seq.current });
+  const rolling = useRef(false); // one check/save/skill at a time: a double tap on slow Wi-Fi would roll twice
   const roll = async (kind, key, label) => {
+    if (rolling.current) return;
+    rolling.current = true;
+    try { await rollNow(kind, key, label); } finally { rolling.current = false; }
+  };
+  const rollNow = async (kind, key, label) => {
     const r = await act("roll.check", { tokenId: t.tokenId, kind, key, ...consumeRollPrefs() }, { success: `${t.name}: ${label}` });
     if (r && r.total != null) show({ kind: "check", total: r.total, formula: r.formula, crit: r.crit, fumble: r.fumble, label, tokenId: t.tokenId });
   };
@@ -767,7 +773,7 @@ function HpAdjust({ t }) {
     act("actor.hp", { tokenId: t.tokenId, delta: sign * Math.abs(n) }).then((d) => {
       if (!d) return;
       const text = `${t.name} ${sign < 0 ? "−" : "+"}${Math.abs(n)} HP${d.value != null && d.max != null ? ` → ${d.value}/${d.max}` : ""}`;
-      if (d.undoId) lastDamageUndo.value = { undoId: d.undoId, label: text, at: Date.now() };
+      if (d.undoId) lastDamageUndo.value = { undoId: d.undoId, label: `${t.name} ${sign < 0 ? "−" : "+"}${Math.abs(n)}`, full: text, at: Date.now() };
       toast(text, "ok", 8000, d.undoId ? { label: "Undo", run: () => undoDamage(d.undoId) } : null);
     });
   };
@@ -863,9 +869,9 @@ function CombatPanel() {
           {c && <Btn size="sm" onClick={() => act("combat.rollAll", {}, { success: (d) => `Rolled ${d?.rolled ?? 0}` })} title="Roll initiative for everyone who hasn't rolled"><Dices size={16} aria-hidden="true" />Roll all</Btn>}
         </div>
         {c && (
-          <div class="flex flex-wrap gap-2 pt-2 border-t border-rule">
+          <div class="grid grid-cols-2 gap-2 pt-2 border-t border-rule">
             <HoldButton tone="slate" onConfirm={() => act("combat.reset", {}, { success: "Initiative cleared" })}>Hold: reset initiative</HoldButton>
-            <HoldButton tone="slate" class="ml-auto" onConfirm={() => act("combat.end", {}, { success: "Combat ended" })}>Hold: end combat</HoldButton>
+            <HoldButton tone="slate" onConfirm={() => act("combat.end", {}, { success: "Combat ended" })}>Hold: end combat</HoldButton>
           </div>
         )}
       </div>
