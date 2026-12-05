@@ -81,7 +81,8 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
   }
 
   function handleRelayAction(client, msg) {
-    const { id, action, params = {} } = msg;
+    const { id, action } = msg;
+    const params = msg.params && typeof msg.params === "object" && !Array.isArray(msg.params) ? msg.params : {};
     switch (action) {
       case "relay.pairList":
         return send(client.ws, { kind: "res", id, ok: true, data: pairList() });
@@ -138,10 +139,21 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
         send(t.ws, { kind: "evt", topic: "client.identify", data: { name: t.name ?? t.device ?? "This screen" } });
         return send(client.ws, { kind: "res", id, ok: true, data: {} });
       }
+      case "relay.signOutSelf": {
+        // This screen signs itself out for good: the session is revoked, so a copy of it can't sign back in.
+        // Tabs sharing the sign-in go too.
+        const same = [...decksClients.values()].filter((c) => c === client || (client.session && c.session === client.session));
+        auth.revoke?.(client.session, client.exp);
+        note(`screen ${client.name ?? client.device ?? client.id} signed itself out`);
+        send(client.ws, { kind: "res", id, ok: true, data: {} });
+        for (const c of same) if (c !== client) send(c.ws, { kind: "evt", topic: "client.signout", data: { by: client.name ?? client.device ?? null } });
+        setTimeout(() => { for (const c of same) c.ws.close(4003, "signed out"); }, 300).unref?.();
+        return;
+      }
       case "relay.clientSignOut": {
         const t = target(client, id, params.clientId);
         if (!t) return;
-        if (t.id === client.id) return replyError(client.ws, id, "SELF", "Sign this screen out from its own menu instead");
+        if (t.id === client.id) return replyError(client.ws, id, "SELF", "Use “Sign out this screen” in Status instead");
         if (!isGm(client)) return replyError(client.ws, id, "NOT_GM", NOT_GM);
         if (t.session && t.session === client.session) return replyError(client.ws, id, "SAME_LOGIN", "That tab shares this screen's sign-in, so signing it out would sign you out too. Close the tab instead.");
         // Every tab sharing that sign-in goes (they share one token), but never the screen asking.
@@ -176,7 +188,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
       if (pending.delete(relayId)) { note(`timeout: ${msg.action} (from ${client.device ?? "deck"})`); replyError(client.ws, msg.id, "TIMEOUT", "Foundry did not answer in time"); }
     }, Object.hasOwn(LONG_ACTIONS, msg.action) ? Math.max(LONG_ACTIONS[msg.action], requestTimeoutMs) : requestTimeoutMs);
     pending.set(relayId, { clientId: client.id, reqId: msg.id, timer });
-    send(bridge.ws, { kind: "req", id: relayId, action: msg.action, params: msg.params ?? {}, from: client.name ?? client.device });
+    send(bridge.ws, { kind: "req", id: relayId, action: msg.action, params: msg.params && typeof msg.params === "object" && !Array.isArray(msg.params) ? msg.params : {}, from: client.name ?? client.device });
   }
 
   function onBridgeMessage(msg) {
@@ -228,7 +240,15 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
     ws.on("pong", () => { ws.isAlive = true; });
     const authTimer = setTimeout(() => { if (!role) ws.close(4001, "auth timeout"); }, 5000);
 
+    // One bad message must never take the relay (and every screen) down: errors become a reply and a log line.
     ws.on("message", (raw) => {
+      try { onMessage(raw); }
+      catch (e) {
+        note(`message failed: ${e?.message ?? e}`);
+        try { const m = JSON.parse(raw); if (m?.kind === "req" && m.id != null) replyError(ws, m.id, "BAD_REQUEST", "That request could not be handled."); } catch { /* not JSON */ }
+      }
+    });
+    function onMessage(raw) {
       if (raw.length > 2_000_000) return ws.close(1009, "too large");
       let msg;
       try { msg = JSON.parse(raw); } catch { return; }
@@ -285,7 +305,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
         if (/^(deck|relay)\./.test(msg.action)) return handleRelayAction(client, msg);
         return forwardToBridge(client, msg);
       }
-    });
+    }
 
     ws.on("close", () => {
       clearTimeout(authTimer);

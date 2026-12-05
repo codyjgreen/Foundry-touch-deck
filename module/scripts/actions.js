@@ -184,12 +184,21 @@ const CORE_ACTIONS = {
     const name = statusId.slice("dfreds:".length);
     const has = (actor) => (dfreds ? convenientEffectApplied(name, actor.uuid) : !!actor.statuses?.has(statusId));
     const next = toggle(has(actors[0]), p.on);
+    let refused = 0;
     for (const actor of actors) {
       if (has(actor) === next) continue;
       if (dfreds) await setConvenientEffect({ name, uuid: actor.uuid, on: next });
       else await actor.toggleStatusEffect(statusId, { active: next });
+      // Read it back: an immune creature (or a system/module rule) can quietly refuse the change.
+      if (!dfreds && has(actor) !== next) refused++; // DFReds applies asynchronously, so only core statuses are re-read
     }
-    return actors.length > 1 ? { statusId, on: next, count: actors.length } : { statusId, on: next };
+    const label = CONFIG.statusEffects?.find?.((s) => s.id === statusId)?.name ?? name;
+    if (refused && refused === actors.length) {
+      throw new ActionError("NOT_APPLIED", `${game.i18n?.localize?.(label) ?? label} didn't ${next ? "stick" : "come off"}${actors.length > 1 ? " on any of them" : ""}: ${next ? "the creature may be immune" : "something else is keeping it on"}.`);
+    }
+    const out = actors.length > 1 ? { statusId, on: next, count: actors.length - refused } : { statusId, on: next };
+    if (refused) out.refused = refused;
+    return out;
   },
 
   /** Roll the same check for several actors at once (default: the whole party, blind). Returns totals to the deck. */
@@ -197,20 +206,20 @@ const CORE_ACTIONS = {
     need(kind, "kind");
     const adapter = getAdapter();
     const ids = Array.isArray(actorIds) && actorIds.length ? actorIds : partyActors().map((a) => a.id);
-    if (!ids.length) throw new ActionError("NO_PARTY", "Nobody is in the party yet. Choose the party in Deck > Edit deck > Add suggested pages > Choose the party…");
+    if (!ids.length) throw new ActionError("NO_PARTY", "Nobody is in the party yet. Choose the party in Deck > Edit deck > Add pages ▾ > Suggested pages > Choose the party…");
     const results = [];
     for (const id of ids.slice(0, 16)) {
       const token = canvas.tokens.placeables.find((t) => t.actor?.id === id) ?? null;
       const actor = game.actors.get(id) ?? token?.actor ?? null; // an unlinked token's actor isn't in game.actors
       if (!actor) continue;
       try {
-        const r = await adapter.rollCheck(actor, { kind, key, mode, rollMode, token });
+        const r = await adapter.rollCheck(actor, { kind, key, mode, rollMode, token, reroll: true }); // a party roll is an explicit re-roll
         results.push({ actorId: id, name: actor.name, total: adapter.rollTotal(r) });
       } catch (e) {
         results.push({ actorId: id, name: actor.name, total: null, error: e.message });
       }
     }
-    if (!results.length) throw new ActionError("NOT_FOUND", "None of the party's characters could be found to roll. Check who's in the party (Edit deck > Add suggested pages > Choose the party…).");
+    if (!results.length) throw new ActionError("NOT_FOUND", "None of the party's characters could be found to roll. Check who's in the party (Edit deck > Add pages ▾ > Suggested pages > Choose the party…).");
     if (results.every((r) => r.total == null)) throw new ActionError("ROLL_FAILED", `Nobody in the party could roll that: ${results[0].error ?? "unknown error"}`);
     results.sort((a, b) => (b.total ?? -999) - (a.total ?? -999));
     return { results };
@@ -244,7 +253,7 @@ const CORE_ACTIONS = {
   "roll.check": async (p) => {
     const t = tokenFrom(p);
     const adapter = getAdapter();
-    const r = await adapter.rollCheck(t.actor, { kind: need(p.kind, "kind"), key: p.key, mode: p.mode, rollMode: hiddenAwareMode(p.rollMode, t), token: t });
+    const r = await adapter.rollCheck(t.actor, { kind: need(p.kind, "kind"), key: p.key, mode: p.mode, rollMode: hiddenAwareMode(p.rollMode, t), token: t, reroll: p.reroll === true });
     const roll = Array.isArray(r) ? r[0] : r?.rolls?.[0] ?? r;
     let total = null;
     try { total = adapter.rollTotal(r); } catch { total = null; }
@@ -401,8 +410,9 @@ const CORE_ACTIONS = {
     return { on: next };
   },
   "scene.darkness": async ({ value, animate }) => {
+    // Number(null) is 0 (daylight), so a missing value is refused rather than read as "full light".
+    if (value == null || value === "" || !Number.isFinite(Number(value))) throw new ActionError("BAD_PARAMS", "Darkness needs a number from 0 (daylight) to 1 (night)");
     const v = Math.max(0, Math.min(1, Number(value)));
-    if (!Number.isFinite(v)) throw new ActionError("BAD_PARAMS", "value must be 0–1");
     await sceneOrThrow().update({ "environment.darknessLevel": v }, animate ? { animateDarkness: 2000 } : {});
     return { darkness: v };
   },
@@ -607,7 +617,8 @@ const recentFailures = [];
 
 /** Run an action; always resolves to a protocol response body. */
 export async function dispatch(action, params, bridge) {
-  const fn = ACTIONS[action];
+  // Own keys only, so names like "constructor" or "toString" are unknown actions, not odd successes.
+  const fn = typeof action === "string" && Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : null;
   if (!fn) return { ok: false, error: { code: "UNKNOWN_ACTION", message: `Unknown action "${action}"` } };
   try {
     const data = await fn(params ?? {}, bridge);

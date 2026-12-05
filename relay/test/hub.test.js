@@ -228,10 +228,25 @@ test("named connections: list, rename another screen, identify, sign out", async
   c.send({ kind: "auth", role: "deck", session: s2 });
   assert.equal((await c.next((m) => m.kind === "auth")).error, "BAD_SESSION");
 
-  // Clearing your own name goes back to the device kind.
+  // Malformed params (null) get an answer instead of crashing the relay.
+  a.send({ kind: "req", id: 30, action: "relay.clientState", params: null });
+  assert.equal((await a.next((m) => m.kind === "res" && m.id === 30)).ok, true);
+  a.send({ kind: "req", id: 31, action: "relay.claimGm", params: null });
+  assert.equal((await a.next((m) => m.kind === "res" && m.id === 31)).error.code, "BAD_PIN");
+
+  // Clearing your own name goes back to the device kind (sign-out-self is tested at the end).
   a.send({ kind: "req", id: 8, action: "relay.clientState", params: { name: "" } });
   await a.next((m) => m.kind === "res" && m.id === 8);
   const cleared = await a.next((m) => m.topic === "clients.updated" && m.data.some((x) => x.id === helloA.clientId && x.name === "iPad"));
   assert.ok(cleared);
+
+  // A screen can sign itself out: its session no longer works.
+  const s3 = auth.login("424242", "1.1.2.3", "Phone").session;
+  const d = await connect();
+  d.send({ kind: "auth", role: "deck", session: s3 });
+  await d.next((m) => m.kind === "auth");
+  d.send({ kind: "req", id: 40, action: "relay.signOutSelf" });
+  assert.equal((await d.next((m) => m.kind === "res" && m.id === 40)).ok, true);
+  assert.equal(auth.verifySession(s3), null);
   a.ws.close();
 });

@@ -4,7 +4,8 @@ import { deck, toast } from "../store.js";
 import { request } from "../net/socket.js";
 import { moveItem, uid } from "./listops.js";
 
-export const history = signal([]); // previous deck docs, newest last
+// Undo steps, newest last: { doc: the deck before this screen's edit, rev: the revision that edit produced }.
+export const history = signal([]);
 const HISTORY_MAX = 25;
 
 /** Human text for a failed save (the relay sends codes like TOO_LARGE). */
@@ -29,20 +30,33 @@ export async function mutate(fn) {
   const next = structuredClone(doc);
   fn(next);
   const ok = await save(next);
-  if (ok) history.value = [...history.value, doc].slice(-HISTORY_MAX);
+  if (ok) history.value = [...history.value, { doc, rev: deck.value.rev }].slice(-HISTORY_MAX);
   return ok;
 }
 
 export async function undo() {
-  const prev = history.value.at(-1);
-  if (!prev) return;
+  const step = history.value.at(-1);
+  if (!step) return;
+  // Another screen saved since this edit: putting back an old copy would wipe its change too.
+  if (deck.value.rev !== step.rev) {
+    history.value = [];
+    toast("The deck was changed on another screen since your last edit, so Undo is off for now.", "info", 5000);
+    return;
+  }
   history.value = history.value.slice(0, -1);
-  if (await save({ ...structuredClone(prev), rev: deck.value.rev })) toast("Undone", "info", 1200);
+  if (await save({ ...structuredClone(step.doc), rev: deck.value.rev })) {
+    // The undo itself made a new revision: keep the remaining steps valid for it.
+    const n = history.value.length;
+    if (n) history.value = [...history.value.slice(0, -1), { ...history.value[n - 1], rev: deck.value.rev }];
+    toast("Undone", "info", 1200);
+  }
 }
 
 /** A toast with an Undo button, for deck changes the GM may want back straight away. */
 export function toastUndo(text, kind = "ok", ms = 6000) {
-  toast(text, kind, ms, { label: "Undo", run: undo });
+  // The button undoes this edit only: if it was already undone (or newer edits came after), it says so.
+  const rev = history.value.at(-1)?.rev;
+  toast(text, kind, ms, { label: "Undo", run: () => (rev != null && history.value.at(-1)?.rev === rev ? undo() : toast("That change was already undone or edited again. Use Undo in the edit toolbar.", "info", 3500)) });
 }
 
 export { moveItem, uid };

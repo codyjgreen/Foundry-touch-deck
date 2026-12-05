@@ -1,11 +1,11 @@
 // Status: is everything connected, are the versions from the same release, which modules were found,
 // and why any key says "Missing". Opened from the connection dot in the header.
 import { useEffect, useState } from "preact/hooks";
-import { RefreshCw, CircleCheck, CircleAlert, CircleX, Check, Copy, Download, Trash2, Dot } from "lucide-preact";
+import { LogOut, RefreshCw, CircleCheck, CircleAlert, CircleX, Check, Copy, Download, Trash2, Dot } from "lucide-preact";
 import { conn, bridge, state, deck, queued, activity, activityTick, toast } from "../store.js";
 import { buildReport } from "../lib/report.js";
 import { Segmented } from "./ui.jsx";
-import { request } from "../net/socket.js";
+import { request, clearSession } from "../net/socket.js";
 import { liveStatus } from "../lib/live.js";
 import { MODULE_NAMES, keyProblems, versionNotes } from "../lib/status.js";
 import { Btn, Drawer } from "./ui.jsx";
@@ -27,6 +27,13 @@ function Row({ ok, label, value }) {
       <span class="font-semibold text-right">{value}</span>
     </div>
   );
+}
+
+/** Sign this screen out for good: the relay revokes the session, then we forget it and show the PIN page. */
+async function signOutSelf() {
+  try { await request("relay.signOutSelf"); } catch { /* signed out locally either way */ }
+  clearSession();
+  location.reload();
 }
 
 export function StatusPanel({ onClose, focus }) {
@@ -104,6 +111,12 @@ export function StatusPanel({ onClose, focus }) {
           <Row ok={conn.value === "online"} label="Deck → relay" value={conn.value === "online" ? (info?.ms != null ? `Connected · ${info.ms} ms` : "Connected") : conn.value === "connecting" ? "Connecting…" : "Offline"} />
           <Row ok={!!b.online} label="Relay → Foundry" value={b.online ? `${b.user ?? "GM"} in ${b.world ?? s.world?.title ?? "the world"}` : "Waiting for the GM to log in with the module on"} />
         </div>
+        {conn.value === "online" && (
+          <div class="flex flex-wrap items-center gap-3 px-3 py-2.5 border-t border-rule">
+            <span class="flex-1 min-w-48 text-sm text-ink-2">Done with this device, or lent it to someone? Signing out cancels its sign-in, so it needs the PIN again.</span>
+            <HoldButton tone="slate" onConfirm={signOutSelf}><LogOut size={15} aria-hidden="true" />Hold: sign out this screen</HoldButton>
+          </div>
+        )}
       </section>
 
       {has("namedScreens") && conn.value === "online" && <ScreensSection />}

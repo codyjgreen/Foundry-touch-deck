@@ -109,6 +109,8 @@ function messageTargets(m) {
   let list = null;
   try { list = m.getFlag?.("dnd5e", "targets"); } catch { list = null; }
   list ??= m.flags?.dnd5e?.targets;
+  // dnd5e 5+ keeps them on the message data instead.
+  if (!Array.isArray(list) || !list.length) { try { list = m.system?.targets ?? list; } catch { /* keep */ } }
   if (!Array.isArray(list)) return [];
   return list.slice(0, 20)
     .filter((t) => t && (t.uuid || t.name))
@@ -121,8 +123,15 @@ function drawnResults(m) {
   const html = m.content ?? "";
   try {
     const doc = new DOMParser().parseFromString(html, "text/html");
-    const els = [...(doc.querySelectorAll?.(".table-results .result-text, .table-results li, .table-result") ?? [])];
-    const texts = [...new Set(els.map((e) => (e.textContent ?? "").replace(/\s+/g, " ").trim()).filter(Boolean))];
+    // Use the most specific match only: a result row (li) wraps its .result-text, so reading both doubled
+    // every draw ("Dunder Dunder").
+    let els = [];
+    for (const sel of [".table-results .result-text", ".table-results li", ".table-result"]) {
+      els = [...(doc.querySelectorAll?.(sel) ?? [])];
+      if (els.length) break;
+    }
+    const undouble = (t) => { const h = t.length / 2; return t.length % 2 === 1 && t[Math.floor(h)] === " " && t.slice(0, Math.floor(h)) === t.slice(Math.ceil(h)) ? t.slice(0, Math.floor(h)) : t; };
+    const texts = [...new Set(els.map((e) => undouble((e.textContent ?? "").replace(/\s+/g, " ").trim())).filter(Boolean))];
     if (texts.length) return texts.slice(0, 6).map((t) => clip(t, 160));
   } catch { /* fall through */ }
   const flat = stripHtml(html).replace(/\s+/g, " ").trim();
@@ -146,7 +155,10 @@ function chatEntry(m) {
     crit: !!r.isCritical, fumble: !!r.isFumble,
     damage: r.constructor?.name === "DamageRoll" || !!r.options?.type,
   }));
-  const flagType = m.flags?.dnd5e?.roll?.type ?? m.system?.roll?.type ?? null;
+  // dnd5e 4+/5+ also marks the card itself with a message subtype ("attack", "damage", "save"…).
+  const ROLL_TYPES = ["attack", "damage", "save", "check", "skill", "ability", "tool", "initiative", "death"];
+  const flagType = m.flags?.dnd5e?.roll?.type ?? m.system?.roll?.type
+    ?? (ROLL_TYPES.includes(m.type) ? m.type : null);
   const kind = !rolls.length ? "chat"
     : rolls.every((r) => r.type && r.type in healing) ? "healing"
     : flagType === "damage" || rolls.some((r) => r.damage) ? "damage"

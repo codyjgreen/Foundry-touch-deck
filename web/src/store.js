@@ -101,7 +101,9 @@ export async function act(action, params = {}, { success } = {}) {
     }
     // Errors stay up longer, so a GM looking away doesn't miss them. Retry only when Foundry said no:
     // after a time-out it may have done it anyway, and a second try could hit twice.
-    if (e.code === "TIMEOUT") toast("Timed out. Check Foundry before trying again: it may have happened anyway.", "error", 12000);
+    // Initiative already rolled: Foundry asks before replacing it, so offer the re-roll as a choice.
+    if (e.code === "ALREADY_ROLLED") toast(e.message, "info", 8000, { label: "Roll again", run: () => act(action, { ...params, reroll: true }, { success: (d) => `New initiative: ${d?.total ?? "rolled"}` }) });
+    else if (e.code === "TIMEOUT") toast("Timed out. Check Foundry before trying again: it may have happened anyway.", "error", 12000);
     else toast(e.message || "Action failed", "error", 12000, { label: "Retry", run: () => act(action, params, { success }) });
     navigator.vibrate?.(60);
     return undefined;
@@ -111,6 +113,12 @@ export async function act(action, params = {}, { success } = {}) {
 /** Taps held while Foundry was unreachable (see lib/offlineQueue.js). */
 const tapQueue = createQueue();
 export const queued = signal(0);
+// Held taps expire after 30 s even if Foundry never comes back, so the header's "N waiting" doesn't go stale.
+setInterval(() => {
+  if (!tapQueue.size) return;
+  const n = tapQueue.expire();
+  if (n) { queued.value = tapQueue.size; activity.push("queue", `Dropped ${n} held tap${n === 1 ? "" : "s"} older than 30 s`); }
+}, 5000);
 let flushing = false;
 async function flushTaps() {
   if (flushing || !tapQueue.size) return;

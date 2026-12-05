@@ -51,8 +51,14 @@ const isStrList = (v) => Array.isArray(v) && v.every((x) => typeof x === "string
  */
 export function validDecks(doc) {
   if (!isObj(doc) || !Array.isArray(doc.pages) || !Array.isArray(doc.hotbar ?? [])) return false;
+  const pageIds = new Set();
+  const keyOk = (b) => isObj(b) && (b.id == null || typeof b.id === "string") && (b.action == null || typeof b.action === "string");
+  if (!(doc.hotbar ?? []).every(keyOk)) return false;
   for (const p of doc.pages) {
     if (!isObj(p) || !Array.isArray(p.buttons ?? [])) return false;
+    // Page ids must be unique (pages are found by id), and every key must be an object.
+    if (p.id != null) { if (typeof p.id !== "string" || pageIds.has(p.id)) return false; pageIds.add(p.id); }
+    if (!(p.buttons ?? []).every(keyOk)) return false;
     if (p.scenes != null && !isStrList(p.scenes)) return false;
     if (p.sceneNames != null && !isStrList(p.sceneNames)) return false;
     if (p.hideOffScene != null && typeof p.hideOffScene !== "boolean") return false;
@@ -86,7 +92,8 @@ export function validDecks(doc) {
 /** Validate + persist. Returns the saved document or throws. */
 export function saveDecks(doc, currentRev) {
   if (!validDecks(doc)) throw new Error("INVALID_DECKS");
-  if (typeof doc.rev === "number" && doc.rev !== currentRev) throw new Error("CONFLICT");
+  // The revision is required: a save that doesn't say which version it edits could overwrite another screen's work.
+  if (doc.rev !== currentRev) throw new Error("CONFLICT");
   const next = { ...doc, hotbar: doc.hotbar ?? [], rev: currentRev + 1 };
   const json = JSON.stringify(next, null, 2);
   if (Buffer.byteLength(json) > MAX_BYTES) throw new Error("TOO_LARGE");

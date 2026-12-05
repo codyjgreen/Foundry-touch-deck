@@ -38,3 +38,13 @@ test("if the connection drops again mid-flush, the rest stay held; a refused tap
   assert.equal(max.add("door.set", {}), false, "full");
   assert.equal(max.clear(), 2);
 });
+
+test("expire() drops taps past their time without sending anything", () => {
+  let t = 0;
+  const q = createQueue({ now: () => t, ttl: 1000 });
+  q.add("combat.next", {});
+  t = 500; q.add("actor.hp", {});
+  t = 1200;
+  assert.equal(q.expire(), 1);
+  assert.equal(q.size, 1);
+});

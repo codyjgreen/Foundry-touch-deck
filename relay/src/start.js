@@ -52,7 +52,8 @@ export async function startRelay() {
   app.disable("x-powered-by");
   app.use(express.json({ limit: "64kb" }));
   app.use((req, res, next) => (deckAddrOk(req.socket.remoteAddress) ? next() : res.status(403).send("LAN only")));
-  app.use((req, res, next) => (hostOk(req.headers.host) ? next() : res.status(421).type("text").send(`Unknown host name. Add it to "allowedHosts" in ${cfg.configFile} if you meant to use it.`)));
+  // No file paths for other devices: the config location is only shown on this computer.
+  app.use((req, res, next) => (hostOk(req.headers.host) ? next() : res.status(421).type("text").send(`Unknown host name. Add it to "allowedHosts" in ${isLoopback(req.socket.remoteAddress) ? cfg.configFile : "the relay's config.json"} if you meant to use it.`)));
   app.use((_req, res, next) => {
     res.set({
       "Content-Security-Policy": CSP,
@@ -85,6 +86,13 @@ export async function startRelay() {
   app.get(/^\/(?!api\/|module\/).*/, (_req, res) => {
     if (!fs.existsSync(INDEX)) return res.status(503).type("text").send("Web app not built yet. Run `npm run build` in the repo root.");
     res.set("Cache-Control", "no-cache").sendFile("index.html", { root: PUBLIC }, (err) => err && !res.headersSent && res.status(503).end());
+  });
+
+  // Last: any error (e.g. malformed JSON) gets a short answer, never a stack trace with install paths.
+  app.use((err, _req, res, _next) => {
+    if (res.headersSent) return;
+    const status = err?.status ?? err?.statusCode ?? 500;
+    res.status(status >= 400 && status < 600 ? status : 500).json({ ok: false, error: status === 400 ? "BAD_REQUEST" : "SERVER_ERROR" });
   });
 
   const server = http.createServer(app);

@@ -19,6 +19,7 @@ import { SetupWizard } from "../components/SetupWizard.jsx";
 import { ICON_NAMES } from "../lib/icons.js";
 import { needsHold } from "../lib/live.js";
 import { uid, history, mutate, undo, moveItem, save, toastUndo } from "../lib/deckEdit.js";
+import { plural } from "../lib/plural.js";
 
 // Keys grow to fill big screens but stop at a comfortable size (and never shrink below a touch target).
 const KEY_MAX_PX = 240;
@@ -64,25 +65,23 @@ export function DeckView() {
     if (!s.scene) return toast("No scene is being viewed in Foundry", "error");
     const buttons = sceneButtons(s);
     const id = uid();
-    mutate((d) => d.pages.push({ id, name: s.scene.name.slice(0, 24), columns: 6, buttons, source: { kind: "scene", sceneId: s.scene.id }, scenes: [s.scene.id], sceneNames: [s.scene.name] }));
-    selectPage(id);
-    toast(`Made a page with ${buttons.length} live keys. It opens when you view ${s.scene.name}.`, "ok", 3000);
+    mutate((d) => d.pages.push({ id, name: s.scene.name.slice(0, 24), columns: 6, buttons, source: { kind: "scene", sceneId: s.scene.id }, scenes: [s.scene.id], sceneNames: [s.scene.name] }))
+      .then((ok) => { if (!ok) return; selectPage(id); toastUndo(`Made a page with ${plural(buttons.length, "live key")}. It opens when you view ${s.scene.name}.`); });
   };
   const refreshPage = () => {
     const s = state.value;
     if (!s.scene) return toast("No scene is being viewed in Foundry", "error");
     // Only the keys change: the page keeps its name, columns and scene links.
-    mutate((d) => { const p = pageOf(d); p.buttons = sceneButtons(s); p.source = { kind: "scene", sceneId: s.scene.id }; });
-    toast(`Rebuilt from ${s.scene.name}`, "ok");
+    mutate((d) => { const p = pageOf(d); p.buttons = sceneButtons(s); p.source = { kind: "scene", sceneId: s.scene.id }; })
+      .then((ok) => ok && toastUndo(`Rebuilt from ${s.scene.name}`));
   };
   const importHotbar = () => {
     const macros = state.value.hotbar ?? [];
     if (!macros.length) return toast("Your Foundry hotbar is empty", "error");
     const buttons = hotbarButtons(macros);
     const id = uid();
-    mutate((d) => d.pages.push({ id, name: "Foundry hotbar", columns: 5, buttons }));
-    selectPage(id);
-    toast(`Copied ${buttons.length} macros`, "ok");
+    mutate((d) => d.pages.push({ id, name: "Foundry hotbar", columns: 5, buttons }))
+      .then((ok) => { if (!ok) return; selectPage(id); toastUndo(`Copied ${plural(buttons.length, "macro")}`); });
   };
   const exportLayout = () => {
     const { rev, ...layout } = doc;
@@ -114,9 +113,12 @@ export function DeckView() {
         const have = new Set((d.moods ?? []).map((m) => m.id));
         d.moods = [...(d.moods ?? []), ...moods.filter((m) => !have.has(m.id))];
       }
+    }).then((ok) => {
+      // Only a save that worked gets a success note (and an Undo that undoes this, not an older edit).
+      if (!ok) return;
+      selectPage(fresh[0]?.id);
+      toastUndo(mode === "replace" ? "Layout replaced" : `Added ${plural(fresh.length, "page")}`);
     });
-    selectPage(fresh[0]?.id);
-    toastUndo(mode === "replace" ? "Layout replaced" : `Added ${fresh.length} page${fresh.length === 1 ? "" : "s"}`);
   };
   const saveName = (name) => {
     const n = name.trim().slice(0, 40);
@@ -612,7 +614,7 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove, on
           {err && <p class="text-bad font-semibold" role="alert">{err}</p>}
 
           <div class="flex flex-wrap gap-2 border-t border-rule pt-4">
-            <Btn tone="red" size="lg" onClick={() => { if (!params) return setErr("Fix the raw parameters first: they aren't valid JSON."); onSave({ ...b, params }); }}><Check size={18} aria-hidden="true" />Save key</Btn>
+            <Btn tone="red" size="lg" onClick={() => { if (!params) return setErr("Fix the raw parameters first: they aren't valid JSON."); const why = unconfigured(b, entry, params); if (why) return setErr(why); onSave({ ...b, params }); }}><Check size={18} aria-hidden="true" />Save key</Btn>
             {!edit.button._new && <>
               <Btn onClick={() => onDuplicate({ ...b, params: params ?? b.params })}><Copy size={16} aria-hidden="true" />Duplicate</Btn>
               <Btn aria-label="Move earlier" onClick={() => onMove(b, -1)}><ChevronLeft size={18} /></Btn>
@@ -630,6 +632,16 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove, on
 }
 
 const params0 = (text) => { try { return JSON.parse(text || "{}"); } catch { return null; } };
+
+/** Why a key can't be saved yet (no action, or a picked thing still missing), or null. */
+function unconfigured(b, entry, params) {
+  if (!b.action) return "Choose what the key does first.";
+  if (!entry?.picker || entry.local) return null;
+  // The thing the picker fills (table, playlist, token…): at least one of its id/name params must be set.
+  const keys = Object.keys(entry.params ?? {}).filter((k) => entry.params[k] === "" && /(^id$|Id$|^name$|^group$|^text$)/.test(k));
+  if (!keys.length || keys.some((k) => params[k] != null && params[k] !== "") || (params.id != null && params.id !== "")) return null;
+  return `Pick a ${entry.picker === "lightTag" ? "light group" : entry.picker} first, so the key knows what to work on.`;
+}
 
 /** Ready-made layouts: this world's system first. Picking one goes through the usual Add pages / Replace deck choice. */
 function LayoutLibrary({ onPick, onClose }) {

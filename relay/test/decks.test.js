@@ -73,3 +73,12 @@ test("theme: an optional deck-wide look { pack, accent? } with a #rrggbb accent"
   assert.equal(validDecks({ ...base(), theme: { pack: "neon", accent: "#22d3ee" } }), true);
   for (const theme of [{}, { pack: 3 }, { pack: "x", accent: "red" }, "neon"]) assert.equal(validDecks({ ...base(), theme }), false, JSON.stringify(theme));
 });
+
+test("page ids are unique and every key is an object", () => {
+  const dup = base(); dup.pages = [{ id: "a", name: "A", buttons: [] }, { id: "a", name: "B", buttons: [] }];
+  assert.equal(validDecks(dup), false, "duplicate page ids");
+  const nullKey = base(); nullKey.pages = [{ id: "a", name: "A", buttons: [null] }];
+  assert.equal(validDecks(nullKey), false, "null key");
+  const badHot = base(); badHot.hotbar = ["x"];
+  assert.equal(validDecks(badHot), false, "string in hotbar");
+});

@@ -35,7 +35,8 @@ function DiceTray() {
   const formula = terms.length ? [terms.join(" + "), mod ? `${mod > 0 ? "+" : "−"} ${Math.abs(mod)}` : ""].filter(Boolean).join(" ").replace("−", "-") : "";
   const roll = async () => {
     if (!formula) return;
-    const { rollMode } = consumeRollPrefs();
+    // Adv./Disadv. is only used up when it actually applies (a single d20); other pools leave it armed.
+    const { rollMode } = single20 ? consumeRollPrefs() : rollPrefs.value;
     const r = await act("roll.formula", { formula, flavor: label || undefined, rollMode });
     if (r) setResult({ formula, total: r.total, label });
   };

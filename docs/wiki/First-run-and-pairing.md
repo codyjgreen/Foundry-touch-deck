@@ -88,4 +88,4 @@ Once you've paired, you can turn pairing requests off completely for extra safet
 ## Next
 
 - [Using the deck](Using-the-deck.md): what each tab does.
-- [Building your deck](Building-your-deck.md): make your first page. The quickest start is **Suggest pages** on the Deck tab.
+- [Building your deck](Building-your-deck.md): make your first page. The quickest start is **Set up the deck** on the Deck tab.

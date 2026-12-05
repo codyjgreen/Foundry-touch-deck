@@ -60,7 +60,7 @@ You need the deck connected first (see the [README](../README.md)).
 
 ### The fast way: suggested pages (1 minute)
 
-A new deck shows a **Set up your deck** box on the Deck tab. Tap **Suggest pages**. The deck looks at your world and lists pages it can build, each with the reason ("8 playlists with tracks", "FXMaster is active"):
+A new deck shows a **Set up your deck** box on the Deck tab. Tap **Set up the deck**. The deck looks at your world and lists pages it can build, each with the reason ("8 playlists with tracks", "FXMaster is active"):
 
 | Page | When it's offered | Keys |
 |---|---|---|
@@ -279,7 +279,7 @@ Every change in edit mode can be undone: adding, editing, moving and deleting ke
 
 ### Keys that need a press and hold
 
-Some keys are easy to regret, so you can make them need a hold of about half a second. A "Hold" tag shows on those keys. A quick tap only says "Hold to confirm".
+Some keys are easy to regret, so you can make them need a hold of about half a second. A "Hold" tag shows on those keys. A quick tap only says "Keep holding to confirm".
 
 To turn it on or off for a key, tick or untick **Hold to confirm** in the key editor (under Colour).
 

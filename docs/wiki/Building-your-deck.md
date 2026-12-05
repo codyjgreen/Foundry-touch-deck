@@ -7,7 +7,7 @@ Start small. Add keys as you notice yourself reaching for Foundry during a sessi
 ## The fastest start: suggested pages
 
 1. Open the **Deck** tab.
-2. In the **Set up your deck** box, tap **Suggest pages**.
+2. In the **Set up your deck** box, tap **Set up the deck**. Later you can add more from **Edit deck › Add pages ▾ › Suggested pages**.
 3. The deck lists pages it can build from your world, each with a reason ("8 playlists with tracks", "FXMaster is active"). Untick what you don't want and tap **Next**.
 4. Rename pages if you like, then tap **Make N pages**.
 

@@ -28,6 +28,8 @@ export function createQueue({ now = () => Date.now(), max = QUEUE_MAX, ttl = QUE
       return true;
     },
     clear() { const n = items.length; items = []; return n; },
+    /** Forget taps past their time; returns how many were dropped. */
+    expire() { const before = items.length; items = items.filter((x) => now() - x.at <= ttl); return before - items.length; },
     /**
      * Send what's still fresh, in order, through send(action, params). Returns { sent, dropped, failed }.
      * Stops at the first tap that fails because the connection is gone again (those stay queued).

@@ -2,6 +2,7 @@
 import { BaseAdapter, num, signed, loc, traitText, d20Mode } from "./base.js";
 import { absUrl, enrich, systemRollMode, isActive } from "../compat.js";
 import { MODULE_ID, warn } from "../constants.js";
+import { ActionError } from "../errors.js";
 
 const C = () => CONFIG.DND5E;
 /** An actor's items as an array (Foundry collections, plain Maps or arrays). */
@@ -133,10 +134,15 @@ export class Dnd5eAdapter extends BaseAdapter {
     return out.sort((a, b) => a.sort - b.sort || a.label.localeCompare(b.label));
   }
 
-  async rollCheck(actor, { kind, key, mode, rollMode }) {
+  async rollCheck(actor, { kind, key, mode, rollMode, token, reroll = false }) {
     const config = d20Mode(mode);
     const dialog = { configure: false };
     const message = { rollMode: systemRollMode(rollMode), create: true };
+    // An unknown key would otherwise roll a bare d20 with no bonus and look like a real result.
+    const abilities = CONFIG.DND5E?.abilities ?? {};
+    const skills = CONFIG.DND5E?.skills ?? {};
+    if ((kind === "save" || kind === "ability") && !(key in abilities)) throw new ActionError("BAD_PARAMS", `"${key}" isn't an ability here. Use one of: ${Object.keys(abilities).join(", ")}.`);
+    if (kind === "skill" && !(key in skills)) throw new ActionError("BAD_PARAMS", `"${key}" isn't a skill here. Use one of: ${Object.keys(skills).join(", ")}.`);
     switch (kind) {
       case "skill": return actor.rollSkill({ ...config, skill: key }, dialog, message);
       case "save": return actor.rollSavingThrow({ ...config, ability: key }, dialog, message);
@@ -144,11 +150,20 @@ export class Dnd5eAdapter extends BaseAdapter {
       case "death": return actor.rollDeathSave(config, dialog, message);
       case "concentration": return actor.rollConcentration(config, dialog, message);
       case "initiative": {
+        const combatantOf = () => game.combat?.combatants?.find?.((c) => (token?.id && c.tokenId === token.id) || (!token && c.actor?.id === actor.id)) ?? null;
+        const before = combatantOf();
+        // Re-rolling replaces a number the table already heard, so it has to be asked for.
+        if (before?.initiative != null && !reroll) {
+          throw new ActionError("ALREADY_ROLLED", `${before.name} already has initiative ${before.initiative}. Roll again to replace it.`);
+        }
         const advantageMode = mode === "adv" ? 1 : mode === "dis" ? -1 : 0;
-        return actor.rollInitiative(
-          { createCombatants: true, rerollInitiative: true, initiativeOptions: { advantageMode } },
+        await actor.rollInitiative(
+          { createCombatants: true, rerollInitiative: true, initiativeOptions: { advantageMode, messageOptions: { rollMode: systemRollMode(rollMode) } } },
           { advantageMode },
         );
+        // Foundry hands back the combat, not the roll: report the number the tracker now shows.
+        const c = combatantOf();
+        return { total: typeof c?.initiative === "number" ? c.initiative : null, formula: null };
       }
       default: throw new Error(`Unknown check kind "${kind}"`);
     }

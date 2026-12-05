@@ -9,6 +9,7 @@ import { Btn, Drawer, Empty, Img } from "./ui.jsx";
 import { DeckButton } from "./DeckButton.jsx";
 import { suggestPages, inspectFromState, addSuggestedPages } from "../lib/pageBuilders.js";
 import { mutate } from "../lib/deckEdit.js";
+import { plural } from "../lib/plural.js";
 
 const MODULE_NAMES = { fxmaster: "FXMaster", sequencer: "Sequencer", tokenbar: "Monk's TokenBar", matt: "Monk's Active Tiles", dfreds: "DFReds Convenient Effects", itempiles: "Item Piles", tagger: "Tagger", breaktime: "Monk's Break Time", midi: "Midi-QOL", monksJournal: "Monk's Enhanced Journal" };
 
@@ -88,7 +89,7 @@ export function SetupWizard({ open, onClose, firstRun = false }) {
     setBusy(false);
     if (!ok) return;
     setDeckPage(pages[0].id);
-    toast(`Made ${chosen.length} page${chosen.length === 1 ? "" : "s"}. Undo is in the edit toolbar.`, "ok", 3000);
+    toast(`Made ${plural(chosen.length, "page")}. Undo is in the edit toolbar.`, "ok", 3000);
     onClose();
   };
 
@@ -119,7 +120,7 @@ export function SetupWizard({ open, onClose, firstRun = false }) {
         <p class="text-ink-2 mb-3">
           The deck looked at <span class="font-semibold text-ink">{inspect.world?.title ?? "your world"}</span>
           {sys?.id ? <> ({sys.title ?? sys.id}{sys.version ? ` ${sys.version}` : ""})</> : null}:{" "}
-          {inspect.scenes?.length ?? 0} scenes, {inspect.counts?.playlistsWithTracks ?? 0} playlists, {inspect.counts?.macros ?? 0} macros, {inspect.counts?.tables ?? 0} roll tables.
+          {plural(inspect.scenes?.length ?? 0, "scene")}, {plural(inspect.counts?.playlistsWithTracks ?? 0, "playlist")}, {plural(inspect.counts?.macros ?? 0, "macro")}, {plural(inspect.counts?.tables ?? 0, "roll table")}.
           Next you pick the party and the pages to make. Nothing you have is replaced.
         </p>
         <section class="leaf mb-3" aria-label="Modules found">
@@ -142,7 +143,7 @@ export function SetupWizard({ open, onClose, firstRun = false }) {
                   <span><span class="font-semibold">{m.name}</span>{m.installed && <span class="text-sm text-ink-3"> · installed but not active in this world</span>}<span class="block text-sm text-ink-2">{m.why}</span></span></li>
               ))}
             </ul>
-            <p class="px-3 pb-2.5 text-sm text-ink-2">Install them from Foundry's Add-on Modules (or the Forge Bazaar), turn them on in the world, then run this again from Edit deck › Add suggested pages.</p>
+            <p class="px-3 pb-2.5 text-sm text-ink-2">Install them from Foundry's Add-on Modules (or the Forge Bazaar), turn them on in the world, then run this again from Edit deck › Add pages ▾ › Suggested pages.</p>
           </section>
         )}
         <div class="flex flex-wrap gap-2 border-t border-rule pt-4">
@@ -208,7 +209,7 @@ export function SetupWizard({ open, onClose, firstRun = false }) {
               </label>
               {x.page.scenes?.length ? <span class="text-sm text-ink-2 inline-flex items-center gap-1"><MapPin size={15} aria-hidden="true" />Opens when you view {x.page.sceneNames?.[0] ?? "its scene"}</span> : null}
             </div>
-            <p class="sr-only">{x.page.buttons.length} keys: {x.page.buttons.map((b) => b.label).join(", ")}.</p>
+            <p class="sr-only">{plural(x.page.buttons.length, "key")}: {x.page.buttons.map((b) => b.label).join(", ")}.</p>
             <div class="p-2.5 flex flex-wrap gap-2 pointer-events-none" inert aria-hidden="true">
               {x.page.buttons.slice(0, 18).map((b) => <DeckButton key={b.id} button={b} compact editing={false} onEdit={() => {}} />)}
               {x.page.buttons.length > 18 && <span class="self-center text-sm text-ink-2">and {x.page.buttons.length - 18} more</span>}

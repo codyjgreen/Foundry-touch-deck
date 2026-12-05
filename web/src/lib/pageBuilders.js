@@ -1,6 +1,7 @@
 // Pure builders for whole pages of keys, from Foundry state. No store import, so node tests can use them.
 // Page from this scene, Copy Foundry hotbar, and (with the setup wizard) suggested pages.
 import { uid } from "./listops.js";
+import { plural } from "./plural.js";
 
 /** Live keys for the scene being viewed: lights, darkness, playlists, combatants. */
 export function sceneButtons(s, newId = uid) {
@@ -31,7 +32,6 @@ export function moodButton(mood, newId = uid) {
 // inspectFromState when the module is older) and proposes whole pages. Each page carries
 // source:{kind:"suggested", id}, so running the wizard again knows which ones you already have.
 
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const cut = (s, n = 40) => String(s ?? "").slice(0, n);
 
 /** Skill labels a GM most often calls for, any system (matched on the label, so PF2e and dnd5e both work). */

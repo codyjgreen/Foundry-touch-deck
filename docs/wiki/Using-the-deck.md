@@ -28,7 +28,7 @@ Your own pages of keys. Page tabs run along the top. Each key has an icon, a col
 
 - A new deck shows a **Set up your deck** box. Tap **Set up the deck** and the deck looks at your world and offers ready-made pages (combat, music, macros, this scene, party checks, weather, effects, tables, moods). You tick the ones you want and rename them. You can run it again later from **Edit deck > Add pages ▾ > Suggested pages**.
 - Many keys are **live**: a music key lights up while it plays, a Next turn key shows whose turn is next, a Pause key shows PAUSED.
-- Keys that are easy to regret (End combat, Stop all audio, activating a scene) need a **press and hold**. A quick tap only says "Hold to confirm".
+- Keys that are easy to regret (End combat, Stop all audio, activating a scene) need a **press and hold**. A quick tap only says "Keep holding to confirm".
 - The **All macros** page, always the last tab, lists every macro in your world with a search box. One tap runs it. No setup needed.
 - Pages can be **linked to scenes**. They open by themselves when that scene comes up, and can hide on other scenes.
 - **Device profiles** let each iPad or laptop show its own pages.
@@ -45,7 +45,7 @@ The token you select in Foundry.
 - **Rolls:** saves, ability checks, skills, initiative and attacks (Hit, Dmg, Crit). On PF2e each multiple-attack-penalty step has its own button.
 - **Statblock:** the full creature with traits, actions, spells and lore. Tap an inline roll in it to roll in Foundry.
 - **Target**, **Hide**/**Show** and a searchable **Conditions** drawer act on every selected token.
-- **Targeting:** press and hold a token in the picker or the combat tracker to target it. With a token selected, you can also tap a token in the **Targets** list to target it, and **Clear** removes every target. Current targets sit in a strip at the top, with a quick −/+ HP box that hits every target.
+- **Targeting:** press and hold a token in the picker or the combat tracker to target it. With a token selected, you can also tap a token in the **Targets** list to target it, and **Clear** removes every target. Current targets are listed first in the **Targets** section (beside the selected token), with a quick −/+ HP box that hits every target.
 - **Attacks against targets:** **Hit** shows the total and Hit or Miss against each target's AC, with a one-tap **Roll damage**. The damage card applies **−N**, **½**, **×2** or heal to the targets. On D&D 5e it uses damage types, so resistances count.
 - **Combat tracker** (alongside): add selected tokens, roll everyone's initiative, and for each combatant target, roll or set initiative, mark defeated or remove. Tap an initiative number to change it. There's also **Delay turn**, **Reaction used**, legendary-action chips, lair reminders, a **concentration check** card whenever a concentrating creature loses HP, and numbered **Quick pick** chips for repeated monsters.
 
