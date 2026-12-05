@@ -1,0 +1,105 @@
+// WebSocket client from the GM's browser to the local relay. Reconnects forever with backoff.
+import { MODULE_ID, PROTOCOL_VERSION, log, warn } from "./constants.js";
+import { dispatch } from "./actions.js";
+import { setting } from "./settings.js";
+
+export class Bridge {
+  ws = null;
+  backoff = 1000;
+  timer = null;
+  stopped = true;
+  everConnected = false;
+  status = "idle"; // idle | connecting | online | error
+
+  start() {
+    this.stopped = false;
+    this.connect();
+  }
+
+  stop() {
+    this.stopped = true;
+    clearTimeout(this.timer);
+    if (this.ws) { this.ws.onclose = null; this.ws.close(1000, "stopped"); this.ws = null; }
+    this.setStatus("idle");
+  }
+
+  restart() { this.stop(); this.start(); }
+
+  setStatus(s) {
+    this.status = s;
+    Hooks.callAll(`${MODULE_ID}.status`, s);
+  }
+
+  connect() {
+    clearTimeout(this.timer);
+    const url = setting("relayUrl");
+    const secret = setting("secret");
+    if (!secret) {
+      warn("No bridge secret configured — open Module Settings → Foundry Touch Deck.");
+      this.setStatus("error");
+      return;
+    }
+    this.setStatus("connecting");
+    let ws;
+    try { ws = new WebSocket(url); } catch (e) { warn("Invalid relay URL", url, e); this.setStatus("error"); return; }
+    this.ws = ws;
+
+    ws.onopen = () => {
+      ws.send(JSON.stringify({
+        v: PROTOCOL_VERSION, kind: "auth", role: "bridge", secret,
+        info: {
+          user: game.user.name, world: game.world.title, system: `${game.system.id} ${game.system.version}`,
+          foundry: game.version, module: game.modules.get(MODULE_ID)?.version,
+        },
+      }));
+    };
+
+    ws.onmessage = async (ev) => {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch { return; }
+      if (msg.kind === "auth") {
+        if (!msg.ok) {
+          ui.notifications.error(game.i18n.localize("FTD.BadSecret"));
+          this.stopped = true; // don't hammer the relay with a wrong secret
+          this.setStatus("error");
+          return;
+        }
+        this.backoff = 1000;
+        this.everConnected = true;
+        this.setStatus("online");
+        ui.notifications.info(game.i18n.localize("FTD.Connected"));
+        log("connected to relay", url);
+        return;
+      }
+      if (msg.kind === "req") {
+        const res = await dispatch(msg.action, msg.params);
+        this.send({ kind: "res", id: msg.id, ...res });
+      }
+      if (msg.kind === "evt" && msg.topic === "bridge.replaced") {
+        warn("Another GM browser took over the Touch Deck bridge.");
+        this.stopped = true;
+      }
+    };
+
+    ws.onclose = (ev) => {
+      const wasOnline = this.status === "online";
+      this.ws = null;
+      if (wasOnline) ui.notifications.warn(game.i18n.localize("FTD.Disconnected"));
+      if (this.stopped || ev.code === 4003) { this.setStatus("error"); return; }
+      this.setStatus("connecting");
+      this.timer = setTimeout(() => this.connect(), this.backoff);
+      this.backoff = Math.min(this.backoff * 2, 15000);
+    };
+    ws.onerror = () => {
+      if (!this.everConnected && this.backoff === 1000) {
+        warn(`Can't reach the relay at ${url}. Is it running? (Chrome may ask to allow local network access — click Allow.)`);
+      }
+    };
+  }
+
+  send(msg) {
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ v: PROTOCOL_VERSION, ts: Date.now(), ...msg }));
+  }
+
+  emit(topic, data) { this.send({ kind: "evt", topic, data }); }
+}

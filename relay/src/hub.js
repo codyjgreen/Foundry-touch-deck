@@ -1,0 +1,167 @@
+// Message router between ONE Foundry bridge (the active GM client) and N deck clients.
+//
+// Envelope: { v:1, kind:"auth"|"req"|"res"|"evt"|"ping"|"pong", id?, ts, ... }
+//   deck   -> relay : auth{session} | req{id, action, params}
+//   relay  -> bridge: req{id: "<clientId>:<reqId>", action, params, from}
+//   bridge -> relay : res{id, ok, data|error} | evt{topic, data}
+//   relay  -> deck  : res{id: "<reqId>", ...} | evt{topic, data}
+// Actions handled by the relay itself (never forwarded): "deck.get", "deck.save", "relay.info".
+import crypto from "node:crypto";
+
+export const PROTOCOL_VERSION = 1;
+const now = () => Date.now();
+const send = (ws, msg) => { if (ws.readyState === 1) ws.send(JSON.stringify({ v: PROTOCOL_VERSION, ts: now(), ...msg })); };
+
+export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk, isDeckAddrOk, log = console }) {
+  let bridge = null; // { ws, info }
+  const decksClients = new Map(); // clientId -> { ws, device }
+  const pending = new Map(); // relayReqId -> { clientId, reqId, timer }
+  let deckDoc = decks.load();
+
+  const broadcast = (msg) => { for (const c of decksClients.values()) send(c.ws, msg); };
+  const bridgeStatus = () => ({
+    online: !!bridge,
+    world: bridge?.info?.world ?? null,
+    user: bridge?.info?.user ?? null,
+    system: bridge?.info?.system ?? null,
+    foundry: bridge?.info?.foundry ?? null,
+    module: bridge?.info?.module ?? null,
+  });
+
+  function replyError(ws, id, code, message) {
+    send(ws, { kind: "res", id, ok: false, error: { code, message: message ?? code } });
+  }
+
+  function handleRelayAction(client, msg) {
+    const { id, action, params = {} } = msg;
+    switch (action) {
+      case "relay.info":
+        return send(client.ws, { kind: "res", id, ok: true, data: { bridge: bridgeStatus(), decks: decksClients.size } });
+      case "deck.get":
+        return send(client.ws, { kind: "res", id, ok: true, data: deckDoc });
+      case "deck.save":
+        try {
+          deckDoc = decks.save(params.doc, deckDoc.rev);
+          send(client.ws, { kind: "res", id, ok: true, data: deckDoc });
+          for (const [cid, c] of decksClients) if (cid !== client.id) send(c.ws, { kind: "evt", topic: "deck.updated", data: deckDoc });
+        } catch (e) {
+          replyError(client.ws, id, e.message, e.message === "CONFLICT" ? "Deck was changed on another device — reloaded." : undefined);
+        }
+        return;
+      default:
+        return replyError(client.ws, id, "UNKNOWN_ACTION");
+    }
+  }
+
+  function forwardToBridge(client, msg) {
+    if (!bridge) return replyError(client.ws, msg.id, "BRIDGE_OFFLINE", "Foundry is not connected (is the GM logged in with the module enabled?)");
+    const relayId = `${client.id}:${msg.id}`;
+    const timer = setTimeout(() => {
+      if (pending.delete(relayId)) replyError(client.ws, msg.id, "TIMEOUT", "Foundry did not answer in time");
+    }, requestTimeoutMs);
+    pending.set(relayId, { clientId: client.id, reqId: msg.id, timer });
+    send(bridge.ws, { kind: "req", id: relayId, action: msg.action, params: msg.params ?? {}, from: client.device });
+  }
+
+  function onBridgeMessage(msg) {
+    if (msg.kind === "res") {
+      const p = pending.get(msg.id);
+      if (!p) return;
+      pending.delete(msg.id);
+      clearTimeout(p.timer);
+      const c = decksClients.get(p.clientId);
+      if (c) send(c.ws, { kind: "res", id: p.reqId, ok: !!msg.ok, data: msg.data, error: msg.error });
+    } else if (msg.kind === "evt" && typeof msg.topic === "string") {
+      broadcast({ kind: "evt", topic: msg.topic, data: msg.data });
+    }
+  }
+
+  function attachBridge(ws, info) {
+    if (bridge && bridge.ws !== ws) {
+      log.info?.(`[hub] replacing previous bridge (${bridge.info?.user ?? "?"})`);
+      send(bridge.ws, { kind: "evt", topic: "bridge.replaced", data: {} });
+      bridge.ws.close(4000, "replaced");
+    }
+    bridge = { ws, info };
+    log.info?.(`[hub] bridge online: ${info.user} @ ${info.world} (${info.system})`);
+    broadcast({ kind: "evt", topic: "bridge.status", data: bridgeStatus() });
+  }
+
+  function detachBridge(ws) {
+    if (bridge?.ws !== ws) return;
+    bridge = null;
+    log.info?.("[hub] bridge offline");
+    for (const [rid, p] of pending) {
+      clearTimeout(p.timer);
+      const c = decksClients.get(p.clientId);
+      if (c) replyError(c.ws, p.reqId, "BRIDGE_OFFLINE");
+      pending.delete(rid);
+    }
+    broadcast({ kind: "evt", topic: "bridge.status", data: bridgeStatus() });
+  }
+
+  /** Called for every new WebSocket. The first message must be `auth` within 5s. */
+  function onConnection(ws, req) {
+    const ip = req.socket.remoteAddress;
+    let role = null;
+    let client = null;
+    ws.isAlive = true;
+    ws.on("pong", () => { ws.isAlive = true; });
+    const authTimer = setTimeout(() => { if (!role) ws.close(4001, "auth timeout"); }, 5000);
+
+    ws.on("message", (raw) => {
+      if (raw.length > 2_000_000) return ws.close(1009, "too large");
+      let msg;
+      try { msg = JSON.parse(raw); } catch { return; }
+      if (!msg || typeof msg !== "object") return;
+      if (msg.kind === "ping") return send(ws, { kind: "pong", id: msg.id });
+
+      if (!role) {
+        if (msg.kind !== "auth") return ws.close(4001, "auth required");
+        if (msg.role === "bridge") {
+          if (!isBridgeAddrOk(ip)) { send(ws, { kind: "auth", ok: false, error: "BRIDGE_NOT_LOCAL" }); return ws.close(4003, "bridge must be local"); }
+          if (!auth.verifyBridge(msg.secret)) { send(ws, { kind: "auth", ok: false, error: "BAD_SECRET" }); return ws.close(4003, "bad secret"); }
+          role = "bridge";
+          clearTimeout(authTimer);
+          send(ws, { kind: "auth", ok: true, role, protocol: PROTOCOL_VERSION });
+          attachBridge(ws, msg.info ?? {});
+          return;
+        }
+        if (msg.role === "deck") {
+          if (!isDeckAddrOk(ip)) { send(ws, { kind: "auth", ok: false, error: "NOT_LAN" }); return ws.close(4003, "lan only"); }
+          const s = auth.verifySession(msg.session);
+          if (!s) { send(ws, { kind: "auth", ok: false, error: "BAD_SESSION" }); return ws.close(4003, "bad session"); }
+          role = "deck";
+          clearTimeout(authTimer);
+          client = { id: crypto.randomUUID().slice(0, 8), ws, device: s.device };
+          decksClients.set(client.id, client);
+          send(ws, { kind: "auth", ok: true, role, protocol: PROTOCOL_VERSION, bridge: bridgeStatus(), deck: deckDoc });
+          return;
+        }
+        return ws.close(4001, "unknown role");
+      }
+
+      if (role === "bridge") return onBridgeMessage(msg);
+      if (role === "deck" && msg.kind === "req" && typeof msg.action === "string" && msg.id != null) {
+        if (/^(deck|relay)\./.test(msg.action)) return handleRelayAction(client, msg);
+        return forwardToBridge(client, msg);
+      }
+    });
+
+    ws.on("close", () => {
+      clearTimeout(authTimer);
+      if (role === "bridge") detachBridge(ws);
+      if (role === "deck" && client) {
+        decksClients.delete(client.id);
+        for (const [rid, p] of pending) if (p.clientId === client.id) { clearTimeout(p.timer); pending.delete(rid); }
+      }
+    });
+    ws.on("error", () => {});
+  }
+
+  return {
+    onConnection,
+    status: () => ({ bridge: bridgeStatus(), decks: decksClients.size }),
+    _internal: { pending },
+  };
+}

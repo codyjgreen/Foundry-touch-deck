@@ -1,0 +1,62 @@
+// Foundry v14 API wrappers, so version-sensitive calls live in one place.
+import { MODULE_ID } from "./constants.js";
+
+/** Deck message modes: public | gm | blind | self (v14 "Chat Message Visibility Modes"). */
+const LEGACY_ROLL_MODES = { public: "publicroll", gm: "gmroll", blind: "blindroll", self: "selfroll" };
+
+export function normalizeMode(mode) {
+  const m = String(mode ?? "public").replace(/roll$/, "");
+  return ["public", "gm", "blind", "self"].includes(m) ? m : "public";
+}
+
+/** Options object for Roll#toMessage / ChatMessage.create in v14, with a pre-v14 fallback. */
+export function messageOptions(mode) {
+  const m = normalizeMode(mode);
+  if (CONFIG.ChatMessage?.modes && m in CONFIG.ChatMessage.modes) return { messageMode: m };
+  return { rollMode: LEGACY_ROLL_MODES[m] };
+}
+
+/** Value to pass where a system still asks for "rollMode" (dnd5e 6 accepts v14 mode keys). */
+export function systemRollMode(mode) {
+  const m = normalizeMode(mode);
+  return CONFIG.ChatMessage?.modes && m in CONFIG.ChatMessage.modes ? m : LEGACY_ROLL_MODES[m];
+}
+
+export async function enrich(html, { relativeTo, rollData } = {}) {
+  if (!html) return "";
+  const TE = foundry.applications?.ux?.TextEditor?.implementation ?? globalThis.TextEditor;
+  const out = await TE.enrichHTML(html, { secrets: true, relativeTo, rollData, async: true });
+  return absolutizeHtml(out);
+}
+
+/** Turn Foundry-relative asset paths into absolute URLs the deck can load. */
+export function absUrl(path) {
+  if (!path) return null;
+  if (/^(https?:|data:|blob:)/i.test(path)) return path;
+  const route = foundry.utils?.getRoute ? foundry.utils.getRoute(path.replace(/^\//, "")) : `/${path.replace(/^\//, "")}`;
+  return new URL(route, window.location.origin).href;
+}
+
+export function absolutizeHtml(html) {
+  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
+  for (const el of doc.querySelectorAll("[src]")) el.setAttribute("src", absUrl(el.getAttribute("src")));
+  for (const el of doc.querySelectorAll("a[href]")) {
+    const href = el.getAttribute("href");
+    if (href && !href.startsWith("#") && !/^(https?:|mailto:)/i.test(href)) el.setAttribute("href", absUrl(href));
+  }
+  return doc.body.innerHTML;
+}
+
+export async function showJournal(doc, { force = true, users } = {}) {
+  const Journal = foundry.documents?.collections?.Journal ?? globalThis.Journal;
+  return Journal.show(doc, { force, users });
+}
+
+export function stripHtml(html) {
+  return new DOMParser().parseFromString(html ?? "", "text/html").body.textContent ?? "";
+}
+
+export const isActive = (id) => !!game.modules.get(id)?.active;
+
+export const flagGroup = (doc) =>
+  String(doc.getFlag?.(MODULE_ID, "group") ?? "").split(",").map((s) => s.trim()).filter(Boolean);

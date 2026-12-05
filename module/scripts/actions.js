@@ -1,0 +1,279 @@
+// Action registry: deck request `action` -> handler(params, ctx). Only these actions exist;
+// there is intentionally no "eval arbitrary code" action — use Macros for custom logic.
+import { build, ALL_KEYS } from "./state.js";
+import { getAdapter } from "./systems/index.js";
+import { absUrl, enrich, showJournal, stripHtml } from "./compat.js";
+import { docsWithTag, triggerTile, playEffect, stopEffects, requestGroupRoll } from "./integrations.js";
+
+const STATE_TO_DS = { closed: 0, open: 1, locked: 2 };
+
+class ActionError extends Error {
+  constructor(code, message) { super(message ?? code); this.code = code; }
+}
+const need = (v, what) => { if (v == null || v === "") throw new ActionError("BAD_PARAMS", `Missing ${what}`); return v; };
+const sceneOrThrow = () => canvas?.scene ?? (() => { throw new ActionError("NO_SCENE", "No scene is being viewed on the GM client"); })();
+
+function tokenFrom(params) {
+  const id = params.tokenId;
+  const token = id ? canvas.tokens.get(id) : canvas.tokens.controlled[0];
+  if (!token) throw new ActionError("NO_TOKEN", id ? "Token is not on the viewed scene" : "Select a token first");
+  if (!token.actor) throw new ActionError("NO_ACTOR", "Token has no actor");
+  return token;
+}
+const toggle = (cur, want) => (want === "toggle" || want == null ? !cur : !!want);
+
+async function getDoc(uuid, name, collection) {
+  if (uuid) return fromUuid(uuid);
+  if (name) return collection.getName(name);
+  return null;
+}
+
+export const ACTIONS = {
+  // ---- state ----------------------------------------------------------------
+  "state.get": () => build(ALL_KEYS),
+  ping: () => ({ pong: Date.now() }),
+
+  // ---- tokens & canvas ------------------------------------------------------
+  "token.control": ({ tokenId, pan }) => {
+    const t = canvas.tokens.get(need(tokenId, "tokenId"));
+    if (!t) throw new ActionError("NOT_FOUND", "Token not on the viewed scene");
+    t.control({ releaseOthers: true });
+    if (pan) canvas.animatePan({ x: t.center.x, y: t.center.y, duration: 400 });
+    return { ok: true };
+  },
+  "token.pan": (p) => { const t = tokenFrom(p); canvas.animatePan({ x: t.center.x, y: t.center.y, duration: 400 }); return { ok: true }; },
+  "canvas.pan": ({ x, y, scale }) => { canvas.animatePan({ x: Number(x), y: Number(y), scale, duration: 400 }); return { ok: true }; },
+  "document.open": async ({ uuid }) => {
+    const doc = await fromUuid(need(uuid, "uuid"));
+    if (!doc?.sheet) throw new ActionError("NOT_FOUND", "Document not found");
+    doc.sheet.render(true);
+    return { ok: true };
+  },
+
+  // ---- actors & rolls -------------------------------------------------------
+  "actor.statblock": async (p) => {
+    const t = tokenFrom(p);
+    return getAdapter().statblock(t.actor, t);
+  },
+  "actor.hp": async (p) => {
+    const t = tokenFrom(p);
+    const delta = Number(p.delta);
+    if (!Number.isFinite(delta) || delta === 0) throw new ActionError("BAD_PARAMS", "delta must be a non-zero number");
+    return getAdapter().adjustHp(t.actor, t, delta);
+  },
+  "roll.check": async (p) => {
+    const t = tokenFrom(p);
+    await getAdapter().rollCheck(t.actor, { kind: need(p.kind, "kind"), key: p.key, mode: p.mode, rollMode: p.rollMode, token: t });
+    return { ok: true };
+  },
+  "roll.attack": async (p) => {
+    const t = tokenFrom(p);
+    await getAdapter().rollAttack(t.actor, { attackId: need(p.attackId, "attackId"), part: p.part ?? "attack", mode: p.mode, rollMode: p.rollMode, token: t });
+    return { ok: true };
+  },
+  "roll.formula": async ({ formula, flavor, tokenId, rollMode }) => {
+    need(formula, "formula");
+    if (!Roll.validate(formula)) throw new ActionError("BAD_PARAMS", `Invalid formula: ${formula}`);
+    const token = tokenId ? canvas.tokens.get(tokenId) : null;
+    await getAdapter().rollFormula({ formula, flavor, actor: token?.actor, token, mode: rollMode });
+    return { ok: true };
+  },
+
+  // ---- combat ---------------------------------------------------------------
+  "combat.start": async () => {
+    let combat = game.combat;
+    if (!combat) {
+      const scene = sceneOrThrow();
+      combat = await Combat.create({ scene: scene.id, active: true });
+      const tokens = canvas.tokens.controlled.map((t) => t.document);
+      if (tokens.length) {
+        if (TokenDocument.createCombatants) await TokenDocument.createCombatants(tokens, { combat });
+        else await combat.createEmbeddedDocuments("Combatant", tokens.map((t) => ({ tokenId: t.id, sceneId: scene.id, actorId: t.actorId })));
+      }
+    }
+    if (!combat.started && combat.combatants.size) await combat.startCombat();
+    return { id: combat.id, started: combat.started };
+  },
+  "combat.next": async () => { const c = game.combat ?? (() => { throw new ActionError("NO_COMBAT", "No active combat"); })(); await c.nextTurn(); return { round: c.round, turn: c.turn }; },
+  "combat.prev": async () => { const c = game.combat ?? (() => { throw new ActionError("NO_COMBAT", "No active combat"); })(); await c.previousTurn(); return { round: c.round, turn: c.turn }; },
+  "combat.rollNPC": async () => { await game.combat?.rollNPC(); return { ok: true }; },
+  "combat.end": async () => { await game.combat?.delete(); return { ok: true }; }, // deck already confirmed
+
+  // ---- doors ----------------------------------------------------------------
+  "door.set": async ({ wallId, state }) => {
+    const wall = sceneOrThrow().walls.get(need(wallId, "wallId"));
+    if (!wall?.door) throw new ActionError("NOT_FOUND", "Door not found");
+    if (!(state in STATE_TO_DS)) throw new ActionError("BAD_PARAMS", "state must be open, closed or locked");
+    await wall.update({ ds: STATE_TO_DS[state] });
+    return { state };
+  },
+  "door.reveal": async ({ wallId, hide }) => {
+    const wall = sceneOrThrow().walls.get(need(wallId, "wallId"));
+    if (!wall) throw new ActionError("NOT_FOUND", "Door not found");
+    await wall.update({ door: hide ? CONST.WALL_DOOR_TYPES.SECRET : CONST.WALL_DOOR_TYPES.DOOR });
+    return { ok: true };
+  },
+  "door.all": async ({ state }) => {
+    const scene = sceneOrThrow();
+    if (!(state in STATE_TO_DS)) throw new ActionError("BAD_PARAMS", "state must be open, closed or locked");
+    const updates = scene.walls.filter((w) => w.door > 0 && w.ds !== STATE_TO_DS[state]).map((w) => ({ _id: w.id, ds: STATE_TO_DS[state] }));
+    await scene.updateEmbeddedDocuments("Wall", updates);
+    return { changed: updates.length };
+  },
+  "door.group": async ({ tag, state }) => {
+    const scene = sceneOrThrow();
+    const walls = docsWithTag(need(tag, "tag"), scene.walls.filter((w) => w.door > 0));
+    if (!walls.length) throw new ActionError("NOT_FOUND", `No doors tagged "${tag}"`);
+    if (!(state in STATE_TO_DS)) throw new ActionError("BAD_PARAMS", "state must be open, closed or locked");
+    await scene.updateEmbeddedDocuments("Wall", walls.map((w) => ({ _id: w.id, ds: STATE_TO_DS[state] })));
+    return { changed: walls.length };
+  },
+
+  // ---- lights & darkness ----------------------------------------------------
+  "light.toggle": async ({ lightId, on }) => {
+    const l = sceneOrThrow().lights.get(need(lightId, "lightId"));
+    if (!l) throw new ActionError("NOT_FOUND", "Light not found");
+    const next = toggle(!l.hidden, on);
+    await l.update({ hidden: !next });
+    return { on: next };
+  },
+  "light.group": async ({ group, on }) => {
+    const scene = sceneOrThrow();
+    const lights = docsWithTag(need(group, "group"), scene.lights.contents);
+    if (!lights.length) throw new ActionError("NOT_FOUND", `No lights in group "${group}"`);
+    const anyOn = lights.some((l) => !l.hidden);
+    const next = on === "toggle" || on == null ? !anyOn : !!on;
+    await scene.updateEmbeddedDocuments("AmbientLight", lights.map((l) => ({ _id: l.id, hidden: !next })));
+    return { on: next, count: lights.length };
+  },
+  "light.all": async ({ on }) => {
+    const scene = sceneOrThrow();
+    const next = !!on;
+    await scene.updateEmbeddedDocuments("AmbientLight", scene.lights.map((l) => ({ _id: l.id, hidden: !next })));
+    return { on: next };
+  },
+  "scene.darkness": async ({ value, animate }) => {
+    const v = Math.max(0, Math.min(1, Number(value)));
+    if (!Number.isFinite(v)) throw new ActionError("BAD_PARAMS", "value must be 0–1");
+    await sceneOrThrow().update({ "environment.darknessLevel": v }, animate ? { animateDarkness: 2000 } : {});
+    return { darkness: v };
+  },
+  "scene.view": async ({ sceneId, name }) => {
+    const s = sceneId ? game.scenes.get(sceneId) : game.scenes.getName(need(name, "sceneId or name"));
+    if (!s) throw new ActionError("NOT_FOUND", "Scene not found");
+    await s.view();
+    return { ok: true };
+  },
+  "scene.activate": async ({ sceneId, name }) => {
+    const s = sceneId ? game.scenes.get(sceneId) : game.scenes.getName(need(name, "sceneId or name"));
+    if (!s) throw new ActionError("NOT_FOUND", "Scene not found");
+    await s.activate();
+    return { ok: true };
+  },
+
+  // ---- audio ----------------------------------------------------------------
+  "audio.playlist": async ({ playlistId, name, play }) => {
+    const p = playlistId ? game.playlists.get(playlistId) : game.playlists.getName(need(name, "playlistId or name"));
+    if (!p) throw new ActionError("NOT_FOUND", "Playlist not found");
+    const next = toggle(p.playing, play);
+    await (next ? p.playAll() : p.stopAll());
+    return { playing: next };
+  },
+  "audio.track": async ({ playlistId, soundId, play }) => {
+    const p = game.playlists.get(need(playlistId, "playlistId"));
+    const s = p?.sounds.get(need(soundId, "soundId"));
+    if (!s) throw new ActionError("NOT_FOUND", "Track not found");
+    const next = toggle(s.playing, play);
+    await (next ? p.playSound(s) : p.stopSound(s));
+    return { playing: next };
+  },
+  "audio.ambient": async ({ soundId, on }) => {
+    const a = sceneOrThrow().sounds.get(need(soundId, "soundId"));
+    if (!a) throw new ActionError("NOT_FOUND", "Ambient sound not found");
+    const next = toggle(!a.hidden, on);
+    await a.update({ hidden: !next });
+    return { on: next };
+  },
+  "audio.stopAll": async () => {
+    await Promise.all(game.playlists.playing.map((p) => p.stopAll()));
+    return { ok: true };
+  },
+
+  // ---- tiles & regions ------------------------------------------------------
+  "tile.trigger": async ({ tileId, name }) => {
+    const scene = sceneOrThrow();
+    const tile = tileId ? scene.tiles.get(tileId) : scene.tiles.find((t) => t.flags?.["monks-active-tiles"]?.name === name);
+    if (!tile) throw new ActionError("NOT_FOUND", "Tile not found");
+    await triggerTile(tile);
+    return { ok: true };
+  },
+  "region.behavior": async ({ regionId, behaviorId, disabled }) => {
+    const region = sceneOrThrow().regions.get(need(regionId, "regionId"));
+    const b = region?.behaviors.get(need(behaviorId, "behaviorId"));
+    if (!b) throw new ActionError("NOT_FOUND", "Region behavior not found");
+    const next = toggle(b.disabled, disabled);
+    await b.update({ disabled: next });
+    return { disabled: next };
+  },
+
+  // ---- journals -------------------------------------------------------------
+  "journal.search": ({ query = "", limit = 60 }) => {
+    const q = String(query).trim().toLowerCase();
+    const out = [];
+    for (const j of game.journal.contents) {
+      const nameHit = !q || j.name.toLowerCase().includes(q);
+      const pages = q ? j.pages.filter((p) => p.name.toLowerCase().includes(q) || (p.type === "text" && stripHtml(p.text?.content).toLowerCase().includes(q))) : [];
+      if (nameHit || pages.length) {
+        out.push({ uuid: j.uuid, name: j.name, folder: j.folder?.name ?? null, pages: pages.slice(0, 8).map((p) => ({ uuid: p.uuid, name: p.name })), score: nameHit ? 0 : 1 });
+      }
+    }
+    out.sort((a, b) => a.score - b.score || (a.folder ?? "").localeCompare(b.folder ?? "") || a.name.localeCompare(b.name));
+    return out.slice(0, Math.min(Number(limit) || 60, 200));
+  },
+  "journal.page": async ({ uuid }) => {
+    let doc = await fromUuid(need(uuid, "uuid"));
+    if (!doc) throw new ActionError("NOT_FOUND", "Journal not found");
+    const entry = doc.documentName === "JournalEntry" ? doc : doc.parent;
+    const sorted = entry.pages.contents.sort((a, b) => a.sort - b.sort);
+    if (doc.documentName === "JournalEntry") doc = sorted[0];
+    if (!doc) return { uuid: entry.uuid, entryUuid: entry.uuid, entryName: entry.name, name: entry.name, type: "text", html: "<p><em>Empty journal.</em></p>", pages: [] };
+    return {
+      uuid: doc.uuid, name: doc.name, type: doc.type,
+      entryUuid: entry.uuid, entryName: entry.name,
+      html: doc.type === "text" ? await enrich(doc.text?.content, { relativeTo: doc }) : "",
+      src: absUrl(doc.src), rawSrc: doc.src, caption: doc.image?.caption ?? null,
+      pages: sorted.map((p) => ({ uuid: p.uuid, name: p.name })),
+    };
+  },
+  "journal.show": async ({ uuid, name, force = true }) => {
+    const doc = await getDoc(uuid, name, game.journal);
+    if (!doc) throw new ActionError("NOT_FOUND", "Journal not found");
+    await showJournal(doc, { force });
+    return { ok: true };
+  },
+
+  // ---- macros & integrations ------------------------------------------------
+  "macro.execute": async ({ id, name, args = {} }) => {
+    const macro = (id && game.macros.get(id)) || (name && game.macros.getName(name));
+    if (!macro) throw new ActionError("NOT_FOUND", `Macro not found: ${name ?? id}`);
+    const token = canvas.tokens.controlled[0];
+    const result = await macro.execute({ actor: token?.actor, token, args, ...(args && typeof args === "object" ? args : {}) });
+    return { ok: true, result: typeof result === "object" ? undefined : result };
+  },
+  "fx.play": (p) => playEffect(p),
+  "fx.stop": (p) => stopEffects(p),
+  "tokenbar.request": (p) => requestGroupRoll(p),
+};
+
+/** Run an action; always resolves to a protocol response body. */
+export async function dispatch(action, params) {
+  const fn = ACTIONS[action];
+  if (!fn) return { ok: false, error: { code: "UNKNOWN_ACTION", message: `Unknown action "${action}"` } };
+  try {
+    const data = await fn(params ?? {});
+    return { ok: true, data: data ?? null };
+  } catch (e) {
+    console.error(`Touch Deck | action ${action} failed`, e);
+    return { ok: false, error: { code: e.code ?? "ACTION_FAILED", message: e.message ?? String(e) } };
+  }
+}

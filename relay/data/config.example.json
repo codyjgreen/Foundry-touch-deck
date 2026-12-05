@@ -1,0 +1,10 @@
+{
+  "port": 30500,
+  "host": "0.0.0.0",
+  "pin": "1234",
+  "bridgeSecret": "",
+  "allowRemoteBridge": false,
+  "lanOnly": true,
+  "sessionDays": 30,
+  "requestTimeoutMs": 8000
+}

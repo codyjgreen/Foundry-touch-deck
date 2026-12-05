@@ -1,0 +1,192 @@
+// Minimal in-memory stand-in for the Foundry v14 client globals the module touches.
+// Enough to exercise state building, actions and hooks end-to-end — not a Foundry emulator.
+import { WebSocket } from "ws";
+
+const hooks = new Map();
+export const Hooks = {
+  on(name, fn) { (hooks.get(name) ?? hooks.set(name, []).get(name)).push({ fn, once: false }); },
+  once(name, fn) { (hooks.get(name) ?? hooks.set(name, []).get(name)).push({ fn, once: true }); },
+  callAll(name, ...args) {
+    const list = hooks.get(name) ?? [];
+    hooks.set(name, list.filter((h) => !h.once));
+    for (const h of list) h.fn(...args);
+  },
+};
+
+const getProperty = (obj, path) => path.split(".").reduce((o, k) => o?.[k], obj);
+const setProperty = (obj, path, v) => {
+  const keys = path.split(".");
+  const last = keys.pop();
+  const target = keys.reduce((o, k) => (o[k] ??= {}), obj);
+  target[last] = v;
+};
+
+class Collection extends Map {
+  constructor(docs = []) { super(docs.map((d) => [d.id, d])); }
+  get contents() { return [...this.values()]; }
+  get size() { return super.size; }
+  filter(fn) { return this.contents.filter(fn); }
+  map(fn) { return this.contents.map(fn); }
+  find(fn) { return this.contents.find(fn); }
+  some(fn) { return this.contents.some(fn); }
+  getName(n) { return this.find((d) => d.name === n); }
+}
+
+let nextId = 1;
+class Doc {
+  constructor(documentName, data, parent = null) {
+    Object.assign(this, { id: data.id ?? `d${nextId++}`, flags: {}, ...data });
+    this.documentName = documentName;
+    this.parent = parent;
+  }
+  get uuid() { return this.parent ? `${this.parent.uuid}.${this.documentName}.${this.id}` : `${this.documentName}.${this.id}`; }
+  getFlag(scope, key) { return this.flags?.[scope]?.[key]; }
+  async update(changes, options = {}) {
+    for (const [k, v] of Object.entries(changes)) setProperty(this, k, v);
+    Hooks.callAll(`update${this.documentName}`, this, changes, options, "gm");
+    return this;
+  }
+}
+
+export function install() {
+  const tokenActor = new Doc("Actor", {
+    id: "actor1", name: "Goblin Boss", type: "npc", img: "icons/goblin.webp", statuses: new Set(["prone"]),
+    system: {
+      attributes: { hp: { value: 21, max: 21, temp: 0 }, ac: { value: 17 }, init: { total: 2 }, movement: { walk: 30, units: "ft" }, senses: { ranges: { darkvision: 60 } } },
+      abilities: { str: { value: 10, mod: 0, save: { value: 0 } }, dex: { value: 14, mod: 2, save: { value: 2 } } },
+      skills: { ste: { total: 6, passive: 16, value: 1 }, prc: { total: 0, passive: 10, value: 0 } },
+      details: { cr: 1, type: { value: "humanoid" }, biography: { value: "<p>A sneaky boss. [[/r 1d6]]</p>" } },
+      traits: { dr: { value: new Set(["fire"]) }, languages: { value: new Set(["common"]) } },
+      resources: {},
+    },
+    items: new Collection(),
+  });
+  const rolls = [];
+  tokenActor.rollSkill = async (config, dialog, message) => rolls.push({ fn: "rollSkill", config, dialog, message });
+  tokenActor.rollSavingThrow = async (config, dialog, message) => rolls.push({ fn: "rollSavingThrow", config, dialog, message });
+  tokenActor.applyDamage = async (amt) => { tokenActor.system.attributes.hp.value = Math.max(0, tokenActor.system.attributes.hp.value - amt); Hooks.callAll("updateActor", tokenActor, {}); };
+  tokenActor.getRollData = () => ({});
+
+  const scene = new Doc("Scene", { id: "scene1", name: "Goblin Cave", navName: "", navigation: true, active: true, environment: { darknessLevel: 0.2 }, grid: { units: "ft" }, thumb: "thumbs/cave.webp" });
+  const wall = (id, door, ds, c, tags) => new Doc("Wall", { id, door, ds, c, flags: tags ? { "foundry-touch-deck": { group: tags } } : {} }, scene);
+  scene.walls = new Collection([
+    wall("w1", 1, 0, [100, 100, 200, 100], "Front Gate"),
+    wall("w2", 2, 0, [900, 900, 1000, 900]),
+    wall("w3", 0, 0, [0, 0, 10, 10]), // plain wall, not a door
+  ]);
+  scene.lights = new Collection([
+    new Doc("AmbientLight", { id: "l1", hidden: false, x: 1, y: 1, flags: { "foundry-touch-deck": { group: "Torchlight" } } }, scene),
+    new Doc("AmbientLight", { id: "l2", hidden: true, x: 2, y: 2, flags: { "foundry-touch-deck": { group: "Torchlight, Alarm" } } }, scene),
+    new Doc("AmbientLight", { id: "l3", hidden: false, x: 3, y: 3 }, scene),
+  ]);
+  scene.sounds = new Collection([new Doc("AmbientSound", { id: "s1", hidden: true, path: "sounds/drip.ogg" }, scene)]);
+  scene.tiles = new Collection([new Doc("Tile", { id: "t1", texture: { src: "tiles/trap.webp" }, flags: { "monks-active-tiles": { name: "Spike Trap", active: true, actions: [{}] } } }, scene)]);
+  const region = new Doc("Region", { id: "r1", name: "Pit", color: { css: "#ff0000" }, bounds: { x: 0, y: 0, width: 100, height: 100 } }, scene);
+  region.behaviors = new Collection([new Doc("RegionBehavior", { id: "b1", name: "Teleport", type: "teleportToken", disabled: false }, region)]);
+  scene.regions = new Collection([region]);
+  scene.updateEmbeddedDocuments = async (type, updates) => {
+    const coll = { Wall: scene.walls, AmbientLight: scene.lights }[type];
+    for (const u of updates) { const { _id, ...rest } = u; await coll.get(_id).update(rest); }
+  };
+  const tileTriggers = [];
+  scene.tiles.get("t1").trigger = async (opts) => tileTriggers.push(opts);
+
+  const tokenDoc = new Doc("Token", { id: "tok1", name: "Goblin Boss", hidden: false, actorId: "actor1", texture: { src: "tokens/gob.webp" } }, scene);
+  const token = { id: "tok1", name: "Goblin Boss", document: tokenDoc, actor: tokenActor, center: { x: 150, y: 150 }, control() {} };
+
+  const page = new Doc("JournalEntryPage", { id: "p1", name: "Arrival", type: "text", sort: 1, text: { content: "<p>The cave smells of <strong>smoke</strong>. <img src=\"maps/cave.webp\"></p>" } });
+  const journal = new Doc("JournalEntry", { id: "j1", name: "Chapter 1", folder: { name: "Adventure" } });
+  page.parent = journal;
+  journal.pages = new Collection([page]);
+  const shown = [];
+
+  const macroRuns = [];
+  const macro = new Doc("Macro", { id: "m1", name: "Boom", img: "icons/boom.svg" });
+  macro.execute = async (scope) => { macroRuns.push(scope); return 42; };
+
+  const playlist = new Doc("Playlist", { id: "pl1", name: "Battle", playing: false });
+  playlist.sounds = new Collection([new Doc("PlaylistSound", { id: "ps1", name: "Drums", playing: false }, playlist)]);
+  playlist.playAll = async () => { playlist.playing = true; Hooks.callAll("updatePlaylist", playlist, {}); };
+  playlist.stopAll = async () => { playlist.playing = false; Hooks.callAll("updatePlaylist", playlist, {}); };
+
+  const settings = new Map();
+  const g = globalThis;
+  g.WebSocket = WebSocket;
+  g.window = { location: { origin: "https://foundry.example.com" } };
+  g.DOMParser = class {
+    parseFromString(html) {
+      // Tiny shim: enough for absolutizeHtml/stripHtml in tests.
+      const body = {
+        _html: html.replace(/^<body>|<\/body>$/g, ""),
+        querySelectorAll: () => [],
+        get innerHTML() { return this._html; },
+        get textContent() { return this._html.replace(/<[^>]+>/g, ""); },
+      };
+      return { body, querySelectorAll: () => [] };
+    }
+  };
+  g.Hooks = Hooks;
+  g.CONST = { WALL_DOOR_TYPES: { NONE: 0, DOOR: 1, SECRET: 2 }, WALL_DOOR_STATES: { CLOSED: 0, OPEN: 1, LOCKED: 2 } };
+  g.CONFIG = {
+    ChatMessage: { modes: { public: {}, gm: {}, blind: {}, self: {} } },
+    statusEffects: [{ id: "prone", name: "Prone" }],
+    DND5E: {
+      abilities: { str: { label: "Strength", abbreviation: "str" }, dex: { label: "Dexterity", abbreviation: "dex" } },
+      skills: { ste: { label: "Stealth" }, prc: { label: "Perception" } },
+      creatureTypes: { humanoid: { label: "Humanoid" } },
+      damageTypes: { fire: { label: "Fire" } }, languages: { common: "Common" }, conditionTypes: {},
+    },
+  };
+  g.ui = { notifications: { info() {}, warn() {}, error(m) { console.error("ui.error", m); } } };
+  g.foundry = {
+    utils: { getProperty, escapeHTML: (s) => String(s) },
+    applications: { ux: { TextEditor: { implementation: { enrichHTML: async (h) => h.replace(/\[\[\/r ([^\]]+)\]\]/g, '<a class="inline-roll" data-formula="$1">$1</a>') } } } },
+    documents: { collections: { Journal: { show: async (doc, opts) => shown.push({ uuid: doc.uuid, ...opts }) } } },
+  };
+  g.fromUuid = async (uuid) => ({ "JournalEntry.j1": journal, "JournalEntry.j1.JournalEntryPage.p1": page })[uuid] ?? null;
+  g.Roll = class { static validate(f) { return /^[\dd+\-* ()]+$/.test(f); } constructor(f) { this.formula = f; } async evaluate() { this.total = 4; } async toMessage(data, opts) { rolls.push({ fn: "formula", formula: this.formula, opts }); } };
+  g.ChatMessage = { getSpeaker: () => ({}) };
+  g.Combat = { create: async () => { throw new Error("not in fake"); } };
+
+  const combatants = [
+    { id: "c1", name: "Goblin Boss", img: "tokens/gob.webp", initiative: 17, tokenId: "tok1", isNPC: true },
+    { id: "c2", name: "Seraphine", img: "tokens/pc1.webp", initiative: 15, tokenId: "tokX", isNPC: false },
+    { id: "c3", name: "Goblin Archer", img: "tokens/gob2.webp", initiative: 9, tokenId: "tokY", isNPC: true, hidden: true },
+  ].map((c) => ({ isDefeated: false, hidden: false, ...c }));
+  const combat = {
+    id: "cmb1", round: 2, turn: 0, started: true, turns: combatants, combatants: new Collection(combatants),
+    get combatant() { return this.turns[this.turn]; },
+    async nextTurn() { this.turn = (this.turn + 1) % this.turns.length; if (!this.turn) this.round++; Hooks.callAll("updateCombat", this, {}); },
+    async previousTurn() { this.turn = (this.turn + this.turns.length - 1) % this.turns.length; Hooks.callAll("updateCombat", this, {}); },
+    async rollNPC() {},
+    async delete() {},
+  };
+  const gm = { id: "gm1", name: "Gamemaster", isGM: true };
+  g.game = {
+    version: "14.371",
+    ready: true,
+    user: gm,
+    users: { activeGM: gm },
+    world: { id: "w", title: "Test World" },
+    system: { id: "dnd5e", version: "6.1.2" },
+    modules: new Map([["foundry-touch-deck", { active: true, version: "0.1.0" }], ["monks-active-tiles", { active: true }]]),
+    i18n: { localize: (s) => s },
+    settings: {
+      register: (m, k, d) => settings.set(k, d.default),
+      get: (m, k) => settings.get(k),
+      set: (m, k, v) => settings.set(k, v),
+    },
+    scenes: new Collection([scene]),
+    combat,
+    macros: new Collection([macro]),
+    playlists: Object.defineProperty(new Collection([playlist]), "playing", { get() { return this.filter((p) => p.playing); } }),
+    journal: new Collection([journal]),
+  };
+  g.canvas = {
+    scene,
+    grid: { size: 100, distance: 5 },
+    tokens: { controlled: [token], get: (id) => (id === "tok1" ? token : undefined) },
+    animatePan() {},
+  };
+  return { settings, rolls, shown, macroRuns, tileTriggers, scene, token, tokenActor };
+}

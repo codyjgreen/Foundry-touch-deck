@@ -1,0 +1,141 @@
+import { useState } from "preact/hooks";
+import { conn, bridge, state, tab, setTab, loginError, rollPrefs, setRollPrefs, deck } from "./store.js";
+import { login, connect } from "./net/socket.js";
+import { Toasts, Segmented } from "./components/ui.jsx";
+import { DeckButton } from "./components/DeckButton.jsx";
+import { DeckView } from "./views/DeckView.jsx";
+import { TokenView } from "./views/TokenView.jsx";
+import { SceneView } from "./views/SceneView.jsx";
+import { JournalView } from "./views/JournalView.jsx";
+
+const TABS = [
+  { id: "deck", label: "Deck", icon: "▦" },
+  { id: "token", label: "Token", icon: "♟" },
+  { id: "scene", label: "Scene", icon: "🗺" },
+  { id: "journal", label: "Journals", icon: "📖" },
+];
+
+export function App() {
+  if (conn.value === "login") return <Login />;
+  const View = { deck: DeckView, token: TokenView, scene: SceneView, journal: JournalView }[tab.value] ?? DeckView;
+  return (
+    <div class="h-full flex flex-col">
+      <Toasts />
+      <Header />
+      <main class="flex-1 min-h-0 scroll-y">
+        <View />
+      </main>
+      <Hotbar />
+      <nav class="flex border-t border-slate-800 bg-[#0e1117] safe-bottom">
+        {TABS.map((t) => (
+          <button
+            type="button" key={t.id} onClick={() => setTab(t.id)}
+            class={`press flex-1 flex flex-col items-center gap-0.5 pt-2 pb-1 text-xs font-semibold ${tab.value === t.id ? "text-amber-400" : "text-slate-400"}`}
+          >
+            <span class="text-xl leading-none">{t.icon}</span>
+            {t.label}
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}
+
+function Header() {
+  const b = bridge.value;
+  const s = state.value;
+  const status = conn.value !== "online" ? ["bg-red-500", conn.value === "connecting" ? "Connecting…" : "Relay offline"]
+    : !b.online ? ["bg-amber-500", "Waiting for Foundry"] : ["bg-emerald-500", s.world?.title ?? b.world ?? "Connected"];
+  const p = rollPrefs.value;
+  return (
+    <header class="safe-top border-b border-slate-800 bg-[#0e1117]">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-2 px-3 py-2">
+        <div class="flex items-center gap-2 min-w-0 flex-1">
+          <span class={`w-2.5 h-2.5 rounded-full shrink-0 ${status[0]}`} />
+          <div class="min-w-0">
+            <div class="text-sm font-semibold truncate">{status[1]}</div>
+            <div class="text-xs text-slate-400 truncate">{s.scene ? `Scene: ${s.scene.name}` : b.system ?? ""}{s.combat?.started ? ` · Round ${s.combat.round}` : ""}</div>
+          </div>
+        </div>
+        <Segmented
+          value={p.mode}
+          onChange={(mode) => setRollPrefs({ mode })}
+          options={[
+            { value: "dis", label: "Dis", activeClass: "bg-red-600 text-white" },
+            { value: "normal", label: "Normal" },
+            { value: "adv", label: "Adv", activeClass: "bg-emerald-600 text-white" },
+          ]}
+        />
+        <Segmented
+          value={p.rollMode}
+          onChange={(rollMode) => setRollPrefs({ rollMode })}
+          options={[
+            { value: "public", label: "Public" },
+            { value: "gm", label: "GM" },
+            { value: "blind", label: "Blind", activeClass: "bg-violet-600 text-white" },
+            { value: "self", label: "Self" },
+          ]}
+        />
+        <button type="button" onClick={() => setRollPrefs({ sticky: !p.sticky })}
+          class={`press text-xs rounded-lg px-2 min-h-10 border ${p.sticky ? "border-amber-400 text-amber-300" : "border-slate-700 text-slate-400"}`}
+          title="Keep Adv/Dis selected after rolling">
+          {p.sticky ? "🔒 Keep" : "↺ Reset"}
+        </button>
+      </div>
+    </header>
+  );
+}
+
+function Hotbar() {
+  const items = deck.value?.hotbar ?? [];
+  if (!items.length) return null;
+  return (
+    <div class="flex gap-2 px-3 py-2 border-t border-slate-800 bg-[#0e1117] overflow-x-auto">
+      {items.map((b) => <DeckButton key={b.id} button={b} compact />)}
+    </div>
+  );
+}
+
+function Login() {
+  const [pin, setPin] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(loginError.value === "BAD_SESSION" ? "Session expired — enter the PIN again" : null);
+  const submit = async (value) => {
+    setBusy(true); setErr(null);
+    try { await login(value); connect(); } catch (e) { setErr(e.message); setPin(""); }
+    setBusy(false);
+  };
+  const press = (d) => {
+    if (busy) return;
+    const next = (pin + d).slice(0, 12);
+    setPin(next);
+  };
+  return (
+    <div class="h-full flex flex-col items-center justify-center gap-6 p-6 safe-top safe-bottom">
+      <div class="text-center">
+        <div class="text-3xl font-bold text-amber-400">Foundry Touch Deck</div>
+        <div class="text-slate-400 mt-1">Enter the PIN shown in the relay window</div>
+      </div>
+      <form onSubmit={(e) => { e.preventDefault(); if (pin) submit(pin); }} class="flex flex-col items-center gap-4">
+        <input
+          type="password" inputMode="numeric" autoComplete="one-time-code" value={pin}
+          onInput={(e) => setPin(e.currentTarget.value.replace(/\D/g, "").slice(0, 12))}
+          class="bg-slate-900 border border-slate-700 rounded-xl text-center text-3xl tracking-[0.5em] w-72 h-16"
+          aria-label="PIN"
+        />
+        {err && <div class="text-red-400 text-sm">{err}</div>}
+        <div class="grid grid-cols-3 gap-3">
+          {["1", "2", "3", "4", "5", "6", "7", "8", "9", "⌫", "0", "→"].map((k) => (
+            <button
+              type={k === "→" ? "submit" : "button"} key={k} disabled={busy}
+              onClick={k === "→" ? undefined : () => (k === "⌫" ? setPin(pin.slice(0, -1)) : press(k))}
+              class={`press w-20 h-20 rounded-2xl text-2xl font-semibold border ${k === "→" ? "bg-amber-500 text-black border-amber-300" : "bg-slate-800 border-slate-600"}`}
+            >
+              {k}
+            </button>
+          ))}
+        </div>
+      </form>
+    </div>
+  );
+}

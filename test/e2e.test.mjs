@@ -1,0 +1,164 @@
+// End-to-end: real relay hub <-> real module code (fake Foundry globals) <-> simulated deck.
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { createRequire } from "node:module";
+import { install, Hooks } from "./fake-foundry.mjs";
+
+const require = createRequire(new URL("../relay/package.json", import.meta.url));
+const { WebSocketServer, WebSocket } = require("ws");
+const { createAuth } = await import("../relay/src/auth.js");
+const { createHub } = await import("../relay/src/hub.js");
+const { DEFAULT_DECKS } = await import("../relay/src/decks.js");
+
+const fake = install();
+let server, deck, msgs = [];
+
+function waitFor(pred, ms = 2000) {
+  return new Promise((resolve, reject) => {
+    const t0 = Date.now();
+    const tick = () => {
+      const i = msgs.findIndex(pred);
+      if (i >= 0) return resolve(msgs.splice(i, 1)[0]);
+      if (Date.now() - t0 > ms) return reject(new Error("timeout"));
+      setTimeout(tick, 10);
+    };
+    tick();
+  });
+}
+let reqId = 0;
+async function call(action, params = {}) {
+  const id = ++reqId;
+  deck.send(JSON.stringify({ v: 1, kind: "req", id, action, params }));
+  const res = await waitFor((m) => m.kind === "res" && m.id === id);
+  if (!res.ok) throw Object.assign(new Error(res.error.message), { code: res.error.code });
+  return res.data;
+}
+
+before(async () => {
+  const auth = createAuth({ pin: "1111", bridgeSecret: "bridge-secret", sessionKey: "k", sessionDays: 1 });
+  let store = structuredClone(DEFAULT_DECKS);
+  const hub = createHub({ auth, decks: { load: () => store, save: (d) => (store = d) }, isBridgeAddrOk: () => true, isDeckAddrOk: () => true, log: {} });
+  server = http.createServer();
+  new WebSocketServer({ server, path: "/ws" }).on("connection", hub.onConnection);
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const port = server.address().port;
+
+  // Boot the module the way Foundry would.
+  await import("../module/scripts/main.js");
+  Hooks.callAll("init");
+  fake.settings.set("relayUrl", `ws://127.0.0.1:${port}/ws`);
+  fake.settings.set("secret", "bridge-secret");
+  Hooks.callAll("ready");
+
+  deck = new WebSocket(`ws://127.0.0.1:${port}/ws`);
+  deck.on("message", (raw) => msgs.push(JSON.parse(raw)));
+  await new Promise((r) => deck.on("open", r));
+  deck.send(JSON.stringify({ v: 1, kind: "auth", role: "deck", session: auth.login("1111", "x", "test").session }));
+  await waitFor((m) => m.kind === "auth" && m.ok);
+  // Bridge may connect before or after the deck; wait until it's online.
+  for (let i = 0; i < 100; i++) {
+    const info = await call("relay.info");
+    if (info.bridge.online) break;
+    await new Promise((r) => setTimeout(r, 20));
+  }
+});
+
+after(() => {
+  globalThis.game.modules.get("foundry-touch-deck").api.bridge.stop();
+  deck.close();
+  server.close();
+});
+
+test("state.get returns a complete snapshot", async () => {
+  const s = await call("state.get");
+  assert.equal(s.world.title, "Test World");
+  assert.equal(s.scene.name, "Goblin Cave");
+  assert.equal(s.scene.darkness, 0.2);
+  assert.equal(s.doors.length, 2, "plain walls are not doors");
+  assert.deepEqual(s.doors.map((d) => d.label).sort(), ["Front Gate", "Secret door 2"]);
+  assert.equal(s.doors.find((d) => d.id === "w1").dist, 3, "50px at 100px/5ft grid ≈ 3ft");
+  assert.equal(s.doors.find((d) => d.id === "w2").type, "secret");
+  assert.deepEqual(s.lightGroups.map((g) => [g.name, g.on]), [["Alarm", false], ["Torchlight", "mixed"]]);
+  assert.equal(s.tiles[0].label, "Spike Trap");
+  assert.equal(s.regions[0].behaviors[0].name, "Teleport");
+  const t = s.selected[0];
+  assert.equal(t.name, "Goblin Boss");
+  assert.deepEqual(t.hp, { value: 21, max: 21, temp: 0, path: "system.attributes.hp" });
+  assert.equal(t.ac, 17);
+  assert.equal(t.subtitle, "CR 1 · Humanoid");
+  assert.deepEqual(t.conditions, [{ id: "prone", label: "Prone" }]);
+  assert.equal(t.checks.skills.find((k) => k.key === "ste").mod, 6);
+  assert.ok(t.img.startsWith("https://foundry.example.com/"), "asset paths are absolute");
+  assert.equal(s.capabilities.matt, true);
+});
+
+test("door.set updates the wall and pushes a doors patch", async () => {
+  msgs = msgs.filter((m) => m.kind !== "evt");
+  assert.deepEqual(await call("door.set", { wallId: "w1", state: "locked" }), { state: "locked" });
+  assert.equal(fake.scene.walls.get("w1").ds, 2);
+  const evt = await waitFor((m) => m.topic === "state.patch" && m.data.doors);
+  assert.equal(evt.data.doors.find((d) => d.id === "w1").state, "locked");
+  await assert.rejects(call("door.set", { wallId: "w1", state: "ajar" }), /open, closed or locked/);
+  await call("door.reveal", { wallId: "w2" });
+  assert.equal(fake.scene.walls.get("w2").door, 1);
+});
+
+test("light groups toggle as a unit", async () => {
+  // Torchlight is mixed (one on) -> toggle turns all off.
+  assert.deepEqual(await call("light.group", { group: "torchlight", on: "toggle" }), { on: false, count: 2 });
+  assert.equal(fake.scene.lights.get("l1").hidden, true);
+  const r = await call("light.group", { group: "Torchlight", on: "toggle" });
+  assert.equal(r.on, true);
+  await call("light.all", { on: false });
+  assert.ok(fake.scene.lights.contents.every((l) => l.hidden));
+  await call("scene.darkness", { value: 1.7 });
+  assert.equal(fake.scene.environment.darknessLevel, 1, "clamped");
+});
+
+test("rolls pass advantage + v14 message mode to dnd5e", async () => {
+  await call("roll.check", { tokenId: "tok1", kind: "skill", key: "ste", mode: "adv", rollMode: "blind" });
+  const r = fake.rolls.at(-1);
+  assert.equal(r.fn, "rollSkill");
+  assert.deepEqual(r.config, { advantage: true, disadvantage: false, skill: "ste" });
+  assert.deepEqual(r.dialog, { configure: false });
+  assert.equal(r.message.rollMode, "blind");
+  await call("roll.formula", { formula: "2d6+1", rollMode: "gm" });
+  assert.deepEqual(fake.rolls.at(-1).opts, { messageMode: "gm" });
+  await assert.rejects(call("roll.formula", { formula: "alert(1)" }), /Invalid formula/);
+});
+
+test("HP adjust, statblock, tiles, regions, macros, audio, journals", async () => {
+  const hp = await call("actor.hp", { tokenId: "tok1", delta: -5 });
+  assert.equal(hp.value, 16);
+  const patch = await waitFor((m) => m.topic === "state.patch" && m.data.selected);
+  assert.equal(patch.data.selected[0].hp.value, 16);
+
+  const sb = await call("actor.statblock", { tokenId: "tok1" });
+  assert.equal(sb.stats[0].value, 17);
+  assert.match(sb.sections[0].html, /Damage Resistances<\/strong> Fire/);
+  assert.match(sb.sections.at(-1).html, /inline-roll/);
+
+  await call("tile.trigger", { tileId: "t1" });
+  assert.equal(fake.tileTriggers[0].method, "trigger");
+
+  assert.deepEqual(await call("region.behavior", { regionId: "r1", behaviorId: "b1", disabled: "toggle" }), { disabled: true });
+
+  const m = await call("macro.execute", { name: "Boom", args: { power: 3 } });
+  assert.equal(m.result, 42);
+  assert.equal(fake.macroRuns[0].power, 3);
+  assert.equal(fake.macroRuns[0].token.id, "tok1");
+
+  assert.deepEqual(await call("audio.playlist", { name: "Battle", play: "toggle" }), { playing: true });
+
+  const found = await call("journal.search", { query: "smoke" });
+  assert.equal(found[0].name, "Chapter 1");
+  assert.equal(found[0].pages[0].name, "Arrival");
+  const page = await call("journal.page", { uuid: "JournalEntry.j1" });
+  assert.equal(page.name, "Arrival");
+  assert.match(page.html, /smoke/);
+  await call("journal.show", { uuid: page.uuid });
+  assert.equal(fake.shown[0].force, true);
+
+  await assert.rejects(call("nope.nothing"), (e) => e.code === "UNKNOWN_ACTION");
+});

@@ -1,0 +1,50 @@
+// Foundry Touch Deck — entry point.
+import { MODULE_ID, log } from "./constants.js";
+import { registerSettings, setting } from "./settings.js";
+import { Bridge } from "./socket-handler.js";
+import { registerStateHooks } from "./hooks.js";
+import { ACTIONS, dispatch } from "./actions.js";
+import { build } from "./state.js";
+
+const bridge = new Bridge();
+
+/** Only one browser should drive the deck: the active GM with the bridge enabled. */
+function shouldRun() {
+  return game.user.isGM && game.users.activeGM?.id === game.user.id && setting("enabled");
+}
+function reevaluate() {
+  const run = shouldRun();
+  if (run && bridge.stopped) bridge.start();
+  else if (!run && !bridge.stopped) bridge.stop();
+}
+
+Hooks.once("init", () => {
+  registerSettings(() => { if (game.ready) { bridge.stop(); reevaluate(); } });
+});
+
+Hooks.once("ready", () => {
+  // Public API for macros / debugging: game.modules.get("foundry-touch-deck").api
+  game.modules.get(MODULE_ID).api = { bridge, actions: ACTIONS, dispatch, build, restart: () => { bridge.stop(); reevaluate(); } };
+  if (!game.user.isGM) return;
+  registerStateHooks(bridge);
+  reevaluate();
+  Hooks.on("userConnected", () => reevaluate());
+  log(`ready (${game.system.id}); bridge ${shouldRun() ? "enabled" : "inactive on this client"}`);
+});
+
+// Light config: a "Touch Deck group" field for grouping lights when Tagger isn't installed.
+Hooks.on("renderAmbientLightConfig", (app, element) => {
+  try {
+    const root = element instanceof HTMLElement ? element : element?.[0];
+    const doc = app.document;
+    if (!root || !doc || root.querySelector(`[name="flags.${MODULE_ID}.group"]`)) return;
+    const anchor = root.querySelector('.tab[data-tab="basic"]') ?? root.querySelector("form") ?? root;
+    const group = document.createElement("div");
+    group.className = "form-group";
+    group.innerHTML = `<label>${game.i18n.localize("FTD.LightGroup")}</label>
+      <div class="form-fields"><input type="text" name="flags.${MODULE_ID}.group"></div>
+      <p class="hint">${game.i18n.localize("FTD.LightGroupHint")}</p>`;
+    group.querySelector("input").value = doc.getFlag(MODULE_ID, "group") ?? "";
+    anchor.append(group);
+  } catch (e) { console.warn("Touch Deck | could not add light group field", e); }
+});

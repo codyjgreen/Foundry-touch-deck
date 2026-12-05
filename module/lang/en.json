@@ -1,0 +1,17 @@
+{
+  "FTD.Settings.Enabled.Name": "Enable Touch Deck bridge on this browser",
+  "FTD.Settings.Enabled.Hint": "Only the active GM's browser connects. Turn this on for the computer that runs the relay.",
+  "FTD.Settings.RelayUrl.Name": "Relay URL",
+  "FTD.Settings.RelayUrl.Hint": "WebSocket address of the relay running on this computer, normally ws://127.0.0.1:30500/ws. Chrome will ask once to allow access to local network devices — click Allow.",
+  "FTD.Settings.Secret.Name": "Bridge secret",
+  "FTD.Settings.Secret.Hint": "Shown in the relay window when it starts. Stored only in this browser.",
+  "FTD.Settings.UseMidi.Name": "Use Midi-QOL for attacks (D&D 5e)",
+  "FTD.Settings.UseMidi.Hint": "When Midi-QOL is active, deck attack buttons start a full Midi workflow. Falls back to normal rolls if Midi fails.",
+  "FTD.Settings.TokenBarRequest.Name": "Default group roll",
+  "FTD.Settings.TokenBarRequest.Hint": "Monk's TokenBar request used when a deck button doesn't specify one.",
+  "FTD.Connected": "Touch Deck relay connected.",
+  "FTD.Disconnected": "Touch Deck relay disconnected — retrying in the background.",
+  "FTD.BadSecret": "Touch Deck: the relay rejected the bridge secret. Check module settings.",
+  "FTD.LightGroup": "Touch Deck group",
+  "FTD.LightGroupHint": "Comma-separated group names for the Touch Deck (used when Tagger isn't installed)."
+}

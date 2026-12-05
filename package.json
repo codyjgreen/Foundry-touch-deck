@@ -1,0 +1,21 @@
+{
+  "name": "foundry-touch-deck",
+  "private": true,
+  "version": "0.1.0",
+  "description": "iPad web control deck for Foundry VTT v14 (module + LAN relay + touch web app)",
+  "workspaces": [
+    "relay",
+    "web"
+  ],
+  "scripts": {
+    "build": "npm run build -w web",
+    "start": "npm run start -w relay",
+    "dev:web": "npm run dev -w web",
+    "test": "npm test -w relay && node --test test/*.test.mjs",
+    "package:module": "node scripts/package-module.mjs",
+    "demo": "node scripts/demo-bridge.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

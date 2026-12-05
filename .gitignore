@@ -1,0 +1,9 @@
+node_modules/
+relay/public/
+relay/data/config.json
+relay/data/secret.json
+relay/data/decks.json
+dist/
+*.zip
+.DS_Store
+.demo-data/

@@ -1,0 +1,68 @@
+# Touch Deck protocol (v1)
+
+All traffic is JSON over one WebSocket at `/ws`. Every message has the envelope `{ v: 1, kind, ts?, ... }`.
+
+## Authentication (first message, within 5 s)
+| From | Message | Reply |
+|---|---|---|
+| Bridge (Foundry module) | `{kind:"auth", role:"bridge", secret, info:{user, world, system, foundry, module}}` | `{kind:"auth", ok, role, protocol}` |
+| Deck | `{kind:"auth", role:"deck", session}` (session comes from `POST /api/login {pin, device}`) | `{kind:"auth", ok, bridge:{online,…}, deck:<layout>}` |
+
+Close codes: `4001` means auth is missing or invalid, `4003` means the credentials or address were rejected, and `4000` means another bridge replaced this one.
+
+## Requests and responses
+Deck → relay: `{kind:"req", id, action, params}`.
+
+- The relay handles `deck.get`, `deck.save {doc}` (optimistic `rev` check; a mismatch returns `CONFLICT`) and `relay.info` itself.
+- It forwards every other action to the bridge with a prefixed id and replies `BRIDGE_OFFLINE` if no bridge is connected, or `TIMEOUT` after 8 s.
+
+Response: `{kind:"res", id, ok:true, data}` or `{kind:"res", id, ok:false, error:{code, message}}`.
+
+## Events (bridge → every deck)
+| Topic | Data |
+|---|---|
+| `state.full` | Complete state (sent when the canvas changes or the bridge connects) |
+| `state.patch` | Partial state: only the top-level keys that changed, batched over 80 ms |
+| `bridge.status` | `{online, world, user, system, …}` (sent by the relay) |
+| `deck.updated` | Deck layout saved from another device (sent by the relay) |
+| `notify` | `{text, kind}` toast |
+
+State keys: `world, system, foundry, capabilities, scene, scenes, selected, combat, doors, lights, lightGroups, sounds, playlists, tiles, regions, macros`.
+
+## Actions
+`mode` is `normal|adv|dis`. `rollMode` is `public|gm|blind|self` (v14 message modes). `on`, `play` and `disabled` accept `true`, `false` or `"toggle"`.
+
+| Action | Params |
+|---|---|
+| `state.get` | — |
+| `token.control` / `token.pan` | `{tokenId, pan?}` |
+| `canvas.pan` | `{x, y, scale?}` |
+| `document.open` | `{uuid}`: opens the sheet on the GM screen |
+| `actor.statblock` | `{tokenId}` → `{name, img, subtitle, stats[], sections[{title, html \| entries[{name, meta, html}]}]}` |
+| `actor.hp` | `{tokenId, delta}`: negative is damage, positive is healing |
+| `roll.check` | `{tokenId, kind: skill\|save\|ability\|initiative\|perception\|death\|concentration, key, mode, rollMode}` |
+| `roll.attack` | `{tokenId, attackId, part: attack\|attack2\|attack3\|damage\|crit\|use, mode, rollMode}` |
+| `roll.formula` | `{formula, flavor?, tokenId?, rollMode}` |
+| `combat.start` / `next` / `prev` / `rollNPC` / `end` | — |
+| `door.set` | `{wallId, state: open\|closed\|locked}` |
+| `door.reveal` | `{wallId, hide?}` |
+| `door.all` | `{state}` |
+| `door.group` | `{tag, state}` |
+| `light.toggle` | `{lightId, on?}` |
+| `light.group` | `{group, on}` |
+| `light.all` | `{on}` |
+| `scene.darkness` | `{value 0–1, animate?}` |
+| `scene.view` / `scene.activate` | `{sceneId \| name}` |
+| `audio.playlist` | `{playlistId \| name, play}` |
+| `audio.track` | `{playlistId, soundId, play}` |
+| `audio.ambient` | `{soundId, on?}` |
+| `audio.stopAll` | — |
+| `tile.trigger` | `{tileId \| name}` (Monk's Active Tiles) |
+| `region.behavior` | `{regionId, behaviorId, disabled}` |
+| `journal.search` | `{query, limit?}` → `[{uuid, name, folder, pages[]}]` |
+| `journal.page` | `{uuid}` → `{uuid, name, type, html, src, entryUuid, entryName, pages[]}` |
+| `journal.show` | `{uuid \| name, force?}` |
+| `macro.execute` | `{id \| name, args?}`: `args` keys are also spread into the macro scope |
+| `fx.play` | `{file \| preset, at: selected\|target\|point, x?, y?, scale?, name?, persist?, duration?}` (Sequencer) |
+| `fx.stop` | `{name?}` (Sequencer) |
+| `tokenbar.request` | `{request, dc?, silent?, fastForward?, rollMode?}` (Monk's TokenBar) |

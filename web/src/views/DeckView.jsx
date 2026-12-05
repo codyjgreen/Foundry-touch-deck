@@ -1,0 +1,201 @@
+import { useState } from "preact/hooks";
+import { deck, state, act, toast } from "../store.js";
+import { request } from "../net/socket.js";
+import { DeckButton } from "../components/DeckButton.jsx";
+import { Btn, Drawer, Empty, colorNames, COLORS } from "../components/ui.jsx";
+import { CATALOG, catalogFor } from "../lib/catalog.js";
+
+const uid = () => Math.random().toString(36).slice(2, 9);
+
+export function DeckView() {
+  const doc = deck.value;
+  const [pageId, setPageId] = useState(() => localStorage.getItem("ftd.page"));
+  const [editing, setEditing] = useState(false);
+  const [edit, setEdit] = useState(null); // { where: "page"|"hotbar", button }
+  if (!doc) return <Empty>Loading deck…</Empty>;
+  const page = doc.pages.find((p) => p.id === pageId) ?? doc.pages[0];
+  const selectPage = (id) => { setPageId(id); localStorage.setItem("ftd.page", id); };
+
+  async function save(next) {
+    try { deck.value = await request("deck.save", { doc: next }); }
+    catch (e) {
+      toast(e.message, "error");
+      if (e.code === "CONFLICT") deck.value = await request("deck.get");
+    }
+  }
+  const mutate = (fn) => { const next = structuredClone(doc); fn(next); save(next); };
+
+  const addPage = () => {
+    const name = prompt("Page name?");
+    if (!name) return;
+    const id = uid();
+    mutate((d) => d.pages.push({ id, name, columns: 5, buttons: [] }));
+    selectPage(id);
+  };
+
+  return (
+    <div class="p-3">
+      <div class="flex items-center gap-2 mb-3 overflow-x-auto">
+        {doc.pages.map((p) => (
+          <button type="button" key={p.id} onClick={() => selectPage(p.id)}
+            class={`press shrink-0 rounded-xl px-4 min-h-11 font-semibold border ${page?.id === p.id ? "bg-amber-500 text-black border-amber-300" : "bg-slate-800 border-slate-700"}`}>
+            {p.name}
+          </button>
+        ))}
+        {editing && <Btn size="sm" onClick={addPage}>+ Page</Btn>}
+        <div class="flex-1" />
+        <Btn size="sm" tone={editing ? "amber" : "slate"} onClick={() => setEditing(!editing)}>{editing ? "Done" : "Edit"}</Btn>
+      </div>
+
+      {editing && page && (
+        <div class="flex flex-wrap gap-2 mb-3 items-center text-sm">
+          <span class="text-slate-400">Columns</span>
+          {[3, 4, 5, 6, 8].map((n) => (
+            <Btn key={n} size="sm" active={page.columns === n} onClick={() => mutate((d) => { d.pages.find((p) => p.id === page.id).columns = n; })}>{n}</Btn>
+          ))}
+          <Btn size="sm" onClick={() => { const name = prompt("Rename page", page.name); if (name) mutate((d) => { d.pages.find((p) => p.id === page.id).name = name; }); }}>Rename</Btn>
+          <Btn size="sm" tone="red" disabled={doc.pages.length < 2}
+            onClick={() => confirm(`Delete page "${page.name}"?`) && mutate((d) => { d.pages = d.pages.filter((p) => p.id !== page.id); })}>Delete page</Btn>
+        </div>
+      )}
+
+      {page ? (
+        <div class="grid gap-3" style={{ gridTemplateColumns: `repeat(${colsFor(page.columns)}, minmax(0, 1fr))`, maxWidth: `${colsFor(page.columns) * 190}px` }}>
+          {page.buttons.map((b) => (
+            <DeckButton key={b.id} button={b} editing={editing} onEdit={(button) => setEdit({ where: "page", button })} />
+          ))}
+          {editing && (
+            <button type="button" onClick={() => setEdit({ where: "page", button: { id: uid(), label: "New", icon: "✨", color: "slate", action: "macro.execute", params: { name: "" }, _new: true } })}
+              class="press aspect-square rounded-2xl border-2 border-dashed border-slate-600 text-slate-400 text-4xl">+</button>
+          )}
+        </div>
+      ) : <Empty>No pages.</Empty>}
+
+      {editing && (
+        <div class="mt-6">
+          <h3 class="text-xs uppercase tracking-wider text-slate-400 font-semibold mb-2">Pinned hotbar (all tabs)</h3>
+          <div class="flex flex-wrap gap-2">
+            {doc.hotbar.map((b) => <DeckButton key={b.id} button={b} compact editing onEdit={(button) => setEdit({ where: "hotbar", button })} />)}
+            <Btn onClick={() => setEdit({ where: "hotbar", button: { id: uid(), label: "New", icon: "✨", color: "slate", action: "combat.next", params: {}, _new: true } })}>+ Hotbar button</Btn>
+          </div>
+        </div>
+      )}
+
+      <ButtonEditor
+        edit={edit}
+        onClose={() => setEdit(null)}
+        onSave={(button) => {
+          const { _new, ...clean } = button;
+          mutate((d) => {
+            const list = edit.where === "hotbar" ? d.hotbar : d.pages.find((p) => p.id === page.id).buttons;
+            const i = list.findIndex((x) => x.id === clean.id);
+            if (i >= 0) list[i] = clean; else list.push(clean);
+          });
+          setEdit(null);
+        }}
+        onDelete={(button) => {
+          mutate((d) => {
+            if (edit.where === "hotbar") d.hotbar = d.hotbar.filter((x) => x.id !== button.id);
+            else { const p = d.pages.find((p) => p.id === page.id); p.buttons = p.buttons.filter((x) => x.id !== button.id); }
+          });
+          setEdit(null);
+        }}
+        onMove={(button, dir) => mutate((d) => {
+          const list = edit.where === "hotbar" ? d.hotbar : d.pages.find((p) => p.id === page.id).buttons;
+          const i = list.findIndex((x) => x.id === button.id);
+          const j = i + dir;
+          if (i < 0 || j < 0 || j >= list.length) return;
+          [list[i], list[j]] = [list[j], list[i]];
+        })}
+      />
+    </div>
+  );
+}
+
+// Fewer columns on narrow screens (phones, split view) regardless of page setting.
+function colsFor(n) {
+  const w = window.innerWidth;
+  if (w < 500) return Math.min(n, 3);
+  if (w < 800) return Math.min(n, 4);
+  return n;
+}
+
+function ButtonEditor({ edit, onClose, onSave, onDelete, onMove }) {
+  const [b, setB] = useState(null);
+  const [paramsText, setParamsText] = useState("");
+  const [err, setErr] = useState(null);
+  const open = !!edit;
+  if (open && (!b || b.id !== edit.button.id)) {
+    setB(edit.button);
+    setParamsText(JSON.stringify(edit.button.params ?? {}, null, 2));
+    setErr(null);
+  }
+  if (!open || !b) return null;
+  const s = state.value;
+  const entry = catalogFor(b.action);
+  const set = (patch) => setB({ ...b, ...patch });
+  const setParams = (p) => { setParamsText(JSON.stringify(p, null, 2)); };
+  const parsed = () => { try { return JSON.parse(paramsText || "{}"); } catch { return null; } };
+
+  const pickers = {
+    macro: s.macros?.map((m) => ({ label: m.name, icon: m.img, apply: () => { setParams({ ...parsed(), name: m.name, id: m.id }); set({ label: b.label === "New" ? m.name : b.label, icon: b.icon === "✨" && m.img ? m.img : b.icon }); } })),
+    playlist: s.playlists?.map((p) => ({ label: p.name, apply: () => setParams({ ...parsed(), name: p.name, playlistId: p.id }) })),
+    tile: s.tiles?.map((t) => ({ label: t.label, icon: t.img, apply: () => setParams({ ...parsed(), tileId: t.id }) })),
+  };
+  const options = entry?.picker ? pickers[entry.picker] ?? [] : [];
+
+  return (
+    <Drawer open={open} onClose={onClose} title={edit.button._new ? "New button" : "Edit button"}>
+      <div class="flex flex-col gap-4">
+        <Field label="Label"><input class="inp" value={b.label} onInput={(e) => set({ label: e.currentTarget.value })} /></Field>
+        <Field label="Icon (emoji or image URL / Foundry path)"><input class="inp" value={b.icon} onInput={(e) => set({ icon: e.currentTarget.value })} /></Field>
+        <Field label="Color">
+          <div class="flex flex-wrap gap-2">
+            {colorNames.map((c) => (
+              <button type="button" key={c} onClick={() => set({ color: c })}
+                class={`press w-10 h-10 rounded-lg border-2 ${COLORS[c]} ${b.color === c ? "ring-2 ring-white" : ""}`} aria-label={c} />
+            ))}
+          </div>
+        </Field>
+        <Field label="Action">
+          <select class="inp" value={b.action} onChange={(e) => {
+            const c = catalogFor(e.currentTarget.value);
+            set({ action: e.currentTarget.value });
+            if (c) setParams(c.params);
+          }}>
+            {CATALOG.map((c) => <option key={c.action} value={c.action}>{c.label}</option>)}
+            {!entry && <option value={b.action}>{b.action} (custom)</option>}
+          </select>
+        </Field>
+        {options.length > 0 && (
+          <Field label={`Pick ${entry.picker}`}>
+            <div class="flex flex-wrap gap-2 max-h-48 scroll-y">
+              {options.map((o, i) => <Btn size="sm" key={i} onClick={o.apply}>{o.label}</Btn>)}
+            </div>
+          </Field>
+        )}
+        <Field label="Parameters (JSON)">
+          <textarea class="inp font-mono text-sm min-h-32" value={paramsText} onInput={(e) => { setParamsText(e.currentTarget.value); setErr(null); }} />
+        </Field>
+        {err && <div class="text-red-400 text-sm">{err}</div>}
+        <div class="flex flex-wrap gap-2">
+          <Btn tone="amber" onClick={() => {
+            const params = parsed();
+            if (!params) return setErr("Parameters must be valid JSON");
+            onSave({ ...b, params });
+          }}>Save</Btn>
+          <Btn onClick={() => act(b.action, parsed() ?? {}, { success: "Test sent" })}>Test</Btn>
+          {!edit.button._new && <>
+            <Btn onClick={() => onMove(b, -1)}>◀ Move</Btn>
+            <Btn onClick={() => onMove(b, 1)}>Move ▶</Btn>
+            <Btn tone="red" onClick={() => confirm("Delete this button?") && onDelete(b)}>Delete</Btn>
+          </>}
+        </div>
+      </div>
+    </Drawer>
+  );
+}
+
+function Field({ label, children }) {
+  return <label class="flex flex-col gap-1.5"><span class="text-sm text-slate-400">{label}</span>{children}</label>;
+}
