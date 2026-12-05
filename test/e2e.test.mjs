@@ -1226,3 +1226,16 @@ test("item search puts the exact name first", async () => {
     assert.equal((await call("items.search", { query: "potion of healing" })).results[0].name, "Potion of Healing", "exact first even when listed later");
   } finally { game.items.delete("potion2"); fake.mods.itemPiles.active = false; }
 });
+
+test("debug.info: versions, modules, scene counts, party source and recent failures (for the debug report)", async () => {
+  await assert.rejects(call("door.set", { wallId: "nope", state: "open" }));
+  const d = await call("debug.info");
+  assert.equal(d.system.id, "dnd5e");
+  assert.ok(Array.isArray(d.modules) && d.modules.some((m) => m.startsWith("foundry-touch-deck@")));
+  assert.equal(typeof d.scene.tokens, "number");
+  assert.match(d.party.source, /assigned|fallback/);
+  const f = d.failures.at(-1);
+  assert.equal(f.action, "door.set");
+  assert.ok(f.code);
+  assert.ok(!JSON.stringify(d).match(/secret|session/i), "no secrets in the report");
+});

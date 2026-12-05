@@ -83,8 +83,20 @@ export function connect(onStatus) {
 export const LONG_ACTIONS = { "damage.prepare": 30_000, "sequence.run": 70_000, "setup.inspect": 15_000, "party.rest": 30_000 };
 const timeoutFor = (action) => (Object.hasOwn(LONG_ACTIONS, action) ? LONG_ACTIONS[action] + 2000 : 10_000);
 
+/** Called after every request with (action, params, { ok, ms, code, message }): the activity log listens. */
+const settledListeners = new Set();
+export function onRequestSettled(fn) { settledListeners.add(fn); return () => settledListeners.delete(fn); }
+const settled = (action, params, info) => { for (const fn of settledListeners) { try { fn(action, params, info); } catch { /* never break a request */ } } };
+
 /** Send an action; resolves with `data` or rejects with Error{code}. */
-export function request(action, params = {}, { timeout = timeoutFor(action) } = {}) {
+export function request(action, params = {}, opts = {}) {
+  const t0 = performance.now();
+  return rawRequest(action, params, opts).then(
+    (data) => { settled(action, params, { ok: true, ms: Math.round(performance.now() - t0) }); return data; },
+    (e) => { settled(action, params, { ok: false, ms: Math.round(performance.now() - t0), code: e.code, message: e.message }); throw e; },
+  );
+}
+function rawRequest(action, params = {}, { timeout = timeoutFor(action) } = {}) {
   return new Promise((resolve, reject) => {
     if (!ws || ws.readyState !== 1) return reject(Object.assign(new Error("Not connected"), { code: "DISCONNECTED" }));
     const id = ++seq;

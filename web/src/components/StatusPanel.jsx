@@ -1,8 +1,10 @@
 // Status: is everything connected, are the versions from the same release, which modules were found,
 // and why any key says "Missing". Opened from the connection dot in the header.
 import { useEffect, useState } from "preact/hooks";
-import { RefreshCw, CircleCheck, CircleAlert, CircleX, Check } from "lucide-preact";
-import { conn, bridge, state, deck, queued } from "../store.js";
+import { RefreshCw, CircleCheck, CircleAlert, CircleX, Check, Copy, Download, Trash2 } from "lucide-preact";
+import { conn, bridge, state, deck, queued, activity, activityTick, toast } from "../store.js";
+import { buildReport } from "../lib/report.js";
+import { Segmented } from "./ui.jsx";
 import { request } from "../net/socket.js";
 import { liveStatus } from "../lib/live.js";
 import { MODULE_NAMES, keyProblems, versionNotes } from "../lib/status.js";
@@ -35,6 +37,33 @@ export function StatusPanel({ onClose }) {
   const caps = Object.entries(s.capabilities ?? {}).filter(([k]) => MODULE_NAMES[k]);
   const problems = keyProblems(deck.value, s, liveStatus);
   const notes = versionNotes({ app: APP_VERSION, relay: info?.version, module: b.module });
+  activityTick.value; // re-render when the log changes
+  const [onlyProblems, setOnlyProblems] = useState(false);
+  const entries = activity.entries.filter((x) => !onlyProblems || x.kind === "error" || x.kind === "app" || x.kind === "queue").slice(-80).reverse();
+  const [busy, setBusy] = useState(false);
+  /** Gather everything (relay log + Foundry details are fetched now) into one text report. */
+  const report = async () => {
+    const get = (a) => request(a).catch(() => null);
+    const [relayLog, debug] = await Promise.all([get("relay.log"), b.online ? get("debug.info") : null]);
+    return buildReport({
+      app: APP_VERSION, browser: navigator.userAgent, screen: `${window.innerWidth}×${window.innerHeight} @${window.devicePixelRatio}x`,
+      conn: conn.value, bridge: b, relayInfo: info, relayLog, debug, problems, notes, activityText: activity.toText(),
+    });
+  };
+  const copyReport = async () => {
+    setBusy(true);
+    try {
+      const text = await report();
+      try { await navigator.clipboard.writeText(text); toast("Debug report copied. Paste it into a bug report or a message.", "ok", 3500); }
+      catch { download(text); toast("Couldn't copy here, so the report was downloaded instead.", "info", 3500); }
+    } finally { setBusy(false); }
+  };
+  const download = (text) => {
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: `touch-deck-report-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, "-")}.txt` });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const downloadReport = async () => { setBusy(true); try { download(await report()); } finally { setBusy(false); } };
   return (
     <Drawer open onClose={onClose} title="Status">
       <section class="leaf mb-4" aria-label="Connection">
@@ -71,7 +100,7 @@ export function StatusPanel({ onClose }) {
         ) : <p class="p-3 text-ink-2">Shown once Foundry is connected.</p>}
       </section>
 
-      <section class="leaf" aria-label="Keys with problems">
+      <section class="leaf mb-4" aria-label="Keys with problems">
         <div class="bar">Keys{problems.length ? ` · ${problems.length} need${problems.length === 1 ? "s" : ""} attention` : ""}</div>
         {problems.length ? (
           <div class="ruled">
@@ -83,6 +112,28 @@ export function StatusPanel({ onClose }) {
             ))}
           </div>
         ) : <p class="p-3 text-ink-2">Every key can find what it points at.</p>}
+      </section>
+
+      <section class="leaf" aria-label="Activity">
+        <div class="bar flex items-center gap-2">Activity<span class="bar-note">{activity.errors ? `${activity.errors} problem${activity.errors === 1 ? "" : "s"}` : "No problems"}</span></div>
+        <div class="p-3 flex flex-wrap items-center gap-2 border-b border-rule">
+          <Btn size="sm" tone="amber" disabled={busy} onClick={copyReport}><Copy size={15} aria-hidden="true" />Copy report</Btn>
+          <Btn size="sm" disabled={busy} onClick={downloadReport}><Download size={15} aria-hidden="true" />Download report</Btn>
+          <Segmented label="Show" value={onlyProblems ? "p" : "all"} onChange={(v) => setOnlyProblems(v === "p")} options={[{ value: "all", label: "All" }, { value: "p", label: "Problems" }]} />
+          <Btn size="sm" class="ml-auto" onClick={() => activity.clear()} aria-label="Clear the activity log"><Trash2 size={15} aria-hidden="true" /></Btn>
+        </div>
+        <p class="px-3 pt-2 text-sm text-ink-2">The report has versions, connection details, Foundry's recent failures, the relay's events and this list. It never includes your PIN or secrets.</p>
+        {entries.length ? (
+          <ol class="ruled text-sm font-mono" aria-label="Recent activity, newest first">
+            {entries.map((x, i) => (
+              <li key={`${x.at}-${i}`} class="px-3 py-1.5 flex gap-2">
+                <span class="text-ink-3 shrink-0">{new Date(x.at).toTimeString().slice(0, 8)}</span>
+                <span class={`shrink-0 w-14 ${x.kind === "error" || x.kind === "app" ? "text-bad" : x.kind === "conn" ? "text-ok" : "text-ink-3"}`}>{x.kind}</span>
+                <span class="min-w-0 break-words">{x.text}{x.ms != null ? <span class="text-ink-3"> · {x.ms} ms</span> : null}</span>
+              </li>
+            ))}
+          </ol>
+        ) : <p class="p-3 text-ink-2">{onlyProblems ? "No problems recorded." : "Nothing recorded yet."}</p>}
       </section>
     </Drawer>
   );

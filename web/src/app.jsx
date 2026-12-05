@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import { conn, bridge, state, tab, setTab, loginError, rollPrefs, setRollPrefs, deck, pairs, act, partyResults, queued } from "./store.js";
+import { conn, bridge, state, tab, setTab, loginError, rollPrefs, setRollPrefs, deck, pairs, act, partyResults, queued, activity, activityTick } from "./store.js";
 import { login, connect } from "./net/socket.js";
 import { Toasts, Segmented, Btn, Img, Drawer } from "./components/ui.jsx";
 import { LayoutGrid, Swords, Users, Dices, Map as MapIcon, BookOpen, Sun, Moon, SunMoon, Lock, RotateCcw, ChevronUp, ChevronDown, Zap, Link2, Share, Delete, ArrowRight } from "lucide-preact";
@@ -160,6 +160,9 @@ function Header() {
   const p = rollPrefs.value;
   const ThemeIcon = THEME_ICON[themePref.value] ?? SunMoon;
   const [statusOpen, setStatusOpen] = useState(false);
+  activityTick.value;
+  // A small marker on the dot: taps waiting, or something went wrong in the last 10 minutes.
+  const attention = queued.value > 0 || activity.entries.some((x) => (x.kind === "error" || x.kind === "app") && Date.now() - x.at < 10 * 60_000 && x.code !== "BRIDGE_OFFLINE");
   const [bandOpen, setBandOpen] = useState(false);
   return (
     <>
@@ -167,17 +170,20 @@ function Header() {
     {statusOpen && <StatusPanel onClose={() => setStatusOpen(false)} />}
     <header class="safe-top bg-ox text-ox-ink">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5 min-h-14">
-        <div class="flex items-center gap-2.5 min-w-0 flex-1 basis-full sm:basis-0">
-          <button type="button" onClick={() => setStatusOpen(true)} aria-label={`Status: ${status[1]}. Open the status page`} title="Status"
-            class="press -m-2 p-2 rounded-full hover:bg-black/15 shrink-0 grid place-items-center">
-            <span class={`block w-2.5 h-2.5 rounded-full ring-2 ring-ox-ink/40 ${status[0]}`} aria-hidden="true" />
-            {queued.value > 0 && <span class="sr-only">{queued.value} taps waiting</span>}
-          </button>
-          <div class="min-w-0">
-            <div class="cap text-lg leading-tight truncate">{status[1]}</div>
-            <div class="text-sm text-ox-ink/80 truncate">{s.scene ? s.scene.name : b.system ?? ""}{s.combat?.started ? ` · Round ${s.combat.round}` : ""}</div>
-          </div>
-        </div>
+        {/* The whole status block opens the status page (connection, versions, activity log, debug report). */}
+        <button type="button" onClick={() => setStatusOpen(true)} title="Status, activity and debug report"
+          aria-label={`${status[1]}. Open the status page${attention ? ", something needs attention" : ""}`}
+          class="press flex items-center gap-2.5 min-w-0 flex-1 basis-full sm:basis-0 text-left -mx-1.5 px-1.5 -my-1 py-1 rounded hover:bg-black/15">
+          <span class="relative shrink-0 grid place-items-center w-5 h-5" aria-hidden="true">
+            <span class={`block w-2.5 h-2.5 rounded-full ring-2 ring-ox-ink/40 ${status[0]}`} />
+            {attention && <span class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-brass ring-2 ring-ox" />}
+          </span>
+          <span class="min-w-0">
+            <span class="block cap text-lg leading-tight truncate">{status[1]}</span>
+            <span class="block text-sm text-ox-ink/80 truncate">{s.scene ? s.scene.name : b.system ?? ""}{s.combat?.started ? ` · Round ${s.combat.round}` : ""}</span>
+          </span>
+          {queued.value > 0 && <span class="sr-only">{queued.value} taps waiting</span>}
+        </button>
         {/* Phones: the roll settings fold behind one summary button so the page gets the room. */}
         <button type="button" class="sm:hidden press inline-flex items-center gap-1.5 rounded min-h-10 px-3 text-sm font-semibold border border-ox-ink/35"
           aria-expanded={bandOpen} aria-controls="ftd-roll-settings" onClick={() => setBandOpen(!bandOpen)}>

@@ -145,3 +145,22 @@ test("pairing: bridge without secret is approved from a deck and receives the se
   assert.equal(pair.secret, "s3cret");
   deck.ws.close(); b.ws.close();
 });
+
+test("relay.log: recent connection events for the debug report, without secrets", async () => {
+  const session = auth.login("424242", "1.2.3.4", "Phone").session;
+  const deck = await connect();
+  deck.send({ kind: "auth", role: "deck", session });
+  await deck.next((m) => m.kind === "auth");
+  const bad = await connect();
+  bad.send({ kind: "auth", role: "bridge", secret: "nope", info: {} });
+  await bad.next((m) => m.kind === "auth");
+  deck.send({ kind: "req", id: 77, action: "relay.log" });
+  const r = await deck.next((m) => m.id === 77);
+  assert.equal(r.ok, true);
+  const text = r.data.events.map((e) => e.text).join("\n");
+  assert.match(text, /deck connected: Phone/);
+  assert.match(text, /wrong bridge secret/);
+  assert.ok(!text.includes("nope") && !text.includes("s3cret") && !text.includes(session));
+  assert.equal(typeof r.data.uptimeSec, "number");
+  deck.ws?.close?.(); bad.ws?.close?.();
+});

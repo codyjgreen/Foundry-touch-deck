@@ -5,6 +5,7 @@ import { getAdapter } from "./systems/index.js";
 import { absUrl, enrich, showJournal, stripHtml, messageOptions, systemRollMode, userSpeaker } from "./compat.js";
 import { ActionError, need, sceneOrThrow, toggle } from "./errors.js";
 import { DAMAGE_ACTIONS } from "./damage.js";
+import { MODULE_VERSION } from "./constants.js";
 import { SEQUENCE_ACTIONS } from "./sequence.js";
 import { SETUP_ACTIONS } from "./setup.js";
 import { TABLE_ACTIONS } from "./tabletools.js";
@@ -565,7 +566,30 @@ function selectedDocs(tokenIds) {
 }
 
 /** Every action the deck can call. Feature registries live in their own files. */
-export const ACTIONS = { ...CORE_ACTIONS, ...DAMAGE_ACTIONS, ...SEQUENCE_ACTIONS, ...SETUP_ACTIONS, ...TABLE_ACTIONS, ...COMBAT_ACTIONS, ...EXTRA_ACTIONS, ...LOOT_ACTIONS };
+const DEBUG_ACTIONS = {
+  /** Everything useful for a bug report, no secrets: versions, modules, this scene, party source, recent failures. */
+  "debug.info": async () => {
+    const sc = canvas?.scene;
+    const party = partyActors();
+    const anyAssigned = game.users.some((u) => !u.isGM && u.character);
+    return {
+      foundry: game.version, system: { id: game.system.id, version: game.system.version }, world: game.world.title,
+      module: MODULE_VERSION, user: game.user.name, isGM: game.user.isGM, activeGM: game.users.activeGM?.name ?? null,
+      modules: [...game.modules.entries()].filter(([, m]) => m.active).map(([id, m]) => `${m.id ?? id}@${m.version ?? "?"}`).sort(),
+      scene: sc ? { name: sc.name, active: !!sc.active, ...Object.fromEntries(["tokens", "lights", "sounds", "tiles", "regions", "notes"].map((k) => [k, sc[k]?.size ?? 0])),
+        doors: (sc.walls?.filter?.((w) => w.door) ?? []).length } : null,
+      combat: game.combat ? { started: game.combat.started, round: game.combat.round, combatants: game.combat.combatants.size, scene: game.combat.scene?.name ?? null } : null,
+      party: { names: party.map((a) => a.name), source: anyAssigned ? "characters assigned to players" : "fallback (no player has a character assigned)" },
+      users: game.users.map((u) => `${u.name}${u.isGM ? " (GM)" : ""}${u.active ? " online" : ""}${u.character ? ` → ${u.character.name}` : ""}`),
+      failures: recentFailures.slice(-30),
+    };
+  },
+};
+
+export const ACTIONS = { ...DEBUG_ACTIONS, ...CORE_ACTIONS, ...DAMAGE_ACTIONS, ...SEQUENCE_ACTIONS, ...SETUP_ACTIONS, ...TABLE_ACTIONS, ...COMBAT_ACTIONS, ...EXTRA_ACTIONS, ...LOOT_ACTIONS };
+
+/** The last 50 failed actions, for the deck's debug report (debug.info). */
+const recentFailures = [];
 
 /** Run an action; always resolves to a protocol response body. */
 export async function dispatch(action, params, bridge) {
@@ -576,6 +600,8 @@ export async function dispatch(action, params, bridge) {
     return { ok: true, data: data ?? null };
   } catch (e) {
     console.error(`Touch Deck | action ${action} failed`, e);
+    recentFailures.push({ at: Date.now(), action, code: e.code ?? "ACTION_FAILED", message: String(e.message ?? e).slice(0, 200), where: e.code ? null : String(e.stack ?? "").split("\n").slice(1, 3).map((l) => l.trim()).join(" | ").slice(0, 240) });
+    if (recentFailures.length > 50) recentFailures.splice(0, recentFailures.length - 50);
     return { ok: false, error: { code: e.code ?? "ACTION_FAILED", message: e.message ?? String(e) } };
   }
 }

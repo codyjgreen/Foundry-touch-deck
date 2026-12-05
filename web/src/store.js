@@ -1,6 +1,14 @@
 import { signal, computed } from "@preact/signals";
 import { on, request, connect } from "./net/socket.js";
 import { createQueue, OFFLINE_CODES } from "./lib/offlineQueue.js";
+import { createActivity } from "./lib/activity.js";
+import { onRequestSettled } from "./net/socket.js";
+
+/** Activity log (status page + debug report). activityTick changes whenever it does, for re-rendering. */
+export const activity = createActivity({ storage: typeof localStorage !== "undefined" ? localStorage : null });
+export const activityTick = signal(0);
+activity.subscribe(() => { activityTick.value++; });
+onRequestSettled((action, params, info) => activity.request(action, params, info));
 
 export const conn = signal("connecting"); // login | connecting | online | offline
 export const loginError = signal(null);
@@ -86,6 +94,7 @@ export async function act(action, params = {}, { success } = {}) {
     // Not reachable right now: hold game-changing taps for a few seconds instead of losing them.
     if (OFFLINE_CODES.has(e.code) && tapQueue.add(action, params)) {
       queued.value = tapQueue.size;
+      activity.push("queue", `Held ${action} until Foundry is back (${tapQueue.size} waiting)`);
       toast(`Not connected. ${tapQueue.size} tap${tapQueue.size === 1 ? "" : "s"} will be sent when Foundry is back (within 30 s).`, "info", 4000,
         { label: "Discard", run: () => { tapQueue.clear(); queued.value = 0; } });
       return undefined;
@@ -107,7 +116,7 @@ async function flushTaps() {
     const r = await tapQueue.flush((a, p) => request(a, p));
     queued.value = tapQueue.size;
     const parts = [r.sent && `Sent ${r.sent} held tap${r.sent === 1 ? "" : "s"}`, r.dropped && `dropped ${r.dropped} older than 30 s`, r.failed && `${r.failed} failed`].filter(Boolean);
-    if (parts.length) toast(parts.join(", ") + ".", r.failed || r.dropped ? "info" : "ok", 3000);
+    if (parts.length) { toast(parts.join(", ") + ".", r.failed || r.dropped ? "info" : "ok", 3000); activity.push("queue", parts.join(", ")); }
   } finally { flushing = false; }
 }
 
@@ -121,12 +130,14 @@ export function start() {
     bridge.value = m.bridge;
     deck.value = m.deck;
     pairs.value = m.pairs ?? [];
+    activity.push("conn", m.bridge?.online ? `Foundry online: ${m.bridge.world ?? "?"} (${m.bridge.user ?? "GM"}, module ${m.bridge.module ?? "?"})` : "Foundry not connected yet");
     if (m.bridge?.online) { refreshState(); flushTaps(); } else state.value = emptyState();
   });
   on("bridge.status", (b) => {
     const was = bridge.value.online;
     bridge.value = b;
-    if (b.online && !was) { toast(`Foundry connected — ${b.world ?? ""}`, "ok"); refreshState(); flushTaps(); }
+    if (b.online && !was) { toast(`Foundry connected — ${b.world ?? ""}`, "ok"); activity.push("conn", `Foundry connected: ${b.world ?? "?"} (${b.user ?? "GM"}, module ${b.module ?? "?"})`); refreshState(); flushTaps(); }
+    if (!b.online && was) activity.push("conn", "Foundry disconnected");
     if (!b.online && was) toast("Foundry disconnected", "error");
   });
   on("state.full", (s) => { state.value = { ...emptyState(), ...s }; });
@@ -146,11 +157,14 @@ export function start() {
   });
   on("deck.updated", (d) => { deck.value = d; });
   on("pair.updated", (list) => { pairs.value = list; });
-  on("notify", (n) => toast(n.text, n.kind ?? "info"));
+  on("notify", (n) => { toast(n.text, n.kind ?? "info"); activity.push("notice", n.text); });
   // A concentrating creature lost HP: one prompt per creature (a newer hit replaces the older prompt).
   on("concentration", (c) => {
     concentrationChecks.value = [...concentrationChecks.value.filter((x) => x.actorId !== c.actorId), { ...c, key: `${c.actorId}:${c.at}` }].slice(-6);
     navigator.vibrate?.([20, 40, 20]);
   });
-  connect((s, err) => { conn.value = s; if (err) loginError.value = err; });
+  connect((s, err) => {
+    if (s !== conn.value && (s === "online" || conn.value === "online")) activity.push("conn", s === "online" ? "Connected to the relay" : `Relay connection ${s}${err ? `: ${err}` : ""}`);
+    conn.value = s; if (err) loginError.value = err;
+  });
 }

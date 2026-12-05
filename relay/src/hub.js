@@ -5,7 +5,7 @@
 //   relay  -> bridge: req{id: "<clientId>:<reqId>", action, params, from}
 //   bridge -> relay : res{id, ok, data|error} | evt{topic, data}
 //   relay  -> deck  : res{id: "<reqId>", ...} | evt{topic, data}
-// Actions handled by the relay itself (never forwarded): "deck.get", "deck.save", "relay.info".
+// Actions handled by the relay itself (never forwarded): "deck.get", "deck.save", "relay.info", "relay.log".
 import crypto from "node:crypto";
 import fs from "node:fs";
 
@@ -41,6 +41,9 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
   const pending = new Map(); // relayReqId -> { clientId, reqId, timer }
   const pairRequests = new Map(); // pairId -> { ws, info, ip }
   let deckDoc = decks.load();
+  // Recent relay events for the deck's debug report (relay.log): connections, pairing, timeouts. No secrets.
+  const events = [];
+  const note = (text) => { events.push({ at: now(), text: String(text).slice(0, 240) }); if (events.length > 200) events.splice(0, events.length - 200); };
 
   const broadcast = (msg) => { for (const c of decksClients.values()) send(c.ws, msg); };
   const bridgeStatus = () => ({
@@ -78,6 +81,8 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
         broadcast({ kind: "evt", topic: "pair.updated", data: pairList() });
         return send(client.ws, { kind: "res", id, ok: true, data: { allowed: !!params.allow } });
       }
+      case "relay.log":
+        return send(client.ws, { kind: "res", id, ok: true, data: { events: events.slice(-150), version: RELAY_VERSION, uptimeSec: Math.round(process.uptime()), node: process.version, platform: process.platform } });
       case "relay.info":
         return send(client.ws, { kind: "res", id, ok: true, data: { bridge: bridgeStatus(), decks: decksClients.size, version: RELAY_VERSION, protocol: PROTOCOL_VERSION } });
       case "deck.get":
@@ -100,7 +105,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
     if (!bridge) return replyError(client.ws, msg.id, "BRIDGE_OFFLINE", "Foundry is not connected (is the GM logged in with the module enabled?)");
     const relayId = `${client.id}:${msg.id}`;
     const timer = setTimeout(() => {
-      if (pending.delete(relayId)) replyError(client.ws, msg.id, "TIMEOUT", "Foundry did not answer in time");
+      if (pending.delete(relayId)) { note(`timeout: ${msg.action} (from ${client.device ?? "deck"})`); replyError(client.ws, msg.id, "TIMEOUT", "Foundry did not answer in time"); }
     }, Object.hasOwn(LONG_ACTIONS, msg.action) ? Math.max(LONG_ACTIONS[msg.action], requestTimeoutMs) : requestTimeoutMs);
     pending.set(relayId, { clientId: client.id, reqId: msg.id, timer });
     send(bridge.ws, { kind: "req", id: relayId, action: msg.action, params: msg.params ?? {}, from: client.device });
@@ -127,6 +132,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
     }
     bridge = { ws, info };
     log.info?.(`[hub] bridge online: ${info.user} @ ${info.world} (${info.system})`);
+    note(`Foundry connected: ${info.user ?? "?"} @ ${info.world ?? "?"} (${info.system ?? "?"}, Foundry ${info.foundry ?? "?"}, module ${info.module ?? "?"}, from ${info.origin ?? "?"})`);
     broadcast({ kind: "evt", topic: "bridge.status", data: bridgeStatus() });
   }
 
@@ -134,6 +140,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
     if (bridge?.ws !== ws) return;
     bridge = null;
     log.info?.("[hub] bridge offline");
+    note(`Foundry disconnected${pending.size ? ` (${pending.size} request(s) cut off)` : ""}`);
     for (const [rid, p] of pending) {
       clearTimeout(p.timer);
       const c = decksClients.get(p.clientId);
@@ -163,7 +170,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
       if (!role) {
         if (msg.kind !== "auth") return ws.close(4001, "auth required");
         if (msg.role === "bridge") {
-          if (!isBridgeAddrOk(ip)) { send(ws, { kind: "auth", ok: false, error: "BRIDGE_NOT_LOCAL" }); return ws.close(4003, "bridge must be local"); }
+          if (!isBridgeAddrOk(ip)) { note(`Foundry refused: not on this computer (${ip})`); send(ws, { kind: "auth", ok: false, error: "BRIDGE_NOT_LOCAL" }); return ws.close(4003, "bridge must be local"); }
           if (msg.pair) {
             // No secret yet: park the socket until someone approves it on a (PIN-authenticated) deck.
             // The deck shows the requesting page's real Origin so a hostile tab can't pose as Foundry.
@@ -177,11 +184,12 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
             ws.once("close", () => { if (pairRequests.delete(pairId)) broadcast({ kind: "evt", topic: "pair.updated", data: pairList() }); });
             setTimeout(() => { if (pairRequests.has(pairId)) ws.close(4008, "pairing timed out"); }, 10 * 60_000).unref?.();
             send(ws, { kind: "auth", ok: false, pending: true, pairId });
+            note(`pairing request from ${origin ?? "a non-browser client"}`);
             log.info?.(`[hub] pairing request from ${origin ?? "a non-browser client"} (${str(msg.info?.user) ?? "?"} @ ${str(msg.info?.world) ?? "?"}) — approve it on the deck only if that's your Foundry`);
             broadcast({ kind: "evt", topic: "pair.updated", data: pairList() });
             return;
           }
-          if (!auth.verifyBridge(msg.secret)) { send(ws, { kind: "auth", ok: false, error: "BAD_SECRET" }); return ws.close(4003, "bad secret"); }
+          if (!auth.verifyBridge(msg.secret)) { note(`Foundry refused: wrong bridge secret (from ${origin ?? ip})`); send(ws, { kind: "auth", ok: false, error: "BAD_SECRET" }); return ws.close(4003, "bad secret"); }
           role = "bridge";
           clearTimeout(authTimer);
           send(ws, { kind: "auth", ok: true, role, protocol: PROTOCOL_VERSION });
@@ -191,11 +199,12 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
         if (msg.role === "deck") {
           if (!isDeckAddrOk(ip)) { send(ws, { kind: "auth", ok: false, error: "NOT_LAN" }); return ws.close(4003, "lan only"); }
           const s = auth.verifySession(msg.session);
-          if (!s) { send(ws, { kind: "auth", ok: false, error: "BAD_SESSION" }); return ws.close(4003, "bad session"); }
+          if (!s) { note(`deck refused: signed out or expired session (${ip})`); send(ws, { kind: "auth", ok: false, error: "BAD_SESSION" }); return ws.close(4003, "bad session"); }
           role = "deck";
           clearTimeout(authTimer);
           client = { id: crypto.randomUUID().slice(0, 8), ws, device: s.device };
           decksClients.set(client.id, client);
+          note(`deck connected: ${s.device ?? "device"} (${decksClients.size} open)`);
           send(ws, { kind: "auth", ok: true, role, protocol: PROTOCOL_VERSION, bridge: bridgeStatus(), deck: deckDoc, pairs: pairList() });
           return;
         }
@@ -214,6 +223,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
       if (role === "bridge") detachBridge(ws);
       if (role === "deck" && client) {
         decksClients.delete(client.id);
+        note(`deck disconnected: ${client.device ?? "device"} (${decksClients.size} open)`);
         for (const [rid, p] of pending) if (p.clientId === client.id) { clearTimeout(p.timer); pending.delete(rid); }
       }
     });
