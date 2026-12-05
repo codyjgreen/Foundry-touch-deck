@@ -12,6 +12,7 @@ export function applyTheme() {
   const t = resolvedTheme();
   document.documentElement.dataset.theme = t;
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#8c2433");
+  window.dispatchEvent(new Event("ftd:mode")); // lib/look.js re-applies the pack for this mode
 }
 export function setTheme(p) {
   themePref.value = p;

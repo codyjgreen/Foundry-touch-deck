@@ -67,3 +67,9 @@ test("profiles: a list of {id, name} with unique ids; pages[].profiles a list of
   const e = base(); e.pages[0].profiles = "ipad";
   assert.equal(validDecks(e), false);
 });
+
+test("theme: an optional deck-wide look { pack, accent? } with a #rrggbb accent", () => {
+  assert.equal(validDecks({ ...base(), theme: { pack: "parchment" } }), true);
+  assert.equal(validDecks({ ...base(), theme: { pack: "neon", accent: "#22d3ee" } }), true);
+  for (const theme of [{}, { pack: 3 }, { pack: "x", accent: "red" }, "neon"]) assert.equal(validDecks({ ...base(), theme }), false, JSON.stringify(theme));
+});

@@ -3,7 +3,7 @@ import { conn, bridge, state, tab, setTab, loginError, rollPrefs, setRollPrefs, 
 import { login, connect } from "./net/socket.js";
 import { Toasts, Segmented, Btn, Img, Drawer, useEdgeFade } from "./components/ui.jsx";
 import { LayoutGrid, Swords, Users, Dices, Map as MapIcon, BookOpen, Sun, Moon, SunMoon, Lock, RotateCcw, ChevronUp, ChevronDown, Zap, Link2, Share, Delete, ArrowRight } from "lucide-preact";
-import { themePref, cycleTheme } from "./lib/theme.js";
+import { themePref } from "./lib/theme.js";
 import { DeckButton } from "./components/DeckButton.jsx";
 import { DeckView } from "./views/DeckView.jsx";
 import { TokenView } from "./views/TokenView.jsx";
@@ -14,6 +14,7 @@ import { RollsView } from "./views/RollsView.jsx";
 import { GroupDamage } from "./components/GroupDamage.jsx";
 import { ConcentrationChecks } from "./components/Concentration.jsx";
 import { StatusPanel } from "./components/StatusPanel.jsx";
+import { Appearance } from "./components/Appearance.jsx";
 
 const TABS = [
   { id: "deck", label: "Deck", icon: LayoutGrid },
@@ -165,10 +166,12 @@ function Header() {
   // A small marker on the dot: taps waiting, or something went wrong in the last 10 minutes.
   const attention = queued.value > 0 || activity.entries.some((x) => (x.kind === "error" || x.kind === "app") && Date.now() - x.at < 10 * 60_000 && x.code !== "BRIDGE_OFFLINE");
   const [bandOpen, setBandOpen] = useState(false);
+  const [lookOpen, setLookOpen] = useState(false);
   return (
     <>
     {/* Outside the header so it doesn't inherit the header's light text colour. */}
     {statusOpen && <StatusPanel onClose={() => setStatusOpen(false)} />}
+    {lookOpen && <Appearance onClose={() => setLookOpen(false)} />}
     <header class="safe-top bg-ox text-ox-ink">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5 min-h-14">
         {/* The whole status block opens the status page (connection, versions, activity log, debug report). */}
@@ -218,7 +221,7 @@ function Header() {
             { value: "self", label: "Self" },
           ]}
         />
-        <button type="button" onClick={cycleTheme} title={THEME_LABEL[themePref.value]} aria-label={THEME_LABEL[themePref.value]}
+        <button type="button" onClick={() => setLookOpen(true)} title="Appearance: theme, light or dark, accent, text size" aria-label={`Appearance (${THEME_LABEL[themePref.value]})`}
           class="press inline-flex items-center justify-center rounded min-h-10 w-10 border border-ox-ink/35 text-ox-ink/90">
           <ThemeIcon size={18} aria-hidden="true" />
         </button>

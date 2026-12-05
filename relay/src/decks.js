@@ -67,6 +67,9 @@ export function validDecks(doc) {
       ids.add(pr.id);
     }
   }
+  // Deck-wide look: { pack: "parchment", accent?: "#rrggbb" } (each device may follow it or not).
+  if (doc.theme != null && (!isObj(doc.theme) || typeof doc.theme.pack !== "string" || doc.theme.pack.length > 40
+    || (doc.theme.accent != null && !/^#[0-9a-f]{6}$/i.test(String(doc.theme.accent))))) return false;
   if (doc.setup != null && (!isObj(doc.setup) || typeof doc.setup.done !== "boolean" || (doc.setup.at != null && typeof doc.setup.at !== "number")
     || (doc.setup.worlds != null && (!isStrList(doc.setup.worlds) || doc.setup.worlds.length > 50)))) return false;
   if (doc.moods != null) {

@@ -5,6 +5,21 @@
 @import "@fontsource/barlow/700.css";
 @import "@fontsource/barlow-condensed/600.css";
 @import "@fontsource/barlow-condensed/700.css";
+/* Theme pack faces (lib/themes.js). The browser only downloads a face when a pack in use asks for it. */
+@import "@fontsource/cinzel/600.css";
+@import "@fontsource/cinzel/700.css";
+@import "@fontsource/alegreya-sans/400.css";
+@import "@fontsource/alegreya-sans/500.css";
+@import "@fontsource/alegreya-sans/700.css";
+@import "@fontsource/marcellus-sc/400.css";
+@import "@fontsource/chakra-petch/600.css";
+@import "@fontsource/chakra-petch/700.css";
+@import "@fontsource/jetbrains-mono/600.css";
+@import "@fontsource/jetbrains-mono/700.css";
+@import "@fontsource/alegreya-sc/700.css";
+@import "@fontsource/im-fell-english-sc/400.css";
+@import "@fontsource/josefin-sans/600.css";
+@import "@fontsource/josefin-sans/700.css";
 
 /* ---------------------------------------------------------------------------------------------
    The GM Screen: two-ink printed reference panels. Charcoal-plum stock + bone ink (dark),
@@ -149,13 +164,13 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 .edge-fade[data-fade="lr"] { mask-image: linear-gradient(to right, transparent, #000 2rem, #000 calc(100% - 2rem), transparent); }
 
 /* Condensed caps: section bars, tab labels, big numbers. */
-.cap { font-family: var(--font-cond); font-weight: 700; text-transform: uppercase; letter-spacing: .06em; }
-.num { font-family: var(--font-cond); font-weight: 700; font-variant-numeric: tabular-nums; }
+.cap { font-family: var(--font-cond); font-weight: var(--cap-weight, 700); text-transform: uppercase; letter-spacing: .06em; }
+.num { font-family: var(--font-num, var(--font-cond)); font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* The leaf: one panel of the GM screen, opened by a reversed bar. */
 .leaf { background: var(--leaf); border: 1px solid var(--rule); border-radius: 4px; }
 .bar { background: var(--ink); color: var(--leaf); min-height: 2.25rem; padding: .35rem .5rem .35rem .875rem; display: flex; align-items: center; gap: .5rem;
-  font-family: var(--font-cond); font-weight: 700; text-transform: uppercase; letter-spacing: .08em; font-size: 1rem; border-radius: 3px 3px 0 0; }
+  font-family: var(--font-cond); font-weight: var(--cap-weight, 700); text-transform: uppercase; letter-spacing: .08em; font-size: 1rem; border-radius: 3px 3px 0 0; }
 .bar .bar-note { margin-left: auto; font-weight: 600; letter-spacing: .04em; font-size: .875rem; opacity: .75; text-transform: none; font-family: var(--font-sans); }
 .ruled > * + * { border-top: 1px solid var(--rule); }
 
