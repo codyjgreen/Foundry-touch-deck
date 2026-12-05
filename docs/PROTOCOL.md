@@ -147,3 +147,14 @@ Events: `concentration` `{actorId, tokenId, name, img, damage, dc, spell, at}` w
 State: `combat.combatants[]` carry `boss: {leg:[value,max]|null, res, lair:initiative|null}|null`, `reaction`, `delayed`, `concentrating`. `chat[].midi` lists Midi targets waiting for the GM. `gm.display` (Monk's Common Display) and `gm.slideshows` `[{id, name, state, slides}]`. `capabilities` adds `commonDisplay`, `syrinscape`, `slideshows`. `relay.info` returns `version` and `protocol`; the bridge reports the module's built-in `MODULE_VERSION` (Foundry's package list can lag on The Forge).
 
 Layout: `profiles?: [{id, name}]` and `pages[].profiles?: [profileId]` (missing = every device). The device's profile is local (`localStorage["ftd.profile"]`).
+
+### Added in 0.11.1 (Item Piles)
+| Action | Params |
+|---|---|
+| `items.search` | `{query, limit?}` → `{results:[{uuid, name, img, type, source}]}`: world items, then Item compendiums; loot-like types only |
+| `pile.addItems` | `{tokenId, items:[{uuid, quantity?}]}` (1–20) → `{added:[text]}` |
+| `pile.removeItem` | `{tokenId, itemId, quantity?}` (omit for all) → `{name, removed, left}` |
+| `pile.coins` | `{tokenId, coins:{gp:10, sp:4}, remove?}` → `{text, removed}` |
+| `pile.rollTable` | `{tokenId, tableId, times?}` (1–20) → `{table, rolled, added:[text]}` |
+
+State: `selected[].pile` adds `items:[{id, name, img, type, qty}]` (up to 60) and `coins:[{abbr, name, img, qty}]`.

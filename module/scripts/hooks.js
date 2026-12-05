@@ -82,7 +82,8 @@ export function registerStateHooks(bridge) {
   const partyIds = () => new Set(partyActors().map((a) => a.id));
   Hooks.on("updateActor", (actor) => {
     if (selectedActorIds().has(actor.id)) mark("selected");
-    if (actor.hasPlayerOwner && partyIds().has(actor.id)) mark("party");
+    // Anyone on the party list, owned by a player or not (a character assigned to a user needn't be owned).
+    if (partyIds().has(actor.id)) mark("party");
     // HP shown on token keys/picker/combat strip; the diff only sends the tokens that changed.
     if (canvas?.tokens?.placeables.some((t) => t.actor?.id === actor.id)) mark("tokens");
     // Combatants carry a "down" flag (0 HP) so the deck's "Next" marker can skip them.
@@ -91,7 +92,7 @@ export function registerStateHooks(bridge) {
   onDocs(["Item", "ActiveEffect"], (doc) => {
     const actor = doc.parent?.documentName === "Actor" ? doc.parent : doc.parent?.parent;
     if (actor && selectedActorIds().has(actor.id)) mark("selected");
-    if (actor?.hasPlayerOwner && partyIds().has(actor.id)) mark("party");
+    if (actor && partyIds().has(actor.id)) mark("party");
   });
   // Party: who is online, who plays whom, pause and roll tables.
   Hooks.on("userConnected", () => mark("party"));
@@ -113,7 +114,8 @@ export function registerStateHooks(bridge) {
   onDocs(["Token"], (doc, verb, changes) => {
     if (!isViewed(doc)) return;
     if (verb !== "update" || ["name", "hidden", "texture", "disposition", "actorId"].some((k) => k in (changes ?? {}))) mark("tokens");
-    if (verb !== "update" && doc.actor?.hasPlayerOwner) mark("party");
+    // A character token arriving or leaving can change who counts as the party (see partyActors).
+    if (verb !== "update" && doc.actor?.type === "character") mark("party");
   });
   Hooks.on("updateToken", (tokenDoc, changes) => {
     if (!isViewed(tokenDoc)) return;

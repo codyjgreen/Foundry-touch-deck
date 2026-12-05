@@ -201,7 +201,10 @@ export function install() {
     },
   };
   const sequencerMod = { active: false };
-  const pileState = new Map(); // tokenDoc id -> { closed, locked }
+  const pileState = new Map(); // tokenDoc id -> { closed, locked, items, coins }
+  const pileOf = (doc) => pileState.get(doc.id) ?? [...pileState.entries()].find(([id]) => g.canvas?.tokens?.get(id)?.actor === doc)?.[1];
+  const parseCoins = (text) => Object.fromEntries(String(text).split(/\s+/).filter(Boolean).map((t) => { const m = t.match(/^(\d+)([A-Z]+)$/); return [m[2].toLowerCase(), Number(m[1])]; }));
+  let pileItemN = 0;
   const itemPilesMod = { active: false };
   const itempiles = {
     API: {
@@ -213,7 +216,32 @@ export function install() {
       rattleItemPile: async (doc) => log("pile.rattle", doc.id),
       renderItemPileInterface: async (doc, o) => log("pile.show", doc.id, o.userIds),
       unrenderItemPileInterface: async (doc, o) => log("pile.hide", doc.id, o.userIds),
-      turnTokensIntoItemPiles: async (docs) => { for (const d of docs) pileState.set(d.id, { closed: true, locked: false }); log("pile.create", docs.map((d) => d.id)); },
+      turnTokensIntoItemPiles: async (docs) => { for (const d of docs) pileState.set(d.id, { closed: true, locked: false, items: [], coins: { pp: 0, gp: 0, sp: 0, cp: 0 } }); log("pile.create", docs.map((d) => d.id)); },
+      getActorItems: (doc) => pileOf(doc)?.items ?? [],
+      getItemQuantity: (i) => i.system.quantity,
+      getActorCurrencies: (doc) => Object.entries(pileOf(doc)?.coins ?? {}).map(([k, q]) => ({ type: "attribute", name: k.toUpperCase(), abbreviation: `{#}${k.toUpperCase()}`, img: "", quantity: q })),
+      addItems: async (doc, list) => {
+        const p = pileOf(doc);
+        for (const { item, quantity } of list) {
+          const have = p.items.find((i) => i.name === item.name);
+          if (have) have.system.quantity += quantity;
+          else p.items.push({ id: `pi${++pileItemN}`, name: item.name, img: item.img, type: item.type, system: { quantity } });
+        }
+        log("pile.addItems", doc.id, list.map((x) => [x.item.name, x.quantity]));
+      },
+      removeItems: async (doc, list) => {
+        const p = pileOf(doc);
+        for (const { _id, quantity } of list) { const i = p.items.find((x) => x.id === _id); i.system.quantity -= quantity; }
+        p.items = p.items.filter((i) => i.system.quantity > 0);
+      },
+      addCurrencies: async (doc, text) => { const p = pileOf(doc); for (const [k, v] of Object.entries(parseCoins(text))) p.coins[k] = (p.coins[k] ?? 0) + v; },
+      removeCurrencies: async (doc, text) => { const p = pileOf(doc); for (const [k, v] of Object.entries(parseCoins(text))) { if ((p.coins[k] ?? 0) < v) throw new Error("not enough"); p.coins[k] -= v; } },
+      rollItemTable: async (table, { timesToRoll, targetActor }) => {
+        const p = pileOf(targetActor);
+        const n = Number(timesToRoll);
+        p.items.push({ id: `pi${++pileItemN}`, name: "Gem", img: "", type: "loot", system: { quantity: n } });
+        return [{ item: { name: "Gem" }, quantity: n }];
+      },
       revertTokensFromItemPiles: async (docs) => { for (const d of docs) pileState.delete(d.id); log("pile.revert", docs.map((d) => d.id)); },
       deleteItemPile: async (doc) => log("pile.delete", doc.id),
     },
@@ -257,7 +285,7 @@ export function install() {
     applications: { ux: { TextEditor: { implementation: { enrichHTML: async (h) => h.replace(/\[\[\/r ([^\]]+)\]\]/g, '<a class="inline-roll" data-formula="$1">$1</a>') } } } },
     documents: { collections: { Journal: { show: async (doc, opts) => shown.push({ uuid: doc.uuid, ...opts }) } } },
   };
-  g.fromUuid = async (uuid) => ({ "JournalEntry.j1": journal, "JournalEntry.j1.JournalEntryPage.p1": page })[uuid] ?? null;
+  g.fromUuid = async (uuid) => ({ "JournalEntry.j1": journal, "JournalEntry.j1.JournalEntryPage.p1": page, "Item.potion1": worldPotion, "Compendium.dnd5e.items.Item.rope1": rope })[uuid] ?? null;
   g.Roll = class {
     static validate(f) { return /^[\dd+\-* ()khl]+$/.test(f); }
     constructor(f) { this.formula = f; }
@@ -321,6 +349,8 @@ export function install() {
   const player = { id: "u1", name: "Alex", isGM: false, active: true, character: pc };
   const users = new Collection([gm, player]);
   users.activeGM = gm;
+  const worldPotion = { id: "potion1", uuid: "Item.potion1", documentName: "Item", name: "Potion of Healing", img: "icons/potion.webp", type: "consumable" };
+  const rope = { id: "rope1", uuid: "Compendium.dnd5e.items.Item.rope1", documentName: "Item", name: "Rope, Hempen", img: "icons/rope.webp", type: "loot" };
   const table = new Doc("RollTable", { id: "rt1", name: "Wild Magic", img: "icons/table.webp", folder: null });
   table.draw = async (opts) => { rolls.push({ fn: "draw", opts }); return { roll: { total: 42 }, results: [{ name: "You turn blue" }] }; };
   table.toMessage = async (results, opts) => { rolls.push({ fn: "tableMessage", results, opts }); };
@@ -331,6 +361,10 @@ export function install() {
     users,
     actors: new Collection([pc]),
     tables: new Collection([table]),
+    items: new Collection([worldPotion]),
+    packs: new Collection([{ id: "dnd5e.items", collection: "dnd5e.items", title: "Items (SRD)", documentName: "Item",
+      getIndex: async () => [{ _id: "rope1", name: "Rope, Hempen", img: "icons/rope.webp", type: "loot", uuid: "Compendium.dnd5e.items.Item.rope1" },
+        { _id: "fb1", name: "Fireball potion recipe", img: "", type: "spell", uuid: "Compendium.dnd5e.items.Item.fb1" }] }]),
     paused: false,
     time: { worldTime: 3600 * 30, async advance(n) { this.worldTime += n; Hooks.callAll("updateWorldTime", this.worldTime, n); } },
     socket: { sent: [], emit(...a) { this.sent.push(a); } },

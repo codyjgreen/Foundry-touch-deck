@@ -7,6 +7,7 @@ import {
 import { state, act, consumeRollPrefs, journalTarget, setTab, toast } from "../store.js";
 import { Btn, Drawer, Empty, Section, Img, FoundryHtml, useTapHold } from "../components/ui.jsx";
 import { HoldButton } from "../components/DeckButton.jsx";
+import { PileContents } from "../components/PileContents.jsx";
 import { request } from "../net/socket.js";
 import { actNow, conditionKey } from "../lib/optimistic.js";
 import { applyDamage, applyWithUndo } from "../lib/damage.js";
@@ -561,6 +562,7 @@ function LootControls({ t }) {
           {p.locked && <Btn onClick={() => op("rattle", "Rattled")}><Vibrate {...I} />Rattle</Btn>}
           <HoldButton tone="slate" class="min-h-11" onConfirm={() => op("revert", "No longer a pile")}><span class="inline-flex items-center gap-2"><Undo2 {...I} />Hold: revert</span></HoldButton>
         </div>
+        {caps.itempiles && <PileContents tokenId={t.tokenId} name={t.name} pile={p} />}
       </Section>
     );
   }

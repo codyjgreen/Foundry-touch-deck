@@ -691,7 +691,7 @@ None of these are required. Each feature appears only when its module is active 
 | **Sequencer** (with JB2A, psfx or another effects pack) | **Scene > Effects** browser (with a **Key** button to make effect keys), and **Play an effect** / **Stop lingering effects** keys. |
 | **FXMaster** | **Scene > Weather**: every weather preset as a toggle, plus Clear all. **Weather preset** and **Clear all weather** keys. |
 | **Monk's TokenBar** | **Group roll** keys, **Award XP** on the Party tab, and "make lootable" on the Token tab. |
-| **Item Piles** | Turn a token into a loot pile from the Token tab, then open, lock, rattle, show or revert it. |
+| **Item Piles** | Turn a token into a loot pile from the Token tab, then open, lock, rattle, show or revert it. The panel lists what's **in the pile** (items and coins, updated live) with **−1** / **All** to take things out. **Add to pile** opens: **Items** (search your world and every item compendium, pick ×1/×2/×5/×10, tap **Add**), **Coins** (amount per coin, **Add coins** or **Take away**) and **Loot table** (roll any roll table ×1–×5 into the pile: item results become items, coin results coins). |
 | **Monk's Break Time** | A **Call a break** key next to Pause on the Party tab. |
 | **DFReds Convenient Effects** | Every convenient effect in the Token tab's Conditions list and in the condition key's list. |
 | **Midi-QOL** (D&D 5e) | Attack buttons run the full Midi workflow. Turn it off in the module settings with **Use Midi-QOL for attacks**. When Midi is set not to apply damage itself ("no card" or "player characters only"), the Rolls tab lists **Waiting for you**: each target's damage with **Apply**, **½**, **×2** and **Skip**. Note: Midi-QOL 14.0.21 needs dnd5e 5.x; it won't load in a dnd5e 6 world. |

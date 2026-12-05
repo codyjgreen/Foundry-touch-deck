@@ -417,10 +417,11 @@ test("Item Piles: make a pile, open/lock/show it, status on the token panel, rev
   try {
     assert.equal((await call("state.get")).selected[0].pile, null);
     assert.deepEqual(await call("pile.create", { tokenIds: ["tok1"] }), { created: 1 });
-    assert.deepEqual((await call("state.get")).selected[0].pile, { closed: true, locked: false });
+    const empty = { items: [], coins: [{ abbr: "PP", name: "PP", img: null, qty: 0 }, { abbr: "GP", name: "GP", img: null, qty: 0 }, { abbr: "SP", name: "SP", img: null, qty: 0 }, { abbr: "CP", name: "CP", img: null, qty: 0 }] };
+    assert.deepEqual((await call("state.get")).selected[0].pile, { closed: true, locked: false, ...empty });
     await call("pile.op", { tokenId: "tok1", op: "close" });
     await call("pile.op", { tokenId: "tok1", op: "lock" });
-    assert.deepEqual((await call("state.get")).selected[0].pile, { closed: false, locked: true });
+    assert.deepEqual((await call("state.get")).selected[0].pile, { closed: false, locked: true, ...empty });
     await call("pile.op", { tokenId: "tok1", op: "show" });
     assert.deepEqual(fake.modCalls.find((c) => c[0] === "pile.show"), ["pile.show", "tok1", ["u1"]], "shown to online players only");
     await assert.rejects(call("pile.op", { tokenId: "tok1", op: "explode" }), /Unknown loot pile operation/);
@@ -1168,4 +1169,48 @@ test("concentration prompt names the spell, but not the bare 'Concentrating' sta
   assert.equal(concentrationName({ concentration: { effects: new Set([{ name: "Bless" }]) } }), "Bless");
   assert.equal(concentrationName({ concentration: { effects: new Set([{ name: "Concentrating" }]) } }), null);
   assert.equal(concentrationName({ effects: [{ name: "Concentration", statuses: new Set(["concentrating"]) }] }), null);
+});
+
+test("party HP updates live for a character assigned to a player but not owned by them (rests, damage)", async () => {
+  const pc = fake.pc;
+  const was = pc.hasPlayerOwner;
+  pc.hasPlayerOwner = false;
+  try {
+    await call("actor.hp", { actorId: "pc1", delta: -5 });
+    const upd = await waitFor((m) => (m.topic === "state.diff" || m.topic === "state.patch") && m.data.party, 2000);
+    const pushed = upd.data.party.upsert ?? upd.data.party;
+    assert.equal(pushed.find((p) => p.id === "pc1").hp[0], pc.system.attributes.hp.value);
+  } finally { await call("actor.hp", { actorId: "pc1", delta: 5 }); pc.hasPlayerOwner = was; }
+});
+
+test("Item Piles: fill a pile from the deck: search items, add, take out, coins, roll a table into it", async () => {
+  fake.mods.itemPiles.active = true;
+  try {
+    await call("pile.create", { tokenIds: ["tok1"] });
+    const r = await call("items.search", { query: "rope" });
+    assert.deepEqual(r.results.map((x) => [x.name, x.source]), [["Rope, Hempen", "Items (SRD)"]]);
+    assert.equal((await call("items.search", { query: "fireball" })).results.length, 0, "spells aren't loot");
+    assert.equal((await call("items.search", { query: "potion" })).results[0].source, "World");
+
+    assert.deepEqual(await call("pile.addItems", { tokenId: "tok1", items: [{ uuid: "Item.potion1", quantity: 3 }, { uuid: "Compendium.dnd5e.items.Item.rope1" }] }), { added: ["3× Potion of Healing", "Rope, Hempen"] });
+    await call("pile.addItems", { tokenId: "tok1", items: [{ uuid: "Item.potion1", quantity: 2 }] });
+    let pile = (await call("state.get")).selected[0].pile;
+    assert.deepEqual(pile.items.map((i) => [i.name, i.qty]), [["Potion of Healing", 5], ["Rope, Hempen", 1]], "same item stacks");
+
+    const potion = pile.items[0];
+    assert.deepEqual(await call("pile.removeItem", { tokenId: "tok1", itemId: potion.id, quantity: 1 }), { name: "Potion of Healing", removed: 1, left: 4 });
+    await call("pile.removeItem", { tokenId: "tok1", itemId: pile.items[1].id });
+    await call("pile.coins", { tokenId: "tok1", coins: { gp: 25, sp: 4, xx: -3 } });
+    await call("pile.coins", { tokenId: "tok1", coins: { gp: 5 }, remove: true });
+    assert.deepEqual(await call("pile.rollTable", { tokenId: "tok1", tableId: "rt1", times: 2 }), { table: "Wild Magic", rolled: 2, added: ["2× Gem"] });
+    pile = (await call("state.get")).selected[0].pile;
+    assert.deepEqual(pile.items.map((i) => [i.name, i.qty]), [["Potion of Healing", 4], ["Gem", 2]]);
+    assert.deepEqual(Object.fromEntries(pile.coins.map((c) => [c.abbr, c.qty])), { PP: 0, GP: 20, SP: 4, CP: 0 });
+
+    await assert.rejects(call("pile.addItems", { tokenId: "tok1", items: [{ uuid: "Item.nope" }] }), /isn't available/);
+    await assert.rejects(call("pile.addItems", { tokenId: "tok1", items: [{ uuid: "Item.potion1", quantity: 0 }] }), /quantity/);
+    await assert.rejects(call("pile.coins", { tokenId: "tok1", coins: {} }), /at least one/);
+    await call("pile.op", { tokenId: "tok1", op: "revert" });
+    await assert.rejects(call("pile.addItems", { tokenId: "tok1", items: [{ uuid: "Item.potion1" }] }), /isn't a loot pile/);
+  } finally { fake.mods.itemPiles.active = false; fake.pileState.clear(); }
 });

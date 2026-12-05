@@ -6,6 +6,7 @@ import { MODULE_ID, PROTOCOL_VERSION, MODULE_VERSION } from "./constants.js";
 import { worldTime } from "./time.js";
 import { bossInfo } from "./combat.js";
 import { midiPending, displayState, slideshows } from "./extras.js";
+import { pileContents } from "./loot.js";
 
 const DOOR_STATE = { 0: "closed", 1: "open", 2: "locked" };
 
@@ -258,7 +259,7 @@ const BUILDERS = {
 
   selected: () => {
     const adapter = getAdapter();
-    return { selected: (canvas?.tokens?.controlled ?? []).slice(0, 8).map((t) => ({ ...adapter.summarize(t), pile: pileStatus(t) })) };
+    return { selected: (canvas?.tokens?.controlled ?? []).slice(0, 8).map((t) => { const pile = pileStatus(t); return { ...adapter.summarize(t), pile: pile && { ...pile, ...pileContents(t.document) } }; }) };
   },
 
   combat: () => {

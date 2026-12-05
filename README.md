@@ -130,7 +130,7 @@ The header sets the **roll mode** (Dis / Normal / Adv) and **who sees the roll**
 - **Sequencer / JB2A**: the Scene tab's Effects browser, and `fx.play` deck buttons (make one with the browser's **Key** button), play effects on selected or targeted tokens; `fx.stop` ends lingering ones.
 - **Monk's TokenBar**: `tokenbar.request` asks players for a group roll; the Party tab awards XP, and the Token tab can make a defeated monster lootable.
 - **FXMaster**: the Scene tab's Weather view toggles presets on the viewed scene, and **Weather preset** / **Clear all weather** deck keys do the same.
-- **Item Piles**: the Token tab makes a token a loot pile, then opens/closes, locks, rattles, shows it to the players or reverts it.
+- **Item Piles**: the Token tab makes a token a loot pile, then opens/closes, locks, rattles, shows it to the players or reverts it. It shows what's in the pile and fills it: items from your world or compendiums, coins, or a roll on a loot table.
 - **Monk's Break Time**: a Call a break key beside Pause on the Party tab, lit while the break runs.
 - **Midi-QOL**: when it's enabled (module setting), D&D 5e attack buttons run the full Midi workflow, falling back to a plain roll if that fails. Note that the latest Midi-QOL release declares compatibility with dnd5e 5.x only, while dnd5e 6.x is the v14 system.
 - **DFReds Convenient Effects**: every convenient effect appears in the Token tab's Conditions drawer and in the condition key's list.
