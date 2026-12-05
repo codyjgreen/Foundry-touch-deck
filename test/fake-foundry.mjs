@@ -24,6 +24,7 @@ const setProperty = (obj, path, v) => {
 class Collection extends Map {
   constructor(docs = []) { super(docs.map((d) => [d.id, d])); }
   get contents() { return [...this.values()]; }
+  [Symbol.iterator]() { return this.values(); } // like Foundry: for..of yields documents, not [id, doc]
   get size() { return super.size; }
   filter(fn) { return this.contents.filter(fn); }
   map(fn) { return this.contents.map(fn); }
@@ -62,9 +63,24 @@ export function install() {
     items: new Collection(),
   });
   const rolls = [];
+  // A scimitar with one attack activity, so attack/damage buttons can be exercised end to end.
+  const scimitarAttack = {
+    id: "a1", type: "attack", name: "Attack", damage: { parts: [{}] }, labels: { toHit: "+4", damage: [{ formula: "1d6 + 2" }] },
+    rollAttack: async () => [{ total: 18, formula: "1d20 + 4", isCritical: false, isFumble: false }],
+    rollDamage: async ({ isCritical }) => [{ total: isCritical ? 11 : 7, formula: isCritical ? "2d6 + 2" : "1d6 + 2", options: { type: "slashing", properties: new Set(["mgc"]) } }],
+  };
+  tokenActor.items.set("w1", { id: "w1", type: "weapon", name: "Scimitar", img: "icons/scimitar.webp", system: { activities: new Collection([scimitarAttack]) } });
   tokenActor.rollSkill = async (config, dialog, message) => rolls.push({ fn: "rollSkill", config, dialog, message });
   tokenActor.rollSavingThrow = async (config, dialog, message) => rolls.push({ fn: "rollSavingThrow", config, dialog, message });
-  tokenActor.applyDamage = async (amt) => { tokenActor.system.attributes.hp.value = Math.max(0, tokenActor.system.attributes.hp.value - amt); Hooks.callAll("updateActor", tokenActor, {}); };
+  // dnd5e-style: a number, or [{value, type, properties}] with options.multiplier (negative value = healing).
+  tokenActor.damageCalls = [];
+  tokenActor.applyDamage = async (amt, options = {}) => {
+    tokenActor.damageCalls.push({ amt, options });
+    const raw = Array.isArray(amt) ? amt.reduce((n, d) => n + d.value, 0) : amt;
+    const hp = tokenActor.system.attributes.hp;
+    hp.value = Math.max(0, Math.min(hp.max, hp.value - Math.floor(raw * (options.multiplier ?? 1))));
+    Hooks.callAll("updateActor", tokenActor, {});
+  };
   tokenActor.getRollData = () => ({});
   tokenActor.toggleStatusEffect = async (id, { active } = {}) => {
     const on = active ?? !tokenActor.statuses.has(id);
@@ -153,6 +169,7 @@ export function install() {
     statusEffects: [{ id: "prone", name: "Prone", img: "icons/prone.svg" }, { id: "dead", name: "Dead", img: "icons/dead.svg" }],
     specialStatusEffects: { DEFEATED: "dead" },
     DND5E: {
+      healingTypes: { healing: {}, temphp: {} },
       abilities: { str: { label: "Strength", abbreviation: "str" }, dex: { label: "Dexterity", abbreviation: "dex" } },
       skills: { ste: { label: "Stealth" }, prc: { label: "Perception" } },
       creatureTypes: { humanoid: { label: "Humanoid" } },

@@ -5,6 +5,27 @@ import { sanitizeHtml } from "../lib/sanitize.js";
 import { thumb } from "../lib/thumb.js";
 export { thumb };
 
+/** Tap does one thing, press-and-hold (~0.45 s) another. Spread `handlers` on a button. */
+export function useTapHold({ onTap, onHold, ms = 450 }) {
+  const timer = useRef(null);
+  const held = useRef(false);
+  const [holding, setHolding] = useState(false);
+  const cancel = () => { clearTimeout(timer.current); setHolding(false); };
+  return {
+    holding,
+    handlers: {
+      onPointerDown: () => {
+        held.current = false;
+        setHolding(true);
+        timer.current = setTimeout(() => { held.current = true; setHolding(false); navigator.vibrate?.(25); onHold?.(); }, ms);
+      },
+      onPointerUp: cancel, onPointerCancel: cancel, onPointerLeave: cancel,
+      onContextMenu: (e) => e.preventDefault(), // iPad long-press would open the callout menu
+      onClick: () => { if (!held.current) onTap?.(); held.current = false; },
+    },
+  };
+}
+
 // Full class strings so Tailwind can see them at build time.
 export const COLORS = {
   slate: "bg-slate-700 border-slate-500",

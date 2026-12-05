@@ -200,10 +200,43 @@ export const ACTIONS = {
     await getAdapter().rollCheck(t.actor, { kind: need(p.kind, "kind"), key: p.key, mode: p.mode, rollMode: p.rollMode, token: t });
     return { ok: true };
   },
+  /** Rolls in Foundry as before; also returns what was rolled (hit/miss vs targets, damage parts) for the deck. */
   "roll.attack": async (p) => {
     const t = tokenFrom(p);
-    await getAdapter().rollAttack(t.actor, { attackId: need(p.attackId, "attackId"), part: p.part ?? "attack", mode: p.mode, rollMode: p.rollMode, token: t });
-    return { ok: true };
+    const part = p.part ?? "attack";
+    const adapter = getAdapter();
+    const result = await adapter.rollAttack(t.actor, { attackId: need(p.attackId, "attackId"), part, mode: p.mode, rollMode: p.rollMode, token: t });
+    let summary = {};
+    try { summary = adapter.rollSummary(result, part); } catch (e) { console.warn("Touch Deck | could not summarize roll", e); }
+    return { ok: true, ...summary };
+  },
+  /**
+   * Apply damage (or healing) to tokens — default: the GM's current targets. `parts` from a damage roll
+   * keep the damage types so resistances apply; otherwise `amount` is used. multiplier: 0.5 half, 2 double.
+   */
+  "targets.damage": async ({ tokenIds, amount, parts, multiplier = 1, heal = false }) => {
+    const ids = Array.isArray(tokenIds) && tokenIds.length ? tokenIds : [...game.user.targets].map((t) => t.id);
+    if (!ids.length) throw new ActionError("NO_TARGETS", "Target a token first");
+    const m = Number(multiplier);
+    if (!Number.isFinite(m) || m < 0 || m > 4) throw new ActionError("BAD_PARAMS", "multiplier must be between 0 and 4");
+    const cleanParts = Array.isArray(parts)
+      ? parts.filter((x) => Number.isFinite(Number(x?.total))).slice(0, 20).map((x) => ({
+          total: Number(x.total), type: typeof x.type === "string" ? x.type : null,
+          properties: Array.isArray(x.properties) ? x.properties.filter((s) => typeof s === "string").slice(0, 10) : [],
+        }))
+      : null;
+    const total = cleanParts?.length ? cleanParts.reduce((n, x) => n + x.total, 0) : Number(amount);
+    if (!Number.isFinite(total) || total === 0) throw new ActionError("BAD_PARAMS", "Nothing to apply");
+    const adapter = getAdapter();
+    const applied = [];
+    for (const id of ids.slice(0, 20)) {
+      const token = canvas.tokens.get(id);
+      if (!token?.actor) continue;
+      const hp = await adapter.applyDamage(token.actor, token, { total, parts: cleanParts, multiplier: m, heal: !!heal });
+      applied.push({ tokenId: id, name: token.name, hp });
+    }
+    if (!applied.length) throw new ActionError("NO_TARGETS", "None of those tokens are on the viewed scene");
+    return { applied, total: Math.floor(Math.abs(total) * m) };
   },
   "roll.formula": async ({ formula, flavor, tokenId, rollMode }) => {
     need(formula, "formula");

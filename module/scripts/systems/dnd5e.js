@@ -176,6 +176,21 @@ export class Dnd5eAdapter extends BaseAdapter {
     return super.adjustHp(actor, token, delta);
   }
 
+  /** Same shape dnd5e's own chat-card "Apply" uses, so resistances, immunities and temp HP all count. */
+  async applyDamage(actor, token, { total, parts, multiplier = 1, heal = false }) {
+    if (typeof actor.applyDamage !== "function") return super.applyDamage(actor, token, { total, multiplier, heal });
+    const healing = CONFIG.DND5E?.healingTypes ?? {};
+    const damages = parts?.length
+      ? parts.map((p) => {
+          const isHeal = heal || (p.type && p.type in healing);
+          return { value: Math.abs(p.total) * (isHeal ? -1 : 1), type: p.type ?? undefined, properties: new Set(p.properties ?? []) };
+        })
+      : [{ value: Math.abs(total) * (heal ? -1 : 1) }];
+    await actor.applyDamage(damages, { multiplier, isDelta: true, ...(parts?.length ? {} : { ignore: true }) });
+    const hp = actor.system.attributes.hp;
+    return { value: hp.value, max: hp.max, temp: hp.temp };
+  }
+
   async statblock(actor) {
     const s = actor.system;
     const stats = [

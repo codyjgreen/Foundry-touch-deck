@@ -49,7 +49,8 @@ State keys: `world, system, foundry, capabilities, scene, scenes, tokens, select
 | `actor.statblock` | `{tokenId}` → `{name, img, subtitle, stats[], sections[{title, html \| entries[{name, meta, html}]}]}` |
 | `actor.hp` | `{tokenId, delta}`: negative is damage, positive is healing |
 | `roll.check` | `{tokenId, kind: skill\|save\|ability\|initiative\|perception\|death\|concentration, key, mode, rollMode}` |
-| `roll.attack` | `{tokenId, attackId, part: attack\|attack2\|attack3\|damage\|crit\|use, mode, rollMode}` |
+| `roll.attack` | `{tokenId, attackId, part: attack\|attack2\|attack3\|damage\|crit\|use, mode, rollMode}` → attack: `{kind:"attack", total, formula, crit, fumble, vs:[{tokenId, name, ac, hit}]}` (vs = current targets); damage/crit: `{kind:"damage", total, formula, crit, parts:[{total, type, properties}]}` |
+| `targets.damage` | `{tokenIds?, parts? \| amount, multiplier? = 1, heal?}` → `{applied:[{tokenId, name, hp}], total}`. Default = the GM's targets. With `parts`, dnd5e applies damage types (resistances, immunities, temp HP) like its own chat-card Apply. `multiplier` 0–4 (½, ×2) |
 | `roll.formula` | `{formula, flavor?, tokenId?, rollMode}` |
 | `combat.start` / `next` / `prev` / `rollNPC` / `rollAll` / `reset` / `end` | — (`rollAll`: everyone without initiative, PCs included; `reset`: clear all initiative) |
 | `combat.add` | `{tokenIds?}`: default = selected tokens; creates an encounter if there is none → `{id, added}` |

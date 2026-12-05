@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
 import { state, act, consumeRollPrefs, journalTarget, setTab, toast } from "../store.js";
-import { Btn, Drawer, Empty, Section, Img, FoundryHtml } from "../components/ui.jsx";
+import { Btn, Drawer, Empty, Section, Img, FoundryHtml, useTapHold } from "../components/ui.jsx";
 import { HoldButton } from "../components/DeckButton.jsx";
 import { request } from "../net/socket.js";
 import { actNow, conditionKey } from "../lib/optimistic.js";
@@ -55,27 +55,130 @@ function TokenPicker() {
         <h2 class="text-lg font-semibold flex-1">Pick a token</h2>
         <input class="inp !w-56" type="search" placeholder="Search tokens" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
       </div>
-      <p class="text-sm text-slate-400 mb-4">Or select one on the Foundry canvas; it appears here automatically.</p>
+      <p class="text-sm text-slate-400 mb-4">Tap to select (or select on the Foundry canvas). <b>Press and hold</b> to target.</p>
       {groups.map(([title, list]) => (
         <Section key={title} title={`${title} (${list.length})`}>
           <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
             {list.map((x) => (
-              <div key={x.id} class="flex items-stretch rounded-xl border border-slate-700 bg-slate-900 min-h-14 overflow-hidden">
-                <button type="button" onClick={() => act("token.control", { tokenId: x.id, pan: true })}
-                  class="press flex-1 min-w-0 flex items-center gap-2 p-1.5 text-left">
-                  <Img src={x.img} size={44} class="w-11 h-11 rounded-lg shrink-0" />
-                  <span class="min-w-0">
-                    <span class="block text-sm font-semibold truncate">{x.label}</span>
-                    <span class="block text-xs text-slate-500">{x.hidden ? "Hidden · " : ""}{DISPO[x.disposition] ?? ""}{x.hp ? ` · ${x.hp[0]}/${x.hp[1]}` : ""}</span>
-                    <HpBar hp={x.hp} />
-                  </span>
-                </button>
-                <TargetToggle tokenId={x.id} class="border-l border-slate-700" />
-              </div>
+              <PickerRow key={x.id} x={x} />
             ))}
           </div>
         </Section>
       ))}
+    </div>
+  );
+}
+
+/** Tap = select the token in Foundry; press and hold = target / untarget it. */
+function PickerRow({ x }) {
+  const targeted = state.value.targets.some((t) => t.id === x.id);
+  const { holding, handlers } = useTapHold({
+    onTap: () => act("token.control", { tokenId: x.id, pan: true }),
+    onHold: () => actNow("token.target", { tokenId: x.id, on: !targeted }),
+  });
+  return (
+    <div class={`flex items-stretch rounded-xl border min-h-14 overflow-hidden ${targeted ? "border-red-500 bg-red-950/40" : "border-slate-700 bg-slate-900"}`}>
+      <button type="button" {...handlers} class={`press flex-1 min-w-0 flex items-center gap-2 p-1.5 text-left select-none ${holding ? "bg-red-900/30" : ""}`}>
+        <Img src={x.img} size={44} class="w-11 h-11 rounded-lg shrink-0" />
+        <span class="min-w-0">
+          <span class="block text-sm font-semibold truncate">{targeted ? "🎯 " : ""}{x.label}</span>
+          <span class="block text-xs text-slate-500">{x.hidden ? "Hidden · " : ""}{DISPO[x.disposition] ?? ""}{x.hp ? ` · ${x.hp[0]}/${x.hp[1]}` : ""}</span>
+          <HpBar hp={x.hp} />
+        </span>
+      </button>
+      <TargetToggle tokenId={x.id} class="border-l border-slate-700" />
+    </div>
+  );
+}
+
+/**
+ * "Who is this token attacking?" Every other token on the scene (PCs first) as a chip; tap to
+ * target or untarget. Attack rolls then report hit/miss against these, and damage applies to them.
+ */
+function TargetPicker({ selfId }) {
+  const toks = (state.value.tokens ?? []).filter((x) => x.id !== selfId);
+  if (!toks.length) return null;
+  const order = (x) => (x.pc ? 0 : x.disposition === -1 ? 1 : 2);
+  const sorted = [...toks].sort((a, b) => order(a) - order(b) || a.name.localeCompare(b.name));
+  const targets = new Set(state.value.targets.map((x) => x.id));
+  return (
+    <div class="mb-4">
+      <div class="text-xs uppercase tracking-wide text-slate-400 mb-1.5">🎯 Tap to target</div>
+      <div class="flex gap-2 overflow-x-auto no-scrollbar pb-1">
+        {sorted.map((x) => {
+          const on = targets.has(x.id);
+          return (
+            <button type="button" key={x.id} onClick={() => actNow("token.target", { tokenId: x.id, on: !on })}
+              class={`press shrink-0 w-24 rounded-xl border p-1.5 flex flex-col items-center gap-1 ${on ? "border-red-500 bg-red-900/50 ring-2 ring-red-400" : x.pc ? "border-sky-700 bg-slate-900" : "border-slate-700 bg-slate-900"}`}>
+              <span class="relative">
+                <Img src={x.img} size={48} class="w-12 h-12 rounded-lg" />
+                {on && <span class="absolute -top-1 -right-2 text-base">🎯</span>}
+              </span>
+              <span class="text-xs leading-tight truncate w-full text-center">{x.name}</span>
+              <span class="w-full"><HpBar hp={x.hp} /></span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * What the last attack/damage button produced, pinned at the bottom of the token panel:
+ * attack → total and hit/miss per target, with a shortcut to roll damage; damage → apply to targets.
+ */
+function RollResult({ r, onDamage, onClose }) {
+  const targets = state.value.targets ?? [];
+  const typeText = (r.parts ?? []).map((p) => p.type).filter(Boolean).join(", ");
+  const apply = (multiplier, heal = false) =>
+    act("targets.damage", { parts: r.parts, amount: r.total, multiplier, heal }, {
+      success: (d) => d.applied.map((a) => `${a.name}: ${heal ? "+" : "−"}${d.total}${a.hp ? ` → ${a.hp.value}/${a.hp.max}` : ""}`).join(" · "),
+    });
+  return (
+    <div class="sticky bottom-2 z-10 mt-4 rounded-2xl border border-amber-500/60 bg-[#151a23] shadow-2xl p-3">
+      <div class="flex items-start gap-3">
+        <div class="flex-1 min-w-0">
+          <div class="text-xs text-slate-400 truncate">{r.label} · {r.kind === "attack" ? "attack" : r.crit ? "critical damage" : "damage"}{r.formula ? ` · ${r.formula}` : ""}</div>
+          <div class="flex items-baseline gap-2 flex-wrap">
+            <span class={`text-3xl font-bold tabular-nums ${r.crit ? "text-amber-300" : r.fumble ? "text-slate-500" : ""}`}>{r.total}</span>
+            {r.crit && <span class="text-amber-300 font-semibold">{r.kind === "attack" ? "CRIT!" : "crit"}</span>}
+            {r.fumble && <span class="text-slate-400 font-semibold">Natural 1</span>}
+            {typeText && <span class="text-sm text-slate-300">{typeText}</span>}
+          </div>
+        </div>
+        <button type="button" class="press text-slate-400 w-8 h-8" onClick={onClose} title="Dismiss">✕</button>
+      </div>
+      {r.kind === "attack" && (
+        <>
+          {r.vs?.length ? (
+            <div class="flex flex-wrap gap-2 mt-2">
+              {r.vs.map((v) => (
+                <span key={v.tokenId} class={`text-sm rounded-full px-2.5 py-1 border ${v.hit === true ? "border-emerald-500 bg-emerald-900/40" : v.hit === false ? "border-slate-600 bg-slate-800 text-slate-400" : "border-slate-600"}`}>
+                  {v.name}{v.ac != null ? ` · AC ${v.ac}` : ""} · <b>{v.hit === true ? "HIT" : v.hit === false ? "MISS" : "?"}</b>
+                </span>
+              ))}
+            </div>
+          ) : <div class="text-sm text-slate-400 mt-1">No target — tap a token above to see hit or miss.</div>}
+          <div class="flex gap-2 mt-3">
+            <Btn tone="stone" class="flex-1" onClick={() => onDamage(r.crit ? "crit" : "damage")}>{r.crit ? "Roll crit damage" : "Roll damage"}</Btn>
+            {!r.crit && <Btn size="sm" onClick={() => onDamage("crit")}>Crit</Btn>}
+          </div>
+        </>
+      )}
+      {r.kind === "damage" && (
+        targets.length ? (
+          <div class="mt-2">
+            <div class="text-xs text-slate-400 mb-1.5">Apply to {targets.map((x) => x.name).join(", ")}</div>
+            <div class="grid grid-cols-4 gap-2">
+              <Btn tone="red" onClick={() => apply(1)}>−{r.total}</Btn>
+              <Btn onClick={() => apply(0.5)}>½ −{Math.floor(r.total / 2)}</Btn>
+              <Btn onClick={() => apply(2)}>×2 −{r.total * 2}</Btn>
+              <Btn tone="emerald" onClick={() => apply(1, true)}>+{r.total} heal</Btn>
+            </div>
+          </div>
+        ) : <div class="text-sm text-slate-400 mt-1">Target a token above to apply this damage.</div>
+      )}
     </div>
   );
 }
@@ -86,7 +189,11 @@ function TokenPanel({ t }) {
   const targeted = state.value.targets.some((x) => x.id === t.tokenId);
   const [skillFilter, setSkillFilter] = useState("");
   const roll = (kind, key, label) => act("roll.check", { tokenId: t.tokenId, kind, key, ...consumeRollPrefs() }, { success: `${t.name}: ${label}` });
-  const attack = (a, part) => act("roll.attack", { tokenId: t.tokenId, attackId: a.id, part, ...consumeRollPrefs() }, { success: `${a.label} — ${part}` });
+  const [last, setLast] = useState(null); // result of the last attack/damage button, shown in RollResult
+  const attack = async (a, part) => {
+    const r = await act("roll.attack", { tokenId: t.tokenId, attackId: a.id, part, ...consumeRollPrefs() }, { success: `${a.label} — ${part}` });
+    if (r?.kind) setLast({ ...r, label: a.label, attack: a, tokenId: t.tokenId });
+  };
   const hpPct = t.hp?.max ? Math.max(0, Math.min(100, (t.hp.value / t.hp.max) * 100)) : 0;
   const hpTone = hpPct > 50 ? "bg-emerald-500" : hpPct > 25 ? "bg-amber-500" : "bg-red-500";
 
@@ -139,6 +246,8 @@ function TokenPanel({ t }) {
         <Btn onClick={() => act("token.release", {})} title="Deselect in Foundry">✕ Release</Btn>
         <HpAdjust t={t} />
       </div>
+
+      <TargetPicker selfId={t.tokenId} />
 
       {t.attacks?.length > 0 && (
         <Section title="Attacks & actions">
@@ -200,6 +309,8 @@ function TokenPanel({ t }) {
           </div>
         </Section>
       )}
+
+      {last && last.tokenId === t.tokenId && <RollResult r={last} onDamage={(part) => attack(last.attack, part)} onClose={() => setLast(null)} />}
 
       <Drawer open={conditionsOpen} onClose={() => setConditionsOpen(false)} title={`Conditions · ${state.value.selected.length > 1 ? `${state.value.selected.length} selected tokens` : t.name}`} wide>
         <ConditionsPicker focus={t} />
@@ -269,7 +380,26 @@ function TargetsStrip() {
         </button>
       ))}
       <Btn size="sm" onClick={() => actNow("token.untargetAll", {})}>Clear</Btn>
+      <TargetHp />
     </div>
+  );
+}
+
+/** Type a number, hit − or + : damage or heal every target (saves, area spells, falling…). */
+function TargetHp() {
+  const [n, setN] = useState("");
+  const go = (heal) => {
+    const v = Number(n);
+    if (!v) return;
+    act("targets.damage", { amount: v, heal }, { success: (d) => `${heal ? "+" : "−"}${d.total} → ${d.applied.map((a) => a.name).join(", ")}` });
+    setN("");
+  };
+  return (
+    <span class="flex items-center gap-1 shrink-0 ml-auto">
+      <Btn size="sm" tone="red" onClick={() => go(false)}>−</Btn>
+      <input class="inp !w-16 !min-h-9 !py-1 text-center" inputMode="numeric" placeholder="HP" value={n} onInput={(e) => setN(e.currentTarget.value.replace(/[^\d]/g, ""))} />
+      <Btn size="sm" tone="emerald" onClick={() => go(true)}>+</Btn>
+    </span>
   );
 }
 
@@ -404,15 +534,7 @@ function CombatPanel() {
         <ol class="flex lg:flex-col gap-1.5 overflow-x-auto no-scrollbar lg:overflow-visible">
           {c.combatants.map((x) => (
             <li key={x.id} class={`shrink-0 w-56 lg:w-auto flex items-stretch rounded-xl border overflow-hidden ${x.id === c.current ? "border-amber-400 bg-amber-500/10" : "border-slate-800"}`}>
-              <button type="button" onClick={() => x.tokenId && act("token.control", { tokenId: x.tokenId, pan: true })}
-                class={`press flex-1 min-w-0 flex items-center gap-2 p-1.5 text-left ${x.defeated ? "opacity-40 line-through" : ""}`}>
-                <Img src={x.img} size={36} class="w-9 h-9 rounded-lg shrink-0" />
-                <span class="flex-1 min-w-0">
-                  <span class="block truncate text-sm">{x.name}{x.hidden ? " 👁‍🗨" : ""}</span>
-                  <HpBar hp={state.value.tokens.find((t) => t.id === x.tokenId)?.hp} />
-                </span>
-                <span class="tabular-nums font-bold w-8 text-right">{x.initiative ?? "—"}</span>
-              </button>
+              <CombatantButton x={x} />
               <TargetToggle tokenId={state.value.tokens.some((t) => t.id === x.tokenId) ? x.tokenId : null} />
               <button type="button" title="More" onClick={() => setMenu(x.id)} class="press shrink-0 w-9 text-slate-400">⋯</button>
             </li>
@@ -423,6 +545,27 @@ function CombatPanel() {
         {menuFor && <CombatantMenu x={menuFor} close={() => setMenu(null)} />}
       </Drawer>
     </aside>
+  );
+}
+
+/** Tap = select and pan to the combatant; press and hold = target / untarget it. */
+function CombatantButton({ x }) {
+  const onScene = state.value.tokens.some((t) => t.id === x.tokenId);
+  const targeted = state.value.targets.some((t) => t.id === x.tokenId);
+  const { holding, handlers } = useTapHold({
+    onTap: () => x.tokenId && act("token.control", { tokenId: x.tokenId, pan: true }),
+    onHold: () => onScene && actNow("token.target", { tokenId: x.tokenId, on: !targeted }),
+  });
+  return (
+    <button type="button" {...handlers}
+      class={`press flex-1 min-w-0 flex items-center gap-2 p-1.5 text-left select-none ${x.defeated ? "opacity-40 line-through" : ""} ${holding ? "bg-red-900/30" : ""}`}>
+      <Img src={x.img} size={36} class="w-9 h-9 rounded-lg shrink-0" />
+      <span class="flex-1 min-w-0">
+        <span class="block truncate text-sm">{targeted ? "🎯 " : ""}{x.name}{x.hidden ? " 👁‍🗨" : ""}</span>
+        <HpBar hp={state.value.tokens.find((t) => t.id === x.tokenId)?.hp} />
+      </span>
+      <span class="tabular-nums font-bold w-8 text-right">{x.initiative ?? "—"}</span>
+    </button>
   );
 }
 

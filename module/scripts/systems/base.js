@@ -74,6 +74,36 @@ export class BaseAdapter {
   /** Extra at-a-glance numbers for the Party (GM screen) view: { passives: [{label, value}], dc, ... }. */
   partyInfo() { return {}; }
   /** Numeric total from whatever a system's roll method returned. */
+  /**
+   * What an attack/damage roll produced, for the deck: attack → total, crit/fumble and hit/miss against
+   * each current target's AC; damage → total plus per-type parts (kept so applying respects resistances).
+   */
+  rollSummary(result, part) {
+    const list = Array.isArray(result) ? result : result?.rolls ?? (result ? [result] : []);
+    const rolls = list.filter((r) => typeof r?.total === "number");
+    if (!rolls.length) return {};
+    if (String(part).startsWith("attack")) {
+      const r = rolls[0];
+      const crit = !!r.isCritical, fumble = !!r.isFumble;
+      const vs = [...(game.user?.targets ?? [])].map((t) => {
+        const ac = t.actor ? this.ac(t.actor) : null;
+        return { tokenId: t.id, name: t.name, ac, hit: crit ? true : fumble ? false : ac == null ? null : r.total >= ac };
+      });
+      return { kind: "attack", total: r.total, formula: r.formula, crit, fumble, vs };
+    }
+    if (part === "damage" || part === "crit") {
+      const parts = rolls.map((r) => ({ total: r.total, type: r.options?.type ?? null, properties: [...(r.options?.properties ?? [])] }));
+      return { kind: "damage", total: parts.reduce((n, x) => n + x.total, 0), formula: rolls.map((r) => r.formula).join(" + "), crit: part === "crit", parts };
+    }
+    return {};
+  }
+
+  /** Apply rolled damage (or healing) to an actor. Generic systems: just the total through adjustHp. */
+  async applyDamage(actor, token, { total, multiplier = 1, heal = false }) {
+    const n = Math.floor(Math.abs(total) * multiplier);
+    return this.adjustHp(actor, token, heal ? n : -n);
+  }
+
   rollTotal(r) {
     const roll = Array.isArray(r) ? r[0] : r?.rolls?.[0] ?? r;
     return typeof roll?.total === "number" ? roll.total : null;

@@ -303,3 +303,29 @@ test("Foundry hotbar: assigned slots with macro names, missing macros skipped", 
   assert.deepEqual(s.hotbar.map((h) => [h.slot, h.id, h.name]), [[1, "m1", "Boom"]]);
   assert.ok(s.hotbar[0].img.startsWith("https://foundry.example.com/"));
 });
+
+test("attack from the deck: hit/miss vs targets, then apply typed damage to the targets", async () => {
+  game.user.targets.clear();
+  const hp = fake.tokenActor.system.attributes.hp;
+  hp.value = 21;
+  await call("token.target", { tokenId: "tok1", on: true, releaseOthers: true });
+  const atk = await call("roll.attack", { tokenId: "tok1", attackId: "w1:a1", part: "attack" });
+  assert.equal(atk.kind, "attack");
+  assert.equal(atk.total, 18);
+  assert.deepEqual(atk.vs, [{ tokenId: "tok1", name: "Goblin Boss", ac: 17, hit: true }], "18 beats AC 17");
+  const dmg = await call("roll.attack", { tokenId: "tok1", attackId: "w1:a1", part: "damage" });
+  assert.equal(dmg.kind, "damage");
+  assert.deepEqual(dmg.parts, [{ total: 7, type: "slashing", properties: ["mgc"] }]);
+  const r = await call("targets.damage", { parts: dmg.parts, multiplier: 0.5 });
+  assert.equal(r.total, 3);
+  assert.equal(hp.value, 18, "half of 7, rounded down");
+  const last = fake.tokenActor.damageCalls.at(-1);
+  assert.equal(last.amt[0].type, "slashing", "damage type passed through so resistances apply");
+  assert.ok(last.amt[0].properties.has("mgc"));
+  assert.equal(last.options.multiplier, 0.5);
+  await call("targets.damage", { amount: 5, heal: true });
+  assert.equal(hp.value, 21, "healing is capped at max");
+  game.user.targets.clear();
+  await assert.rejects(call("targets.damage", { amount: 5 }), /Target a token first/);
+  await assert.rejects(call("targets.damage", { tokenIds: ["tok1"], amount: 5, multiplier: 9 }), /multiplier/);
+});
