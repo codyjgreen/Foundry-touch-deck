@@ -128,11 +128,14 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
         const t = target(client, id, params.clientId);
         if (!t) return;
         if (t.id === client.id) return replyError(client.ws, id, "SELF", "Sign this screen out from its own menu instead");
-        send(t.ws, { kind: "evt", topic: "client.signout", data: { by: client.name ?? client.device ?? null } });
-        note(`screen ${t.name ?? t.device ?? t.id} signed out from ${client.name ?? client.device ?? "another screen"}`);
+        if (t.session && t.session === client.session) return replyError(client.ws, id, "SAME_LOGIN", "That tab shares this screen's sign-in, so signing it out would sign you out too. Close the tab instead.");
+        // Every tab sharing that sign-in goes (they share one token), but never the screen asking.
+        const sameLogin = [...decksClients.values()].filter((c) => c === t || (t.session && c.session === t.session && c !== client));
+        for (const c of sameLogin) send(c.ws, { kind: "evt", topic: "client.signout", data: { by: client.name ?? client.device ?? null } });
+        note(`screen ${t.name ?? t.device ?? t.id} signed out from ${client.name ?? client.device ?? "another screen"}${sameLogin.length > 1 ? ` (+${sameLogin.length - 1} tab${sameLogin.length > 2 ? "s" : ""} on the same sign-in)` : ""}`);
         // Revoke the token too, or a sleeping tab would simply sign back in when it reconnects.
         auth.revoke?.(t.session, t.exp);
-        setTimeout(() => t.ws.close(4003, "signed out"), 300).unref?.();
+        setTimeout(() => { for (const c of sameLogin) c.ws.close(4003, "signed out"); }, 300).unref?.();
         return send(client.ws, { kind: "res", id, ok: true, data: {} });
       }
       case "deck.get":

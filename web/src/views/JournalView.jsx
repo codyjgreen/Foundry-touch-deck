@@ -30,6 +30,8 @@ export function JournalView() {
   useEffect(() => {
     clearTimeout(debounce.current);
     localStorage.setItem("ftd.jq", query);
+    // One letter matches nearly every page and makes Foundry scan the whole world: wait for two.
+    if (query.trim().length === 1) return;
     debounce.current = setTimeout(() => search(query), query ? 250 : 0);
   }, [query, bridge.value.online]);
 

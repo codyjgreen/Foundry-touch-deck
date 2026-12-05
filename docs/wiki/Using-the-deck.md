@@ -117,7 +117,7 @@ Give each screen a name, such as "GM iPad", "Laptop" or "Player TV", so you can 
 - **Rename** a screen. It sees a short note saying who renamed it.
 - **Profile**: choose which pages that screen shows (device profiles are set up in the Deck tab's edit mode).
 - **Show name on it**: that screen shows its name in large text for a few seconds. Use this when you're not sure which tablet is which.
-- **Hold: sign out**: sends that screen back to the PIN page and cancels its sign-in for good, so it can't quietly reconnect later; it needs the PIN again. Other tabs in the same browser share that sign-in, so they are signed out too.
+- **Hold: sign out**: sends that screen back to the PIN page and cancels its sign-in for good, so it can't quietly reconnect later; it needs the PIN again. Other tabs in that same browser share the sign-in, so they are signed out at the same time. (You can't sign out a tab that shares your own screen's sign-in; close it instead.)
 
 Two tabs in one browser start with the same name, but each tab keeps its own name once you rename it.
 
