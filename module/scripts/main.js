@@ -3,6 +3,7 @@ import { MODULE_ID, log } from "./constants.js";
 import { registerSettings, setting } from "./settings.js";
 import { Bridge } from "./socket-handler.js";
 import { registerStateHooks } from "./hooks.js";
+import { registerCombatHooks } from "./combat.js";
 import { ACTIONS, dispatch } from "./actions.js";
 import { build } from "./state.js";
 
@@ -27,6 +28,7 @@ Hooks.once("ready", () => {
   game.modules.get(MODULE_ID).api = { bridge, actions: ACTIONS, dispatch, build, restart: () => { bridge.stop(); reevaluate(); } };
   if (!game.user.isGM) return;
   registerStateHooks(bridge);
+  registerCombatHooks(bridge);
   reevaluate();
   Hooks.on("userConnected", () => reevaluate());
   log(`ready (${game.system.id}); bridge ${shouldRun() ? "enabled" : "inactive on this client"}`);

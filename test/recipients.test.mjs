@@ -47,3 +47,14 @@ test("Next with Skip Defeated on: skips defeated, new round starts at the first 
   const allDown = { started: true, current: "x", skipDefeated: true, combatants: [{ id: "x", defeated: true }, { id: "y", defeated: true }] };
   assert.equal(nextUp(allDown).id, "x", "Foundry falls back to the top when everyone is defeated");
 });
+
+test("quick-pick groups: only repeated non-PC names, numbered in scene order, biggest first", async () => {
+  const { duplicateGroups, hpBand } = await import("../web/src/lib/combat.js");
+  const toks = [
+    { id: "a", name: "Goblin", hp: [7, 7] }, { id: "b", name: "Orc" }, { id: "c", name: "Goblin", hp: [0, 7] },
+    { id: "d", name: "Hans", pc: true }, { id: "e", name: "Hans", pc: true }, { id: "f", name: "Wolf" }, { id: "g", name: "Wolf" }, { id: "h", name: "Goblin" },
+  ];
+  const g = duplicateGroups(toks);
+  assert.deepEqual(g.map((x) => [x.name, x.tokens.map((t) => `${t.id}${t.n}`)]), [["Goblin", ["a1", "c2", "h3"]], ["Wolf", ["f1", "g2"]]]);
+  assert.deepEqual([hpBand([7, 7]), hpBand([3, 7]), hpBand([1, 7]), hpBand([0, 7]), hpBand(null)], ["ok", "hurt", "bad", "down", null]);
+});

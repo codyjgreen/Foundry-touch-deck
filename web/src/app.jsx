@@ -12,6 +12,7 @@ import { JournalView } from "./views/JournalView.jsx";
 import { PartyView } from "./views/PartyView.jsx";
 import { RollsView } from "./views/RollsView.jsx";
 import { GroupDamage } from "./components/GroupDamage.jsx";
+import { ConcentrationChecks } from "./components/Concentration.jsx";
 
 const TABS = [
   { id: "deck", label: "Deck", icon: LayoutGrid },
@@ -38,6 +39,7 @@ export function App() {
       <Hotbar />
       <PartyResults />
       <GroupDamage />
+      <ConcentrationChecks />
     </div>
   );
 }

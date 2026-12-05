@@ -11,6 +11,8 @@ export const toasts = signal([]);
 export const tab = signal(localStorage.getItem("ftd.tab") ?? "deck");
 export const journalTarget = signal(null); // { entryId, pageId } to open in Journals tab
 export const partyResults = signal(null); // { label, results, at } from a party-roll deck key, shown in a drawer
+/** Concentration checks waiting for the GM: [{ key, actorId, tokenId, name, damage, dc, spell, result? }]. */
+export const concentrationChecks = signal([]);
 
 // Roll preferences shared by every roll button.
 export const rollPrefs = signal(JSON.parse(localStorage.getItem("ftd.roll2") ?? "null") ?? { mode: "normal", rollMode: "public", sticky: false });
@@ -118,5 +120,10 @@ export function start() {
   on("deck.updated", (d) => { deck.value = d; });
   on("pair.updated", (list) => { pairs.value = list; });
   on("notify", (n) => toast(n.text, n.kind ?? "info"));
+  // A concentrating creature lost HP: one prompt per creature (a newer hit replaces the older prompt).
+  on("concentration", (c) => {
+    concentrationChecks.value = [...concentrationChecks.value.filter((x) => x.actorId !== c.actorId), { ...c, key: `${c.actorId}:${c.at}` }].slice(-6);
+    navigator.vibrate?.([20, 40, 20]);
+  });
   connect((s, err) => { conn.value = s; if (err) loginError.value = err; });
 }

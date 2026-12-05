@@ -4,6 +4,7 @@ import { getAdapter } from "./systems/index.js";
 import { capabilities, tagsOf, isActiveTile, hasMatt, convenientEffects, pileStatus, onBreak } from "./integrations.js";
 import { MODULE_ID, PROTOCOL_VERSION } from "./constants.js";
 import { worldTime } from "./time.js";
+import { bossInfo } from "./combat.js";
 
 const DOOR_STATE = { 0: "closed", 1: "open", 2: "locked" };
 
@@ -276,6 +277,8 @@ const BUILDERS = {
             id: x.id, name: x.name, img: absUrl(x.img ?? x.token?.texture?.src), initiative: x.initiative,
             defeated: x.isDefeated, hidden: x.hidden, tokenId: x.tokenId, isNPC: !isPlayerCharacter(x.actor),
             down: !!hp && hp.max > 0 && hp.value <= 0,
+            boss: bossInfo(x.actor), reaction: !!x.flags?.[MODULE_ID]?.reaction, delayed: !!x.flags?.[MODULE_ID]?.delayed,
+            concentrating: !!x.actor?.statuses?.has?.("concentrating"),
           };
         }),
       },

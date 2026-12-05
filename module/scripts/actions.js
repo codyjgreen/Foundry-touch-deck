@@ -8,6 +8,7 @@ import { DAMAGE_ACTIONS } from "./damage.js";
 import { SEQUENCE_ACTIONS } from "./sequence.js";
 import { SETUP_ACTIONS } from "./setup.js";
 import { TABLE_ACTIONS } from "./tabletools.js";
+import { COMBAT_ACTIONS } from "./combat.js";
 import { docsWithTag, triggerTile, playEffect, stopEffects, requestGroupRoll, hasDfreds, convenientEffectApplied, setConvenientEffect, searchEffects, effectRoots, weatherState, toggleWeather, stopWeather, PILE_OPS, makePiles, assignXP, convertToLootable, setBreak } from "./integrations.js";
 
 const STATE_TO_DS = { closed: 0, open: 1, locked: 2 };
@@ -562,7 +563,7 @@ function selectedDocs(tokenIds) {
 }
 
 /** Every action the deck can call. Feature registries live in their own files. */
-export const ACTIONS = { ...CORE_ACTIONS, ...DAMAGE_ACTIONS, ...SEQUENCE_ACTIONS, ...SETUP_ACTIONS, ...TABLE_ACTIONS };
+export const ACTIONS = { ...CORE_ACTIONS, ...DAMAGE_ACTIONS, ...SEQUENCE_ACTIONS, ...SETUP_ACTIONS, ...TABLE_ACTIONS, ...COMBAT_ACTIONS };
 
 /** Run an action; always resolves to a protocol response body. */
 export async function dispatch(action, params, bridge) {

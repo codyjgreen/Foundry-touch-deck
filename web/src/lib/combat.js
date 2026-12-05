@@ -18,3 +18,27 @@ export function nextUp(c) {
   if (!skip) return list[0];
   return list.find((x) => !x.defeated) ?? list[0];
 }
+
+/**
+ * Tokens that share a name ("Goblin" ×6), for the quick-pick chips: [{ name, tokens: [{ ...token, n }] }],
+ * numbered in scene order like the picker's "Goblin #3", biggest groups first. PCs and single tokens are left out.
+ */
+export function duplicateGroups(tokens = []) {
+  const by = new Map();
+  for (const t of tokens) {
+    if (t.pc) continue;
+    if (!by.has(t.name)) by.set(t.name, []);
+    by.get(t.name).push(t);
+  }
+  return [...by]
+    .filter(([, list]) => list.length > 1)
+    .map(([name, list]) => ({ name, tokens: list.map((t, i) => ({ ...t, n: i + 1 })) }))
+    .sort((a, b) => b.tokens.length - a.tokens.length || a.name.localeCompare(b.name));
+}
+
+/** "ok" | "hurt" | "bad" | "down" for a compact [value, max] HP, or null when unknown. */
+export function hpBand(hp) {
+  if (!hp || !hp[1]) return null;
+  const f = hp[0] / hp[1];
+  return f <= 0 ? "down" : f <= 0.25 ? "bad" : f <= 0.5 ? "hurt" : "ok";
+}

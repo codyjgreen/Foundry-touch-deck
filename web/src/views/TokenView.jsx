@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
   Crosshair, Eye, EyeOff, ScrollText, ShieldAlert, LocateFixed, X, Info, SkipBack, SkipForward, Dices, Plus,
-  Ellipsis, Skull, HeartPulse, Package, Lock, LockOpen, Undo2, Coins, Vibrate, DoorOpen, DoorClosed, Minus, ShieldCheck, Sparkles,
+  Ellipsis, Skull, HeartPulse, Package, Lock, LockOpen, Undo2, Coins, Vibrate, DoorOpen, DoorClosed, Minus, ShieldCheck, Sparkles, Brain, Hourglass, Zap,
 } from "lucide-preact";
 import { state, act, consumeRollPrefs, journalTarget, setTab, toast } from "../store.js";
 import { Btn, Drawer, Empty, Section, Img, FoundryHtml, useTapHold } from "../components/ui.jsx";
@@ -11,7 +11,7 @@ import { request } from "../net/socket.js";
 import { actNow, conditionKey } from "../lib/optimistic.js";
 import { applyDamage, applyWithUndo } from "../lib/damage.js";
 import { openGroupDamage } from "../components/GroupDamage.jsx";
-import { nextUp } from "../lib/combat.js";
+import { nextUp, duplicateGroups, hpBand } from "../lib/combat.js";
 
 const fmt = (n) => (n == null ? "—" : n >= 0 ? `+${n}` : `${n}`);
 const I = { size: 18, "aria-hidden": "true" };
@@ -76,6 +76,7 @@ function TokenPicker() {
         </div>
         <input class="inp !w-60" type="search" placeholder="Search tokens" aria-label="Search tokens" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
       </div>
+      {!q && <QuickPick mode="select" />}
       {groups.map(([title, list]) => (
         <Section key={title} title={title} note={`${list.length}`} pad={false}>
           <div class="grid sm:grid-cols-2 2xl:grid-cols-3">
@@ -85,6 +86,48 @@ function TokenPicker() {
       ))}
       {!groups.length && <Empty>No token matches “{q}”.</Empty>}
     </div>
+  );
+}
+
+/**
+ * Numbered chips for monsters that share a name ("Goblin" 1–6), so one copy is a tap away.
+ * mode "select": tap selects it, hold targets it. mode "target": tap targets / untargets it.
+ */
+function QuickPick({ mode, bare }) {
+  const groups = duplicateGroups(state.value.tokens ?? []);
+  if (!groups.length) return null;
+  const body = (
+    <div class={bare ? "px-3 py-2 border-b border-rule bg-leaf-2 flex flex-col gap-2" : "p-3 flex flex-col gap-3"}>
+      {groups.map((g) => (
+        <div key={g.name} class="flex flex-wrap items-center gap-1.5" role="group" aria-label={g.name}>
+          <span class="text-sm font-semibold text-ink-2 mr-1 min-w-24 truncate">{g.name}</span>
+          {g.tokens.map((t) => <QuickChip key={t.id} t={t} name={g.name} mode={mode} />)}
+        </div>
+      ))}
+    </div>
+  );
+  return bare ? body : <Section title="Quick pick" note={mode === "select" ? "tap to select · hold to target" : null} pad={false}>{body}</Section>;
+}
+
+const BAND = { ok: "bg-ok", hurt: "bg-warn", bad: "bg-bad", down: "bg-leaf-3" };
+function QuickChip({ t, name, mode }) {
+  const targeted = state.value.targets.some((x) => x.id === t.id);
+  const selected = state.value.selected.some((x) => x.tokenId === t.id);
+  const band = hpBand(t.hp);
+  const toggleTarget = () => actNow("token.target", { tokenId: t.id, on: !targeted });
+  const { holding, handlers } = useTapHold({
+    onTap: () => (mode === "target" ? toggleTarget() : act("token.control", { tokenId: t.id, pan: true })),
+    onHold: toggleTarget,
+  });
+  return (
+    <button type="button" {...handlers} aria-pressed={mode === "target" ? targeted : selected}
+      aria-label={`${name} ${t.n}${t.hp ? `, ${t.hp[0]} of ${t.hp[1]} HP` : ""}${band === "down" ? ", down" : ""}${targeted ? ", targeted" : ""}${t.hidden ? ", hidden" : ""}`}
+      class={`press relative w-12 h-12 rounded border num text-xl select-none overflow-hidden flex items-center justify-center
+        ${targeted ? "bg-ox text-ox-ink border-ox" : selected ? "bg-ink text-leaf border-ink" : "bg-leaf border-rule-strong"}
+        ${band === "down" ? "opacity-50 line-through" : ""} ${t.hidden ? "border-dashed" : ""} ${holding ? "brightness-90" : ""}`}>
+      {t.n}
+      {band && <span class={`absolute inset-x-0 bottom-0 h-1.5 ${BAND[band]}`} style={{ width: `${Math.max(0, Math.min(1, t.hp[0] / t.hp[1])) * 100}%` }} aria-hidden="true" />}
+    </button>
   );
 }
 
@@ -125,6 +168,7 @@ function TargetsLeaf({ selfId }) {
     <Section title="Targets" note={targets.length ? `${targets.length} targeted` : "none"} pad={false}
       right={targets.length ? <Btn size="sm" onClick={() => actNow("token.untargetAll", {})}>Clear</Btn> : null}>
       {targets.length > 0 && <TargetHp />}
+      <QuickPick mode="target" bare />
       <div class="ruled max-h-[22rem] overflow-y-auto">
         {sorted.map((x) => {
           const on = ids.has(x.id);
@@ -728,7 +772,9 @@ function CombatPanel() {
             const now = x.id === c.current && c.started;
             return (
               <li key={x.id} class={`flex items-stretch max-lg:min-w-72 max-lg:shrink-0 max-lg:border-t-0 max-lg:border-r max-lg:border-rule ${now ? "bg-ox text-ox-ink" : ""}`}>
+                <InitEdit x={x} now={now} />
                 <CombatantButton x={x} now={now} next={x.id === nextId} />
+                {x.boss?.leg && <LegendaryChip x={x} now={now} />}
                 <button type="button" aria-label={`More for ${x.name}`} onClick={() => setMenu(x.id)}
                   class={`press shrink-0 w-11 grid place-items-center ${now ? "text-ox-ink/85" : "text-ink-3"}`}><Ellipsis size={20} /></button>
               </li>
@@ -777,7 +823,6 @@ function CombatantButton({ x, now, next }) {
   return (
     <button type="button" {...handlers} aria-current={now ? "true" : undefined}
       class={`press flex-1 min-w-0 flex items-center gap-2.5 pl-2 py-2 min-h-14 text-left select-none ${x.defeated ? "opacity-45" : ""} ${holding ? "bg-black/10" : ""}`}>
-      <span class={`num text-2xl w-9 text-center shrink-0 ${now ? "" : "text-ink-2"}`}>{x.initiative ?? "—"}</span>
       <Img src={x.img} size={36} class="w-9 h-9 rounded shrink-0" />
       <span class="flex-1 min-w-0">
         <span class={`flex items-center gap-1.5 font-semibold ${x.defeated ? "line-through" : ""}`}>
@@ -785,11 +830,56 @@ function CombatantButton({ x, now, next }) {
           {x.hidden && <EyeOff size={14} class="shrink-0 opacity-75" aria-label="hidden" />}
           {targeted && <Crosshair size={14} class="shrink-0" aria-label="targeted" />}
         </span>
-        {tok?.hp ? <span class={`block text-sm ${now ? "text-ox-ink/85" : "text-ink-2"}`}>{tok.hp[0]} / {tok.hp[1]} HP</span> : null}
+        <span class={`flex flex-wrap items-center gap-x-2 text-sm ${now ? "text-ox-ink/85" : "text-ink-2"}`}>
+          {tok?.hp ? <span>{tok.hp[0]} / {tok.hp[1]} HP</span> : null}
+          {x.concentrating && <span class="inline-flex items-center gap-0.5"><Brain size={13} aria-hidden="true" />Concentrating</span>}
+          {x.reaction && <span>Reaction used</span>}
+          {x.delayed && <span>Delayed</span>}
+          {x.boss?.lair && <span>Lair {x.boss.lair}</span>}
+        </span>
       </span>
       {(x.defeated || x.down) && <span class={`cap text-xs rounded-[3px] px-1.5 py-0.5 shrink-0 ${now ? "border border-ox-ink/70" : "border border-bad text-bad"}`}>{x.defeated ? "Defeated" : "Down"}</span>}
       {now && <span class="cap text-xs bg-ox-ink text-ox rounded-[3px] px-1.5 py-0.5 shrink-0">Turn</span>}
       {next && <span class="cap text-xs border border-ox text-ox-hi rounded-[3px] px-1.5 py-0.5 shrink-0">Next</span>}
+    </button>
+  );
+}
+
+/** The initiative number: tap to type a new one (Enter or leaving the box saves). */
+function InitEdit({ x, now }) {
+  const [editing, setEditing] = useState(false);
+  const [v, setV] = useState("");
+  const save = () => {
+    setEditing(false);
+    const n = v.trim() === "" ? null : Number(v);
+    if (n === x.initiative || (v.trim() !== "" && !Number.isFinite(n))) return;
+    act("combat.setInit", { combatantId: x.id, value: n }, { success: `${x.name}: initiative ${n ?? "cleared"}` });
+  };
+  if (editing) {
+    return (
+      <input class="inp !w-14 !min-h-14 !px-1 my-0 text-center num !text-xl shrink-0 self-center" inputMode="decimal" aria-label={`Initiative for ${x.name}`} value={v}
+        ref={(el) => el && document.activeElement !== el && el.focus()}
+        onInput={(e) => setV(e.currentTarget.value.replace(/[^\d.-]/g, ""))} onBlur={save}
+        onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setEditing(false); }} />
+    );
+  }
+  return (
+    <button type="button" class={`press num text-2xl w-12 shrink-0 text-center ${now ? "" : "text-ink-2 hover:text-ink"}`}
+      aria-label={`Initiative ${x.initiative ?? "not rolled"} for ${x.name}. Tap to change`} onClick={() => { setV(x.initiative == null ? "" : String(x.initiative)); setEditing(true); }}>
+      {x.initiative ?? "—"}
+    </button>
+  );
+}
+
+/** Legendary actions left; tap to spend one. */
+function LegendaryChip({ x, now }) {
+  const [left, max] = x.boss.leg;
+  return (
+    <button type="button" disabled={!left} onClick={() => act("combat.legendary", { combatantId: x.id, delta: -1 }, { success: `${x.name}: ${left - 1} legendary left` })}
+      aria-label={`${x.name}: ${left} of ${max} legendary actions left. Tap to spend one`}
+      class={`press shrink-0 self-center mx-1 rounded-[3px] border px-2 min-h-11 flex flex-col items-center justify-center leading-none disabled:opacity-50 ${now ? "border-ox-ink/70" : "border-rule-strong"}`}>
+      <span class="cap text-[11px]">Legend</span>
+      <span class="num text-lg">{left}/{max}</span>
     </button>
   );
 }
@@ -804,6 +894,31 @@ function CombatantMenu({ x, close }) {
         <input class="inp !w-24 text-center num !text-xl" inputMode="numeric" placeholder="—" aria-label="Initiative" value={init} onInput={(e) => setInit(e.currentTarget.value.replace(/[^\d.-]/g, ""))} />
         <Btn class="flex-1" onClick={() => { act("combat.setInit", { combatantId: id, value: init === "" ? null : Number(init) }, { success: "Initiative set" }); close(); }}>Set initiative</Btn>
       </div>
+      <div class="grid grid-cols-2 gap-2">
+        <Btn onClick={() => { act("combat.delay", { combatantId: id }, { success: (d) => `${d.name} now acts after ${d.after}` }); close(); }} title="Act after the next creature in the order">
+          <Hourglass {...I} />Delay turn
+        </Btn>
+        <Btn active={x.reaction} aria-pressed={x.reaction} onClick={() => act("combat.reaction", { combatantId: id, used: !x.reaction })}>
+          <Zap {...I} />{x.reaction ? "Reaction used" : "Mark reaction used"}
+        </Btn>
+      </div>
+      {x.boss?.leg && (
+        <div class="leaf p-3">
+          <div class="flex items-center gap-2 mb-2"><span class="cap text-ink-2 flex-1">Legendary actions</span><span class="num text-2xl">{x.boss.leg[0]} / {x.boss.leg[1]}</span></div>
+          <div class="grid grid-cols-3 gap-2">
+            <Btn tone="red" disabled={!x.boss.leg[0]} onClick={() => act("combat.legendary", { combatantId: id, delta: -1 })}>Spend 1</Btn>
+            <Btn disabled={x.boss.leg[0] >= x.boss.leg[1]} onClick={() => act("combat.legendary", { combatantId: id, delta: 1 })}>Give back</Btn>
+            <Btn onClick={() => act("combat.legendary", { combatantId: id, reset: true })}>Refill</Btn>
+          </div>
+          <p class="text-sm text-ink-2 mt-2">They refill by themselves at the start of {x.name}'s turn.</p>
+        </div>
+      )}
+      {x.boss?.res && (
+        <div class="leaf p-3 flex items-center gap-2">
+          <span class="cap text-ink-2 flex-1">Legendary resistance</span><span class="num text-2xl">{x.boss.res[0]} / {x.boss.res[1]}</span>
+          <Btn disabled={!x.boss.res[0]} onClick={() => act("combat.legendary", { combatantId: id, kind: "res", delta: -1 })}>Spend 1</Btn>
+        </div>
+      )}
       <Btn tone={x.defeated ? "emerald" : "slate"} onClick={() => { actNow("combat.defeated", { combatantId: id, defeated: !x.defeated }); close(); }}>
         {x.defeated ? <HeartPulse {...I} /> : <Skull {...I} />}{x.defeated ? "Not defeated" : "Mark defeated"}
       </Btn>

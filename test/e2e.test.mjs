@@ -1016,3 +1016,63 @@ test("party.restPreview says what each PC should get back; party.rest reports wh
     delete pc.longRest; delete pc.shortRest;
   }
 });
+
+// ---- Combat helpers -------------------------------------------------------------------------------
+test("concentration: losing HP while concentrating prompts the deck with the DC; roll and end it", async () => {
+  const gob = fake.tokenActor;
+  gob.statuses.add("concentrating");
+  gob.concentration = { effects: new Set([{ name: "Bless" }]) };
+  try {
+    await gob.update({ "system.attributes.hp.value": 21, "system.attributes.hp.temp": 0 }); // known pool
+    msgs.length = 0;
+    await gob.update({ "system.attributes.hp.value": 9 }); // 12 damage
+    const evt = await waitFor((m) => m.kind === "evt" && m.topic === "concentration");
+    assert.deepEqual({ ...evt.data, at: 0 }, { actorId: "actor1", tokenId: "tok1", name: "Goblin Boss", img: "icons/goblin.webp", damage: 12, dc: 10, spell: "Bless", at: 0 });
+    await gob.update({ "system.attributes.hp.value": 9 }); // no change: no prompt
+    await gob.update({ "system.attributes.hp.value": 21 }); // healing: no prompt
+    msgs.length = 0;
+    await gob.update({ "system.attributes.hp.value": 0 }); // 21 damage -> DC 10
+    assert.equal((await waitFor((m) => m.kind === "evt" && m.topic === "concentration")).data.dc, 10);
+    gob.rollConcentration = async (config, dialog, message) => [{ total: 8, isSuccess: 8 >= config.target, config, message }];
+    const r = await call("concentration.roll", { tokenId: "tok1", dc: 14 });
+    assert.deepEqual(r, { name: "Goblin Boss", total: 8, dc: 14, outcome: "failure", still: true });
+    gob.endConcentration = async () => { gob.statuses.delete("concentrating"); };
+    assert.deepEqual(await call("concentration.end", { tokenId: "tok1" }), { name: "Goblin Boss", still: false });
+    await assert.rejects(call("concentration.roll", { tokenId: "tok1", dc: "x" }), /DC must be a number/);
+  } finally {
+    gob.statuses.delete("concentrating"); delete gob.concentration; delete gob.rollConcentration; delete gob.endConcentration;
+    gob.system.attributes.hp.value = 21;
+  }
+});
+
+test("legendary actions: spend, give back, refill; tracker carries boss info; reaction and delay", async () => {
+  const gob = fake.tokenActor;
+  gob.system.resources = { legact: { max: 3, spent: 0, value: 3 }, lair: { value: true, initiative: 20 } };
+  const { combat } = fake;
+  const updates = [];
+  combat.update = async (u) => { updates.push(u); Object.assign(combat, u); };
+  try {
+    assert.deepEqual(await call("combat.legendary", { combatantId: "c1" }), { name: "Goblin Boss", kind: "leg", value: 2, max: 3 });
+    assert.equal(gob.system.resources.legact.spent, 1);
+    assert.deepEqual(await call("combat.legendary", { combatantId: "c1", delta: 1 }), { name: "Goblin Boss", kind: "leg", value: 3, max: 3 });
+    await call("combat.legendary", { combatantId: "c1" }); await call("combat.legendary", { combatantId: "c1" });
+    assert.equal((await call("combat.legendary", { combatantId: "c1", reset: true })).value, 3);
+    await assert.rejects(call("combat.legendary", { combatantId: "c1", kind: "res" }), /no legendary resistances/);
+    gob.system.resources.legact.value = 3;
+    const s = await call("state.get");
+    assert.deepEqual(s.combat.combatants.find((c) => c.id === "c1").boss, { leg: [3, 3], res: null, lair: 20 });
+    assert.equal((await call("combat.reaction", { combatantId: "c2", used: true })).used, true);
+    // Delay the current creature (Goblin Boss): it goes just below the next one (Seraphine) and the turn moves on.
+    combat.turn = 0;
+    const d = await call("combat.delay", { combatantId: "c1" });
+    const sera = combat.combatants.get("c2").initiative;
+    assert.deepEqual(d, { name: "Goblin Boss", after: "Seraphine", initiative: Math.round((sera - 0.01) * 100) / 100 });
+    assert.deepEqual(updates.at(-1), { turn: 1 });
+    const turns = combat.turns;
+    combat.turns = turns.filter((t) => combat.combatants.has(t.id)); // like Foundry: removed combatants leave the order
+    try { await assert.rejects(call("combat.delay", { combatantId: combat.turns.at(-1).id }), /already last/); } finally { combat.turns = turns; }
+  } finally {
+    delete gob.system.resources; gob.system.resources = {}; delete combat.update;
+    const c1 = combat.combatants.get("c1"); c1.initiative = 17; combat.turn = 0;
+  }
+});
