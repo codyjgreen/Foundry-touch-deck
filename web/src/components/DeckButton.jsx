@@ -1,28 +1,46 @@
 import { useRef, useState } from "preact/hooks";
 import { COLORS, thumb } from "./ui.jsx";
-import { consumeRollPrefs, toast, partyResults } from "../store.js";
+import { consumeRollPrefs, toast, partyResults, act, deck, state } from "../store.js";
 import { actNow } from "../lib/optimistic.js";
 import { liveStatus, needsHold } from "../lib/live.js";
 import { iconFor, isImageIcon } from "../lib/icons.js";
+import { prepParams, usesRollPrefs, sequenceToast, partyRollResults } from "../lib/sequence.js";
+import { moodSequence } from "../lib/mood.js";
 
-const ROLL_ACTIONS = new Set(["roll.check", "roll.attack", "roll.formula"]);
 const HOLD_MS = 550;
 // Page keys scale with their cell (the grid cell is a size container): bigger glyph and label on big screens.
 const BIG_GLYPH = { width: "clamp(40px, 32cqi, 80px)", height: "clamp(40px, 32cqi, 80px)" };
 const BIG_LABEL = { fontSize: "clamp(15px, 8cqi, 20px)" };
 
+/** Deck-only actions become module actions here: a mood key is compiled into one sequence.run. */
+function compileKey(b) {
+  if (b.action !== "mood.apply") return { action: b.action, params: b.params ?? {} };
+  const mood = (deck.value?.moods ?? []).find((m) => m.id === b.params?.moodId);
+  if (!mood) return null;
+  return { action: "sequence.run", params: moodSequence(mood, { sceneId: state.value.scene?.id ?? null }), label: mood.name };
+}
+
 export async function runButton(b) {
-  const params = { ...(b.params ?? {}) };
-  if (ROLL_ACTIONS.has(b.action)) Object.assign(params, consumeRollPrefs(), b.params ?? {});
-  if (b.action === "party.roll") {
-    // Band Adv./Disadv. like the Party tab; "Header setting" (empty) who-sees means the band's choice.
-    const prefs = consumeRollPrefs();
-    if (!params.mode) params.mode = prefs.mode;
-    if (!params.rollMode) params.rollMode = prefs.rollMode;
+  const compiled = compileKey(b);
+  if (!compiled) { toast("That mood no longer exists. Edit the key to pick another.", "error", 4000); return undefined; }
+  const { action } = compiled;
+  // Band Adv./Disadv. and who-sees-rolls, consumed once per press (party rolls: only what the key leaves empty).
+  const prefs = usesRollPrefs(action, compiled.params) ? consumeRollPrefs() : null;
+  const params = prepParams(action, compiled.params, prefs);
+  if (action === "sequence.run") {
+    navigator.vibrate?.(8);
+    const r = await act(action, params);
+    if (r) {
+      const t = sequenceToast(r, compiled.label ?? b.label);
+      toast(t.text, t.kind, t.kind === "ok" ? 1800 : 5000);
+      const results = partyRollResults(r);
+      if (results) partyResults.value = { label: b.label, results, at: Date.now() };
+    }
+    return r;
   }
-  const result = await actNow(b.action, params, { success: b.label });
+  const result = await actNow(action, params, { success: b.label });
   // A secret party roll is only useful if the GM sees the numbers: open them in a drawer.
-  if (b.action === "party.roll" && result?.results) partyResults.value = { label: b.label, results: result.results, at: Date.now() };
+  if (action === "party.roll" && result?.results) partyResults.value = { label: b.label, results: result.results, at: Date.now() };
   return result;
 }
 

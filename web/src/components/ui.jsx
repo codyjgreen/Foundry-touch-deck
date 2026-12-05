@@ -4,6 +4,7 @@ import { toasts } from "../store.js";
 import { sanitizeHtml } from "../lib/sanitize.js";
 import { thumb } from "../lib/thumb.js";
 import { X } from "lucide-preact";
+import { ICONS, ICON_NAMES, iconFor } from "../lib/icons.js";
 export { thumb };
 
 /** Tap does one thing, press-and-hold (~0.45 s) another. Spread `handlers` on a button. */
@@ -204,4 +205,34 @@ export function FoundryHtml({ html, onRoll, onLink, class: cls = "" }) {
   }, [onRoll, onLink]);
   const clean = useMemo(() => sanitizeHtml(html), [html]);
   return <div ref={ref} class={`prose-fvtt ${cls}`} dangerouslySetInnerHTML={{ __html: clean }} />;
+}
+
+/** Lucide icon choices (plus None) for a key or a mood. */
+export function IconGrid({ icons = ICON_NAMES, value, onChange }) {
+  return (
+    <div class="grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-1 max-h-52 scroll-y p-0.5">
+      <button type="button" onClick={() => onChange("")} aria-pressed={!value} title="No icon"
+        class={`press h-11 rounded border text-xs font-semibold ${!value ? "border-brass bg-brass-soft" : "border-rule bg-leaf-2 text-ink-2"}`}>None</button>
+      {icons.map((n) => {
+        const I = ICONS[n];
+        const on = value === `lucide:${n}` || (!!value && iconFor(value) === I && !value.startsWith("lucide:"));
+        return (
+          <button type="button" key={n} title={n} aria-label={n} aria-pressed={on} onClick={() => onChange(`lucide:${n}`)}
+            class={`press h-11 rounded border grid place-items-center ${on ? "border-brass bg-brass-soft" : "border-rule bg-leaf-2"}`}><I size={20} aria-hidden="true" /></button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Key colour swatches. */
+export function ColorRow({ value, onChange }) {
+  return (
+    <div class="flex flex-wrap gap-2">
+      {colorNames.map((c) => (
+        <button type="button" key={c} onClick={() => onChange(c)} aria-label={c} aria-pressed={value === c}
+          class={`press w-11 h-11 rounded border-2 ${COLORS[c]} ${value === c ? "ring-2 ring-brass ring-offset-2 ring-offset-leaf" : ""}`} />
+      ))}
+    </div>
+  );
 }

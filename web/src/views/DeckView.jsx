@@ -5,35 +5,24 @@ import {
   Pencil, Check, Plus, Sparkles, Download, Upload, Undo2, RefreshCw, GripVertical, Zap, Search, Copy, Play,
   ChevronLeft, ChevronRight, FileJson, X, LayoutGrid, ArrowLeftRight,
 } from "lucide-preact";
-import { deck, state, act, toast } from "../store.js";
-import { request } from "../net/socket.js";
-import { DeckButton, HoldButton } from "../components/DeckButton.jsx";
-import { Btn, Drawer, Empty, Segmented, colorNames, COLORS, thumb } from "../components/ui.jsx";
-import { CATALOG, CATALOG_GROUPS, catalogFor, catalogById, entryId, coerceField } from "../lib/catalog.js";
-import { ICONS, ICON_NAMES, iconFor, isImageIcon } from "../lib/icons.js";
+import { deck, state, act, toast, deckPage, setDeckPage } from "../store.js";
+import { DeckButton, HoldButton, runButton } from "../components/DeckButton.jsx";
+import { Btn, Drawer, Empty, Segmented, IconGrid, ColorRow, thumb } from "../components/ui.jsx";
+import { ActionForm } from "../components/ActionForm.jsx";
+import { SequenceEditor } from "../components/SequenceEditor.jsx";
+import { catalogFor } from "../lib/catalog.js";
+import { applyHint } from "../lib/pickers.js";
+import { sceneButtons, hotbarButtons } from "../lib/pageBuilders.js";
+import { ICON_NAMES } from "../lib/icons.js";
 import { needsHold } from "../lib/live.js";
 import { uid, history, mutate, undo, moveItem } from "../lib/deckEdit.js";
 
 // Keys grow to fill big screens but stop at a comfortable size (and never shrink below a touch target).
 const KEY_MAX_PX = 240;
 
-/** Live keys for the scene being viewed: lights, darkness, playlists, combatants. */
-function sceneButtons(s) {
-  const buttons = [];
-  const add = (b) => buttons.push({ id: uid(), ...b });
-  add({ label: "Lights on", icon: "lucide:lightbulb", color: "amber", action: "light.all", params: { on: true } });
-  add({ label: "Snuff all", icon: "lucide:lightbulb-off", color: "slate", action: "light.all", params: { on: false } });
-  for (const v of [0, 0.5, 1]) add({ label: `Darkness ${v * 100}%`, icon: v === 0 ? "lucide:sun" : v === 1 ? "lucide:moon" : "lucide:dusk", color: "indigo", action: "scene.darkness", params: { value: v, animate: true } });
-  for (const g of s.lightGroups) add({ label: g.name, icon: g.kind === "area" ? "lucide:castle" : "lucide:flame", color: "amber", action: "light.group", params: { group: g.name, kind: g.kind, on: "toggle" } });
-  for (const p of s.playlists.filter((x) => x.sounds.length).slice(0, 8)) add({ label: p.name, icon: "lucide:music", color: "emerald", action: "audio.playlist", params: { playlistId: p.id, name: p.name, play: "toggle" } });
-  add({ label: "Stop audio", icon: "lucide:stop", color: "red", action: "audio.stopAll", params: {} });
-  for (const c of (s.combat?.combatants ?? []).filter((x) => x.tokenId).slice(0, 12)) add({ label: c.name, icon: "", color: c.isNPC ? "red" : "sky", action: "token.control", params: { tokenId: c.tokenId, name: c.name, pan: true } });
-  return buttons;
-}
-
 export function DeckView() {
   const doc = deck.value;
-  const [pageId, setPageId] = useState(() => localStorage.getItem("ftd.page"));
+  const pageId = deckPage.value;
   const [editing, setEditing] = useState(false);
   const [edit, setEdit] = useState(null); // { where: "page"|"hotbar", button }
   const [naming, setNaming] = useState(null); // null | "new" | "rename"
@@ -42,7 +31,7 @@ export function DeckView() {
   if (!doc) return <Empty>Loading deck…</Empty>;
   const macrosPage = pageId === "__macros";
   const page = macrosPage ? null : doc.pages.find((p) => p.id === pageId) ?? doc.pages[0];
-  const selectPage = (id) => { setPageId(id); localStorage.setItem("ftd.page", id); };
+  const selectPage = setDeckPage;
   const pageOf = (d) => d.pages.find((p) => p.id === page.id);
 
   const generatePage = () => {
@@ -63,7 +52,7 @@ export function DeckView() {
   const importHotbar = () => {
     const macros = state.value.hotbar ?? [];
     if (!macros.length) return toast("Your Foundry hotbar is empty", "error");
-    const buttons = macros.map((m) => ({ id: uid(), label: m.name.slice(0, 40), icon: m.img || "lucide:zap", color: "slate", action: "macro.execute", params: { id: m.id, name: m.name } }));
+    const buttons = hotbarButtons(macros);
     const id = uid();
     mutate((d) => d.pages.push({ id, name: "Foundry hotbar", columns: 5, buttons }));
     selectPage(id);
@@ -87,9 +76,18 @@ export function DeckView() {
     const data = importing;
     setImporting(null);
     const fresh = data.pages.map((p) => ({ ...p, id: uid(), buttons: p.buttons.map((b) => ({ ...b, id: uid() })) }));
+    // Moods travel with the layout; mood keys point at them by id, so ids are kept.
+    const moods = Array.isArray(data.moods) ? data.moods.filter((m) => m && typeof m.id === "string" && typeof m.name === "string") : [];
     mutate((d) => {
-      if (mode === "replace") { d.pages = fresh; if (Array.isArray(data.hotbar)) d.hotbar = data.hotbar.map((b) => ({ ...b, id: uid() })); }
-      else d.pages.push(...fresh);
+      if (mode === "replace") {
+        d.pages = fresh;
+        if (Array.isArray(data.hotbar)) d.hotbar = data.hotbar.map((b) => ({ ...b, id: uid() }));
+        d.moods = moods;
+      } else {
+        d.pages.push(...fresh);
+        const have = new Set((d.moods ?? []).map((m) => m.id));
+        d.moods = [...(d.moods ?? []), ...moods.filter((m) => !have.has(m.id))];
+      }
     });
     selectPage(fresh[0]?.id);
     toast(mode === "replace" ? "Layout replaced. Undo is in the toolbar." : `Added ${fresh.length} page${fresh.length === 1 ? "" : "s"}`, "ok");
@@ -163,7 +161,7 @@ export function DeckView() {
           {importing && (
             <div class="px-3 py-2.5 border-t border-rule bg-brass-soft flex flex-wrap items-center gap-2" role="alert">
               <FileJson size={18} aria-hidden="true" />
-              <span class="flex-1 min-w-48">This layout has {importing.pages.length} page{importing.pages.length === 1 ? "" : "s"}. Add them, or replace your whole deck?</span>
+              <span class="flex-1 min-w-48">This layout has {importing.pages.length} page{importing.pages.length === 1 ? "" : "s"}{importing.moods?.length ? ` and ${importing.moods.length} mood${importing.moods.length === 1 ? "" : "s"}` : ""}. Add them, or replace your whole deck?</span>
               <Btn size="sm" tone="amber" onClick={() => applyImport("add")}>Add pages</Btn>
               <Btn size="sm" tone="red" onClick={() => applyImport("replace")}>Replace deck</Btn>
               <Btn size="sm" onClick={() => setImporting(null)}><X size={16} aria-hidden="true" />Cancel</Btn>
@@ -371,52 +369,19 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove, on
   const [b, setB] = useState(null);
   const [paramsText, setParamsText] = useState("");
   const [err, setErr] = useState(null);
-  const [pickQ, setPickQ] = useState("");
   const [iconQ, setIconQ] = useState("");
-  const [weather, setWeather] = useState(null); // FXMaster presets, loaded when the weather picker opens
   const open = !!edit;
   if (open && (!b || b.id !== edit.button.id)) {
     setB(edit.button);
     setParamsText(JSON.stringify(edit.button.params ?? {}, null, 2));
     setErr(null);
-    setPickQ("");
   }
   if (!open || !b) return null;
-  const s = state.value;
-  const entry = catalogFor(b.action, params0(paramsText));
   const set = (patch) => setB({ ...b, ...patch });
-  const parsed = () => { try { return JSON.parse(paramsText || "{}"); } catch { return null; } };
-  const params = parsed();
+  const params = params0(paramsText);
   const setParams = (p) => { setParamsText(JSON.stringify(p, null, 2)); setErr(null); };
-  const setField = (f, raw) => {
-    const next = { ...(params ?? {}) };
-    const v = coerceField(f, raw);
-    if (v === "" && f.type === "select") delete next[f.key]; else next[f.key] = v;
-    // Typing a name after picking from the list unlinks the pick, so the key runs what you typed.
-    for (const k of f.clears ?? []) delete next[k];
-    setParams(next);
-  };
-
-  const fresh = (label) => b.label === "New key" || !b.label ? label : b.label;
-  const pickers = {
-    macro: s.macros?.map((m) => ({ label: m.name, icon: m.img, on: params?.id === m.id, apply: () => { setParams({ ...params, name: m.name, id: m.id }); set({ label: fresh(m.name), icon: b.icon === "lucide:sparkles" && m.img ? m.img : b.icon }); } })),
-    playlist: s.playlists?.map((p) => ({ label: p.name, on: params?.playlistId === p.id, apply: () => { setParams({ ...params, name: p.name, playlistId: p.id }); set({ label: fresh(p.name) }); } })),
-    tile: s.tiles?.map((t) => ({ label: t.label, icon: t.img, on: params?.tileId === t.id, apply: () => { setParams({ ...params, tileId: t.id }); set({ label: fresh(t.label) }); } })),
-    table: s.gm?.tables?.map((t) => ({ label: t.name, icon: t.img, on: params?.tableId === t.id, apply: () => { setParams({ ...params, tableId: t.id }); set({ label: fresh(t.name) }); } })),
-    token: s.tokens?.map((t) => ({ label: t.name, icon: t.img, on: params?.tokenId === t.id, apply: () => { setParams({ ...params, tokenId: t.id, name: t.name }); set({ label: fresh(t.name), icon: "" }); } })),
-    condition: s.statuses?.map((st) => ({ label: st.name, sub: st.kind === "dfreds" ? "Convenient Effect" : null, icon: st.img, on: params?.statusId === st.id, apply: () => { setParams({ ...params, statusId: st.id }); set({ label: fresh(st.name), icon: b.icon === "lucide:sparkles" && st.img ? st.img : b.icon }); } })),
-    region: (s.regions ?? []).flatMap((r) => r.behaviors.map((x) => ({ label: `${r.name} · ${x.name}`, sub: x.disabled ? "Off now" : "On now", on: params?.regionId === r.id && params?.behaviorId === x.id, apply: () => { setParams({ ...params, regionId: r.id, behaviorId: x.id }); set({ label: fresh(`${r.name} · ${x.name}`.slice(0, 40)) }); } }))),
-    area: (s.lightGroups ?? []).filter((g) => g.kind === "area").map((g) => ({ label: g.name, sub: `${g.count} light${g.count === 1 ? "" : "s"}`, on: params?.group === g.name, apply: () => { setParams({ ...params, group: g.name, kind: "area" }); set({ label: fresh(g.name), icon: b.icon === "lucide:sparkles" ? "lucide:castle" : b.icon }); } })),
-    lightTag: (s.lightGroups ?? []).filter((g) => g.kind !== "area").map((g) => ({ label: g.name, sub: `${g.count} light${g.count === 1 ? "" : "s"}`, on: params?.group === g.name, apply: () => { const { kind, ...rest } = params ?? {}; setParams({ ...rest, group: g.name }); set({ label: fresh(g.name), icon: b.icon === "lucide:sparkles" ? "lucide:lightbulb" : b.icon }); } })),
-    weather: (weather ?? []).map((w) => ({ label: w.label, on: params?.name === w.name, apply: () => { setParams({ ...params, name: w.name }); set({ label: fresh(w.label), icon: b.icon === "lucide:sparkles" ? "lucide:rain" : b.icon }); } })),
-  };
-  if (entry?.picker === "weather" && weather == null && s.capabilities?.fxmaster) {
-    setWeather([]);
-    request("weather.list").then((r) => setWeather(r?.presets ?? [])).catch(() => setWeather([]));
-  }
-  const caps = s.capabilities ?? {};
-  const hold = needsHold(b);
-  const options = (entry?.picker ? pickers[entry.picker] ?? [] : []).filter((o) => !pickQ || o.label.toLowerCase().includes(pickQ.toLowerCase()));
+  const entry = catalogFor(b.action, params);
+  const hold = needsHold({ ...b, params: params ?? b.params });
   const icons = ICON_NAMES.filter((n) => !iconQ || n.includes(iconQ.toLowerCase()));
   const customIcon = b.icon && !b.icon.startsWith("lucide:") ? b.icon : "";
 
@@ -425,70 +390,20 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove, on
       <div class="grid gap-5 md:grid-cols-[180px_minmax(0,1fr)]">
         <div class="md:sticky md:top-0 self-start">
           <div class="cap text-ink-2 mb-1.5">Preview</div>
-          <div class="w-40" style={{ containerType: "inline-size" }}><DeckButton button={b} onEdit={() => {}} editing={false} /></div>
-          <Btn size="sm" class="w-40 mt-2" onClick={() => act(b.action, params ?? {}, { success: "Sent to Foundry" })}><Play size={15} aria-hidden="true" />Try it</Btn>
+          <div class="w-40" style={{ containerType: "inline-size" }}><DeckButton button={{ ...b, params: params ?? b.params }} onEdit={() => {}} editing={false} /></div>
+          <Btn size="sm" class="w-40 mt-2" onClick={() => runButton({ ...b, params: params ?? {} })}><Play size={15} aria-hidden="true" />Try it</Btn>
         </div>
         <div class="flex flex-col gap-5 min-w-0">
           <Field label="Label"><input class="inp" value={b.label} maxLength={40} onInput={(e) => set({ label: e.currentTarget.value })} /></Field>
 
-          <fieldset>
-            <legend class="cap text-ink-2 mb-1.5">What it does</legend>
-            <select class="inp" aria-label="Action" value={entry ? entryId(entry) : b.action} onChange={(e) => {
-              const c = catalogById(e.currentTarget.value);
-              if (!c) return;
-              set({ action: c.action });
-              setParams(c.params);
-              setPickQ("");
-            }}>
-              {CATALOG_GROUPS.map((g) => (
-                <optgroup key={g} label={g}>
-                  {CATALOG.filter((c) => c.group === g && (!c.cap || caps[c.cap] || c === entry)).map((c) => <option key={entryId(c)} value={entryId(c)}>{c.label}</option>)}
-                </optgroup>
-              ))}
-              {!entry && <option value={b.action}>{b.action} (custom)</option>}
-            </select>
-          </fieldset>
-
-          {entry?.picker && (
-            <fieldset>
-              <legend class="cap text-ink-2 mb-1.5">Choose {PICKER_NAME[entry.picker] ?? `a ${entry.picker}`}</legend>
-              <input class="inp mb-2" type="search" aria-label={`Search: ${PICKER_NAME[entry.picker] ?? entry.picker}`} placeholder="Search" value={pickQ} onInput={(e) => setPickQ(e.currentTarget.value)} />
-              <div class="ruled border border-rule rounded max-h-56 scroll-y">
-                {options.length ? options.map((o, i) => (
-                  <button type="button" key={i} onClick={o.apply} aria-pressed={!!o.on}
-                    class={`press w-full flex items-center gap-2 text-left px-3 min-h-11 ${o.on ? "bg-brass-soft font-semibold" : ""}`}>
-                    {o.icon && isImageIcon(o.icon) && <img src={thumb(o.icon, 28)} alt="" class="w-7 h-7 object-contain shrink-0" loading="lazy" />}
-                    <span class="truncate flex-1">{o.label}</span>
-                    {o.sub && <span class="text-sm text-ink-3 shrink-0">{o.sub}</span>}
-                    {o.on && <Check size={16} aria-hidden="true" />}
-                  </button>
-                )) : <p class="p-3 text-ink-2">{PICKER_EMPTY[entry.picker] && !pickQ ? PICKER_EMPTY[entry.picker] : `Nothing to choose from${pickQ ? ` for “${pickQ}”` : " in this world"}.`}</p>}
-              </div>
-            </fieldset>
-          )}
-
-          {entry?.fields?.length > 0 && (
-            <fieldset class="grid sm:grid-cols-2 gap-3">
-              <legend class="cap text-ink-2 mb-1.5">Settings</legend>
-              {entry.fields.map((f) => <ParamField key={f.key} field={f} value={params?.[f.key]} onChange={(v) => setField(f, v)} />)}
-            </fieldset>
-          )}
+          <ActionForm action={b.action} params={params ?? {}}
+            onChange={(action, p, hint) => { setB(applyHint({ ...b, action }, hint)); setParams(p); }} />
+          {entry?.editor === "sequence" && <SequenceEditor label={b.label} params={params ?? {}} onChange={setParams} />}
 
           <fieldset>
             <legend class="cap text-ink-2 mb-1.5">Icon</legend>
             <input class="inp mb-2" type="search" aria-label="Search icons" placeholder="Search icons: fire, door, music…" value={iconQ} onInput={(e) => setIconQ(e.currentTarget.value)} />
-            <div class="grid grid-cols-[repeat(auto-fill,minmax(44px,1fr))] gap-1 max-h-52 scroll-y p-0.5">
-              <button type="button" onClick={() => set({ icon: "" })} aria-pressed={!b.icon} title="No icon"
-                class={`press h-11 rounded border text-xs font-semibold ${!b.icon ? "border-brass bg-brass-soft" : "border-rule bg-leaf-2 text-ink-2"}`}>None</button>
-              {icons.map((n) => {
-                const I = ICONS[n];
-                const on = b.icon === `lucide:${n}` || (iconFor(b.icon) === I && !b.icon.startsWith("lucide:"));
-                return (
-                  <button type="button" key={n} title={n} aria-label={n} aria-pressed={on} onClick={() => set({ icon: `lucide:${n}` })}
-                    class={`press h-11 rounded border grid place-items-center ${on ? "border-brass bg-brass-soft" : "border-rule bg-leaf-2"}`}><I size={20} aria-hidden="true" /></button>
-                );
-              })}
-            </div>
+            <IconGrid icons={icons} value={b.icon} onChange={(icon) => set({ icon })} />
             <label class="flex flex-col gap-1.5 mt-2">
               <span class="text-sm text-ink-2">Or an image path, URL or emoji</span>
               <input class="inp" placeholder="icons/svg/dice-target.svg" value={customIcon} onInput={(e) => set({ icon: e.currentTarget.value })} />
@@ -497,12 +412,7 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove, on
 
           <fieldset>
             <legend class="cap text-ink-2 mb-1.5">Colour</legend>
-            <div class="flex flex-wrap gap-2">
-              {colorNames.map((c) => (
-                <button type="button" key={c} onClick={() => set({ color: c })} aria-label={c} aria-pressed={b.color === c}
-                  class={`press w-11 h-11 rounded border-2 ${COLORS[c]} ${b.color === c ? "ring-2 ring-brass ring-offset-2 ring-offset-leaf" : ""}`} />
-              ))}
-            </div>
+            <ColorRow value={b.color} onChange={(color) => set({ color })} />
           </fieldset>
 
           <label class="flex items-start gap-3 cursor-pointer">
@@ -541,13 +451,6 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove, on
 }
 
 const params0 = (text) => { try { return JSON.parse(text || "{}"); } catch { return null; } };
-const PICKER_NAME = { condition: "a condition", region: "a region behavior", area: "an area", lightTag: "a light group", weather: "a weather preset" };
-const PICKER_EMPTY = {
-  region: "No regions with behaviors on the scene you're viewing.",
-  area: "No map-note areas with lights on the scene you're viewing.",
-  lightTag: "No tagged light groups on this scene. You can still type a group name below.",
-  weather: "No presets yet. FXMaster may still be loading, or not active.",
-};
 
 /** "Copy to page…" / "Move to page…": a native select, so it works the same everywhere. */
 function SendTo({ label, pages, skip, onPick }) {
@@ -560,42 +463,6 @@ function SendTo({ label, pages, skip, onPick }) {
         <option value="">{label}</option>
         {targets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
       </select>
-    </label>
-  );
-}
-
-function ParamField({ field: f, value, onChange }) {
-  const wide = f.type === "text" || f.type === "range";
-  const label = <span class="text-sm text-ink-2">{f.label}</span>;
-  if (f.type === "toggle3" || f.type === "bool") {
-    const opts = f.type === "toggle3"
-      ? [{ value: "toggle", label: "Toggle" }, { value: true, label: "On" }, { value: false, label: "Off" }]
-      : [{ value: true, label: "Yes" }, { value: false, label: "No" }];
-    const cur = f.type === "toggle3" ? (value === "toggle" || value == null ? "toggle" : !!value) : !!value;
-    return <div class="flex flex-col gap-1.5">{label}<Segmented label={f.label} value={cur} onChange={onChange} options={opts} /></div>;
-  }
-  if (f.type === "select") {
-    return (
-      <label class={`flex flex-col gap-1.5 ${wide ? "sm:col-span-2" : ""}`}>{label}
-        <select class="inp" value={value ?? ""} onChange={(e) => onChange(e.currentTarget.value)}>
-          {f.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
-        </select>
-      </label>
-    );
-  }
-  if (f.type === "range") {
-    return (
-      <label class="flex flex-col gap-1.5 sm:col-span-2">{label}
-        <span class="flex items-center gap-3">
-          <input type="range" min="0" max="1" step="0.05" class="flex-1 h-10" value={value ?? 0} onInput={(e) => onChange(e.currentTarget.value)} />
-          <span class="num text-lg w-14 text-right">{Math.round((value ?? 0) * 100)}%</span>
-        </span>
-      </label>
-    );
-  }
-  return (
-    <label class={`flex flex-col gap-1.5 ${wide ? "sm:col-span-2" : ""}`}>{label}
-      <input class="inp" type={f.type === "number" ? "number" : "text"} inputMode={f.type === "number" ? "decimal" : undefined} value={value ?? ""} onInput={(e) => onChange(e.currentTarget.value)} />
     </label>
   );
 }

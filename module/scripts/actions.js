@@ -3,6 +3,11 @@
 import { build, ALL_KEYS, stats, partyActors, isPlayerCharacter } from "./state.js";
 import { getAdapter } from "./systems/index.js";
 import { absUrl, enrich, showJournal, stripHtml, messageOptions, systemRollMode, userSpeaker } from "./compat.js";
+import { ActionError, need, sceneOrThrow, toggle } from "./errors.js";
+import { DAMAGE_ACTIONS } from "./damage.js";
+import { SEQUENCE_ACTIONS } from "./sequence.js";
+import { SETUP_ACTIONS } from "./setup.js";
+import { TABLE_ACTIONS } from "./tabletools.js";
 import { docsWithTag, triggerTile, playEffect, stopEffects, requestGroupRoll, hasDfreds, convenientEffectApplied, setConvenientEffect, searchEffects, effectRoots, weatherState, toggleWeather, stopWeather, PILE_OPS, makePiles, assignXP, convertToLootable, setBreak } from "./integrations.js";
 
 const STATE_TO_DS = { closed: 0, open: 1, locked: 2 };
@@ -24,11 +29,6 @@ function pageText(p) {
   return t;
 }
 
-class ActionError extends Error {
-  constructor(code, message) { super(message ?? code); this.code = code; }
-}
-const need = (v, what) => { if (v == null || v === "") throw new ActionError("BAD_PARAMS", `Missing ${what}`); return v; };
-const sceneOrThrow = () => canvas?.scene ?? (() => { throw new ActionError("NO_SCENE", "No scene is being viewed on the GM client"); })();
 
 function tokenFrom(params) {
   const id = params.tokenId;
@@ -37,7 +37,6 @@ function tokenFrom(params) {
   if (!token.actor) throw new ActionError("NO_ACTOR", "Token has no actor");
   return token;
 }
-const toggle = (cur, want) => (want === "toggle" || want == null ? !cur : !!want);
 
 /** Actor from { tokenId } (token on the viewed scene), { actorId } (e.g. a party member off-scene), or the selection. */
 function actorFrom(params) {
@@ -78,7 +77,7 @@ async function getDoc(uuid, name, collection) {
   return null;
 }
 
-export const ACTIONS = {
+const CORE_ACTIONS = {
   // ---- state ----------------------------------------------------------------
   "state.get": (_p, bridge) => {
     const full = build(ALL_KEYS);
@@ -245,34 +244,6 @@ export const ACTIONS = {
     let summary = {};
     try { summary = adapter.rollSummary(result, part); } catch (e) { console.warn("Touch Deck | could not summarize roll", e); }
     return { ok: true, ...summary };
-  },
-  /**
-   * Apply damage (or healing). Recipients: explicit `tokenIds` (viewed scene) and/or `uuids` (token or
-   * actor uuids, e.g. a dnd5e roll's own targets), else the GM's current targets. `parts` from a damage
-   * roll keep the damage types so resistances apply; otherwise `amount` is used. multiplier: 0.5 half, 2 double.
-   */
-  "targets.damage": async ({ tokenIds, uuids, amount, parts, multiplier = 1, heal = false }) => {
-    const explicit = (Array.isArray(tokenIds) && tokenIds.length) || (Array.isArray(uuids) && uuids.length);
-    const recipients = explicit ? damageRecipients(tokenIds, uuids) : [...game.user.targets].filter((t) => t.actor).map((t) => ({ actor: t.actor, token: t, name: t.name, tokenId: t.id }));
-    if (!explicit && !recipients.length) throw new ActionError("NO_TARGETS", "Target a token first");
-    const m = Number(multiplier);
-    if (!Number.isFinite(m) || m < 0 || m > 4) throw new ActionError("BAD_PARAMS", "multiplier must be between 0 and 4");
-    const cleanParts = Array.isArray(parts)
-      ? parts.filter((x) => Number.isFinite(Number(x?.total))).slice(0, 20).map((x) => ({
-          total: Number(x.total), type: typeof x.type === "string" ? x.type : null,
-          properties: Array.isArray(x.properties) ? x.properties.filter((s) => typeof s === "string").slice(0, 10) : [],
-        }))
-      : null;
-    const total = cleanParts?.length ? cleanParts.reduce((n, x) => n + x.total, 0) : Number(amount);
-    if (!Number.isFinite(total) || total === 0) throw new ActionError("BAD_PARAMS", "Nothing to apply");
-    const adapter = getAdapter();
-    const applied = [];
-    for (const r of recipients.slice(0, 20)) {
-      const hp = await adapter.applyDamage(r.actor, r.token, { total, parts: cleanParts, multiplier: m, heal: !!heal });
-      applied.push({ tokenId: r.tokenId, name: r.name, hp });
-    }
-    if (!applied.length) throw new ActionError("NO_TARGETS", "None of those tokens could be found");
-    return { applied, total: Math.floor(Math.abs(total) * m) };
   },
   "roll.formula": async ({ formula, flavor, tokenId, rollMode }) => {
     need(formula, "formula");
@@ -580,48 +551,6 @@ export const ACTIONS = {
   "break.end": () => setBreak(false),
 };
 
-/**
- * Who `targets.damage` hits: tokens on the viewed scene by id, plus token/actor uuids (a dnd5e roll's
- * own targets may be a linked actor's uuid, or a token on another scene). De-duplicated by actor.
- */
-function damageRecipients(tokenIds = [], uuids = []) {
-  const out = [];
-  const seen = new Set();
-  const push = (actor, token, name) => {
-    if (!actor) return;
-    const key = token?.id ? `t:${token.id}` : `a:${actor.uuid ?? actor.id}`;
-    if (seen.has(key)) return;
-    seen.add(key);
-    out.push({ actor, token: token ?? null, name: name ?? token?.name ?? actor.name, tokenId: token?.id ?? null });
-  };
-  for (const id of (Array.isArray(tokenIds) ? tokenIds : []).slice(0, 20)) {
-    if (typeof id !== "string") continue;
-    const t = canvas.tokens.get(id);
-    if (t?.actor) push(t.actor, t);
-  }
-  const sync = globalThis.fromUuidSync;
-  for (const uuid of (Array.isArray(uuids) ? uuids : []).slice(0, 20)) {
-    if (typeof uuid !== "string" || !/^(Scene|Actor|Compendium)\./.test(uuid)) continue;
-    // A token on the viewed scene first (its placeable carries the right synthetic actor).
-    const tm = uuid.match(/(?:^|\.)Token\.([^.]+)/);
-    const onCanvas = tm ? canvas.tokens.get(tm[1]) : null;
-    if (onCanvas?.actor) { push(onCanvas.actor, onCanvas); continue; }
-    let doc = null;
-    try { doc = sync?.(uuid) ?? null; } catch { doc = null; }
-    if (!doc) {
-      const am = uuid.match(/^Actor\.([^.]+)$/);
-      doc = am ? game.actors.get(am[1]) : null;
-    }
-    if (!doc) continue;
-    if (doc.documentName === "Token") { push(doc.actor, doc.object ?? null, doc.name); continue; }
-    const actor = doc.documentName === "Actor" ? doc : doc.actor;
-    if (!actor) continue;
-    const token = actor.token?.object ?? canvas.tokens.placeables.find((t) => t.actor?.id === actor.id && t.document?.actorLink) ?? null;
-    push(actor, token);
-  }
-  return out;
-}
-
 /** Token documents from ids, else the selection. Throws when there are none. */
 function selectedDocs(tokenIds) {
   const docs = Array.isArray(tokenIds) && tokenIds.length
@@ -630,6 +559,9 @@ function selectedDocs(tokenIds) {
   if (!docs.length) throw new ActionError("NO_TOKEN", "Select a token first");
   return docs;
 }
+
+/** Every action the deck can call. Feature registries live in their own files. */
+export const ACTIONS = { ...CORE_ACTIONS, ...DAMAGE_ACTIONS, ...SEQUENCE_ACTIONS, ...SETUP_ACTIONS, ...TABLE_ACTIONS };
 
 /** Run an action; always resolves to a protocol response body. */
 export async function dispatch(action, params, bridge) {

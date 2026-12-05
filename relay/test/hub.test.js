@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { WebSocketServer, WebSocket } from "ws";
 import { createAuth } from "../src/auth.js";
-import { createHub } from "../src/hub.js";
+import { createHub, LONG_ACTIONS } from "../src/hub.js";
 import { DEFAULT_DECKS } from "../src/decks.js";
 
 let server, url, auth;
@@ -90,6 +90,17 @@ test("deck request round-trips through the bridge; events broadcast", async () =
   // Timeout when bridge never answers
   deck.send({ kind: "req", id: 3, action: "slow.thing" });
   assert.equal((await deck.next((m) => m.id === 3)).error.code, "TIMEOUT");
+  await bridge.next((m) => m.kind === "req" && m.action === "slow.thing");
+
+  // A long action (a sequence with waits) gets its own budget, well past the 300 ms base timeout.
+  assert.ok(LONG_ACTIONS["sequence.run"] > 300);
+  deck.send({ kind: "req", id: 30, action: "sequence.run", params: { steps: [] } });
+  const longReq = await bridge.next((m) => m.kind === "req" && m.action === "sequence.run");
+  await new Promise((r) => setTimeout(r, 700));
+  bridge.send({ kind: "res", id: longReq.id, ok: true, data: { ok: true, completed: 2, total: 2 } });
+  const longRes = await deck.next((m) => m.id === 30);
+  assert.equal(longRes.ok, true, "not TIMEOUT");
+  assert.equal(longRes.data.completed, 2);
 
   // Deck layout save with optimistic revision check
   deck.send({ kind: "req", id: 4, action: "deck.get" });

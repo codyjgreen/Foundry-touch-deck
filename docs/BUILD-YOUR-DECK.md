@@ -33,7 +33,7 @@ These parts read your world directly. There is nothing to build.
 | **Token** tab | The token you select in Foundry: HP, AC, saves, skills, attacks, conditions, damage and heal. If nothing is selected, a list of tokens on the scene to pick from. The combat tracker sits next to it. |
 | **Party** tab | Your player characters with HP, AC and passives. Party rolls, roll tables, Pause. |
 | **Rolls** tab | Every roll made in Foundry, newest first, plus a dice tray. |
-| **Scene** tab | Doors, lights, darkness, playlists, ambient sounds, scenes. Every door and light on the map is listed even if you never named them. |
+| **Scene** tab | Moods, doors, lights, darkness, playlists, ambient sounds, scenes. Every door and light on the map is listed even if you never named them. |
 | **Journals** tab | Search and read every journal. Show pages to players. |
 | **Deck** tab, **All macros** page | Every macro in your world, searchable. One tap runs it. |
 | Bottom bar | Four starter keys (Prev, Next Turn, Snuff all, Lights on). Or your own Foundry macro hotbar. |
@@ -235,6 +235,7 @@ These keys have it ticked to start with:
 - Activate a scene
 - Stop all audio
 - Every light on or off, when it turns lights **off**
+- Several actions in order, when any of its steps is one of the above
 
 You can untick it on these too, if you like.
 
@@ -255,8 +256,58 @@ Many keys show what's true in Foundry right now:
 | Stop all audio | A note symbol while anything is playing. |
 | Token key | The portrait, an HP bar, lit when selected, "Turn" when it's their turn. |
 | Region behavior | Lit when the behavior is on. |
+| Several actions in order | How many steps it has ("4 steps"). **Missing** if any step can't find what it points at. |
+| Apply a mood | Lit with an "Active" tag when the scene matches the mood. A thinner ring and "Partly showing" when only some of it matches. |
 
 A key with a dashed border and a **Missing** tag can't find what it points at. Maybe the playlist was renamed, the macro deleted, or the token or light group isn't on the scene you're viewing. Edit the key and pick the item again.
+
+### Keys that do several things (Sequence)
+
+One key can do a whole list of things in order: dim the lights, start the battle music, roll initiative, show a handout. Pick **Several actions in order** under **What it does**.
+
+1. Tap **Add step**. Each step is a card with its own **What it does** menu, picker and settings, just like a normal key. Most actions can be a step; a sequence can't hold another sequence or a mood.
+2. **Wait before this step** pauses before that step, up to 10 seconds. Use it to let a door animation or a sound play out.
+3. Use the arrows on a card to move it earlier or later, the pencil to open or close it, and the bin to remove it. Up to 20 steps.
+4. **Stop if a step fails** (on by default) skips the rest when one step fails, for example because a light group isn't on this scene. Untick it to run every step anyway.
+5. **Try it** runs the whole list now.
+
+When the key runs you see "4 of 4 steps done", or "Stopped at step 3: …" with the reason. If one of the steps is a **Secret party roll**, the results panel opens as usual. Roll steps use the header's Adv / Dis and Who sees it settings, like single roll keys. The whole sequence must finish within a minute.
+
+Four actions are made for sequences and moods, because they set things to an exact state instead of toggling. Running them twice changes nothing, and nothing that is already playing restarts:
+
+| Action | Does |
+|---|---|
+| **Lights exactly as they are now** | Tap **Use what's on now** to record which lights are lit. The key turns those on and, with **Turn every other light off**, the rest off. For one scene. |
+| **Ambient sounds exactly as now** | The same for ambient sounds. |
+| **Play only these tracks** | Tap **Use what's on now** to record what's playing. **Stop everything else** stops other playlists and tracks. |
+| **Weather exactly as now (FXMaster)** | Records the running weather presets; the key starts the missing ones and stops the others. |
+
+### Moods
+
+A mood is a saved look and sound for a scene: darkness, which lights are on, ambient sounds, music, weather, an effect and a handout. One tap brings it all back. Moods are on the **Scene** tab under **Moods**.
+
+**Capture the scene as it is.** Set the scene up in Foundry the way you like it, then tap **Capture current mood**. Give it a name and untick anything it should leave alone (Darkness, Which lights are on, Ambient sounds, Music playing now, Weather, Link to this scene). Tap **Save mood**.
+
+**Apply it.** Tap the mood's card. A card that matches the scene right now shows an **Active** tag; "Partly" means only some of it matches. Weather, the effect and the journal aren't compared.
+
+**Edit it.** Tap **Edit** on the card. Each part can be **Leave alone** or **Set**:
+
+| Part | Set to |
+|---|---|
+| Scene | Linked to one scene. Tick **Switch to this scene first** to view that scene on the GM screen before the rest (players stay where they are). |
+| Darkness | A level. |
+| Lights | **Exactly as recorded** (tap **Record lights now**), and/or each light group or area On or Off. |
+| Ambient sounds | Tap **Record ambient sounds now**. |
+| Music | Whole playlists or single tracks, and **Stop everything else**. Tracks already playing keep playing. |
+| Weather | FXMaster presets. Only shown with FXMaster. |
+| Effect | A Sequencer effect path, in the middle of the map or on the selected token, kept running if you like. The mood's previous effect stops first. Only shown with Sequencer. |
+| Journal | A journal or page to show the players. |
+
+**Try it** applies the mood without saving. **Hold: delete mood** deletes it; its keys then show **Missing**.
+
+**Make it a key.** Tap **Make key** on the card to add a key to the deck page you last had open, or pick **Apply a mood** in the key editor. Mood keys also work inside other pages and the pinned hotbar.
+
+Lights and ambient sounds are recorded by id, so they belong to the mood's scene. On another scene a mood still sets darkness, light groups, music, weather, the effect and the journal, and skips the rest, unless it switches to its own scene first. Moods are saved with your layout and travel with **Export layout**.
 
 ### Layouts are shared
 
@@ -276,6 +327,7 @@ This is the full list from the **What it does** menu. "Selected token" always me
 | **Run a macro** | Anything the deck can't do by itself. See [Macros](#6-macros). | Pick a macro from the list, or type its **Macro name**. Typing a name unlinks the macro you picked, so the key runs the name you typed. |
 | **Show a journal to players** | Handouts, maps, a recap. | **Journal name** (exact name of the journal). **Pop it open for players**: Yes or No. It shows the whole journal. |
 | **Activate a scene** | Moving the players to the next map. Needs a hold. | **Scene name** (exact). |
+| **Several actions in order** | One key for a whole routine. See [Keys that do several things](#keys-that-do-several-things-sequence). | The steps. |
 
 ### Combat
 
@@ -328,6 +380,8 @@ When a **Secret party roll** key finishes, a panel opens with every character's 
 | **Doors by tag** | Opening the portcullis, locking every cell. | **Tag**: a Tagger tag on the doors. **Set to**: Open, Closed or Locked. Needs Tagger. |
 | **Trigger a tile (Monk's Active Tiles)** | Traps, teleporters, scripted events. | Pick a tile from the scene. Needs Monk's Active Tiles. |
 | **Region behavior on or off** | Turning a region's effect on or off. | Pick from the list of regions and their behaviors ("Region · Behavior", with whether it's on now). **Disable**: Toggle, On or Off. |
+| **Apply a mood** | A saved look and sound. See [Moods](#moods). | Pick a mood. |
+| **Lights exactly as they are now** | A step for sequences: exactly these lights on. | **Use what's on now**. **Turn every other light off**: Yes or No. |
 
 Light, area, door, tile and region keys work on the scene you are **viewing** in Foundry. Their lists show what's on that scene, so view the right scene before you make the key.
 
@@ -336,10 +390,13 @@ Light, area, door, tile and region keys work on the scene you are **viewing** in
 | Action | Use it for | Asks for |
 |---|---|---|
 | **Play or stop a playlist** | Music and ambience. | Pick a playlist. **Play**: Toggle, On or Off. |
+| **Play only these tracks** | Switching music without restarting what's already playing. | **Use what's on now**. **Stop everything else**: Yes or No. |
+| **Ambient sounds exactly as now** | A step for sequences: exactly these ambient sounds on. | **Use what's on now**. **Turn every other ambient sound off**: Yes or No. |
 | **Stop all audio** | Silence. Needs a hold. | Nothing. |
 | **Play an effect (Sequencer)** | A fireball, a heal glow, a sound effect. | **Effect path**, **Play on**: Selected token or Targets. **Scale**. Needs Sequencer and an effects pack such as JB2A. |
 | **Stop lingering effects** | Clearing effects that stay on the map. | Nothing. |
 | **Weather preset on or off (FXMaster)** | Rain, fog, snow on the scene. Several presets can run at once. | Pick a preset from the list. Needs FXMaster. |
+| **Weather exactly as now (FXMaster)** | A step for sequences and moods: exactly these presets. | **Use what's on now**. Needs FXMaster. |
 | **Clear all weather (FXMaster)** | Stopping every weather effect on the scene. | Nothing. Needs FXMaster. |
 
 The FXMaster keys only appear in the menu when FXMaster is active.
@@ -549,7 +606,7 @@ None of these are required. Each feature appears only when its module is active 
 
 ## 11. Back up and share your layout
 
-Your whole deck (every page and the pinned hotbar) can be saved to a file.
+Your whole deck (every page, the pinned hotbar and your moods) can be saved to a file.
 
 ### Export (back up)
 
@@ -563,8 +620,8 @@ Do this before big changes, and keep a copy somewhere safe.
 1. Tap **Edit deck**, then **Import layout**.
 2. Choose a layout file.
 3. The deck asks what to do:
-   - **Add pages** adds the file's pages after yours. Your pinned hotbar stays as it is.
-   - **Replace deck** swaps your pages for the file's pages. If the file has a pinned hotbar, that's replaced too.
+   - **Add pages** adds the file's pages after yours, and any of its moods you don't have yet. Your pinned hotbar stays as it is.
+   - **Replace deck** swaps your pages and moods for the file's. If the file has a pinned hotbar, that's replaced too.
    - **Cancel** does nothing.
 
 Made a mistake? Tap **Undo**.
@@ -578,7 +635,7 @@ Two starter files come with this guide. Import them with **Add pages**:
 
 ### Sharing with other GMs
 
-A layout file works in another world, but keys that point at your world's things won't find them there. Macro, playlist, tile, table and token keys will show **Missing** until the other GM picks their own. Combat, darkness, dice and condition keys work anywhere.
+A layout file works in another world, but keys that point at your world's things won't find them there. Macro, playlist, tile, table and token keys will show **Missing** until the other GM picks their own. Moods keep their darkness, but their lights, sounds and music need recording again. Combat, darkness, dice and condition keys work anywhere.
 
 ---
 
@@ -612,7 +669,7 @@ Setup: the boss token is on the scene. A boss playlist. Optional: Sequencer, a l
 | (boss name) | Token key | Pick the boss token. Shows its HP. |
 | Boss music | Play or stop a playlist | Pick the playlist |
 | Lair lights | Light group on or off | Your group name, Toggle |
-| Phase 2 | Set darkness | 75%, Fade slowly |
+| Phase 2 | Several actions in order | Set darkness 75%, then **Play only these tracks** (the phase 2 track), then **Play an effect** |
 | Roar | Run a macro | A macro that plays a sound or posts text |
 | Blast | Play an effect | Easiest: **Key** in Scene > Effects, with On targets |
 | Next | Next turn | |
@@ -629,18 +686,19 @@ Setup: a recap journal, an intro playlist, a lobby scene.
 | Pause | Pause or resume the game | Toggle |
 | Wake up | Secret party roll | Skill, `prc` (or any check you like) |
 | Stop audio | Stop all audio | (needs a hold) |
+| Start session | Several actions in order | Activate the lobby scene, play the intro music, wait 3 s, show the recap (needs a hold, because activating does) |
 
 ### Tavern or town scene page
 
 Setup: a tavern playlist, a handout journal, a rumours table. Optional: a light group on the hearth.
 
-Fastest start: view the scene in Foundry and tap **Page from this scene**. Then add:
+Fastest start: view the scene in Foundry and tap **Page from this scene**. Then set the tavern up for the evening (hearth lit, darkness, music) and capture it as a mood under **Scene > Moods**. Then add:
 
 | Key | Action | Settings |
 |---|---|---|
 | Tavern music | Play or stop a playlist | Pick the playlist |
 | Hearth | Light group on or off | `Hearth`, Toggle |
-| Evening | Set darkness | 40%, Fade slowly |
+| Evening | Apply a mood | Your evening mood (darkness, hearth, music in one tap) |
 | Menu | Show a journal to players | Your handout's name |
 | Rumour | Roll a table | Your rumours table, GM only |
 | (barkeep) | Token key | Pick the NPC token |
@@ -675,7 +733,7 @@ Setup: travel music, a random encounter table, an overworld scene. Optional: FXM
 | Weather | Roll a formula | `1d20`, label "Weather", GM only |
 | Encounter | Roll a table | Your encounter table |
 
-With FXMaster, add **Weather preset on or off** keys (Rain, Fog...) and a **Clear all weather** key.
+With FXMaster, add **Weather preset on or off** keys (Rain, Fog...) and a **Clear all weather** key. Better still, make **Day** and **Night** moods: each sets darkness, the right music and its weather in one tap.
 
 ### Stealth and heist page
 

@@ -75,6 +75,11 @@ export async function playEffect({ file, preset, sound, at = "selected", x, y, s
   let locations;
   if (at === "target") locations = [...game.user.targets];
   else if (at === "point") locations = [{ x: Number(x), y: Number(y) }];
+  else if (at === "center") {
+    // Middle of the scene's map area (moods use this so no token needs to be selected).
+    const r = canvas.dimensions?.sceneRect ?? { x: 0, y: 0, width: canvas.dimensions?.width ?? 0, height: canvas.dimensions?.height ?? 0 };
+    locations = [{ x: r.x + r.width / 2, y: r.y + r.height / 2 }];
+  }
   else locations = canvas.tokens.controlled;
   if (!locations.length) throw new Error(at === "target" ? "No targets" : "Select a token first");
   const seq = new Sequence();
@@ -166,6 +171,23 @@ export async function toggleWeather(name) {
   if (!api?.presets) throw new Error("FXMaster is not active");
   await api.presets.toggle(name);
   return weatherState();
+}
+/**
+ * Make exactly `names` run on the viewed scene: toggle only the difference against what is active,
+ * so presets that are already running keep running (no restart). Unknown names are reported.
+ */
+export async function setWeather(names) {
+  const api = fxApi();
+  if (!api?.presets) throw new Error("FXMaster is not active");
+  const before = await weatherState();
+  const valid = new Set(before.presets.map((p) => p.name));
+  const want = new Set(names.filter((n) => valid.has(n)));
+  const active = new Set(before.active);
+  const toggled = [];
+  for (const n of want) if (!active.has(n)) { await api.presets.toggle(n); toggled.push(n); }
+  for (const n of active) if (!want.has(n)) { await api.presets.toggle(n); toggled.push(n); }
+  const after = toggled.length ? await weatherState() : before;
+  return { ...after, toggled, unknown: names.filter((n) => !valid.has(n)) };
 }
 export async function stopWeather() {
   const api = fxApi();

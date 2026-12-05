@@ -76,8 +76,15 @@ export function connect(onStatus) {
   };
 }
 
+/**
+ * Actions the relay gives a longer budget (relay/src/hub.js LONG_ACTIONS). We wait 2 s more than the
+ * relay so its TIMEOUT (a clearer message) arrives before ours.
+ */
+export const LONG_ACTIONS = { "damage.prepare": 30_000, "sequence.run": 70_000, "setup.inspect": 15_000, "party.rest": 30_000 };
+const timeoutFor = (action) => (Object.hasOwn(LONG_ACTIONS, action) ? LONG_ACTIONS[action] + 2000 : 10_000);
+
 /** Send an action; resolves with `data` or rejects with Error{code}. */
-export function request(action, params = {}, { timeout = 10_000 } = {}) {
+export function request(action, params = {}, { timeout = timeoutFor(action) } = {}) {
   return new Promise((resolve, reject) => {
     if (!ws || ws.readyState !== 1) return reject(Object.assign(new Error("Not connected"), { code: "DISCONNECTED" }));
     const id = ++seq;

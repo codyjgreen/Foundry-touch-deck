@@ -94,6 +94,10 @@ export function install() {
   };
   tokenActor.appliedEffects = [];
 
+  // A second, hidden scene: viewing it draws a "new canvas" a moment later (canvasReady), like Foundry.
+  const scene2 = new Doc("Scene", { id: "scene2", name: "Tavern", navigation: false, active: false, environment: { darknessLevel: 0 } });
+  const sceneViews = [];
+  scene2.view = async () => { sceneViews.push("scene2"); setTimeout(() => { sceneViews.push("canvasReady"); Hooks.callAll("canvasReady", globalThis.canvas); }, 80); };
   const scene = new Doc("Scene", { id: "scene1", name: "Goblin Cave", navName: "", navigation: true, active: true, environment: { darknessLevel: 0.2 }, grid: { units: "ft" }, thumb: "thumbs/cave.webp" });
   const wall = (id, door, ds, c, tags) => new Doc("Wall", { id, door, ds, c, flags: tags ? { "foundry-touch-deck": { group: tags } } : {} }, scene);
   scene.walls = new Collection([
@@ -113,8 +117,10 @@ export function install() {
   region.behaviors = new Collection([new Doc("RegionBehavior", { id: "b1", name: "Teleport", type: "teleportToken", disabled: false }, region)]);
   scene.regions = new Collection([region]);
   scene.notes = new Collection([new Doc("Note", { id: "n1", x: 950, y: 950, text: "Throne Room" }, scene)]);
+  const embedUpdates = []; // [type, ids] per updateEmbeddedDocuments call (sequence setters batch into one)
   scene.updateEmbeddedDocuments = async (type, updates) => {
-    const coll = { Wall: scene.walls, AmbientLight: scene.lights }[type];
+    embedUpdates.push([type, updates.map((u) => u._id)]);
+    const coll = { Wall: scene.walls, AmbientLight: scene.lights, AmbientSound: scene.sounds }[type];
     for (const u of updates) { const { _id, ...rest } = u; await coll.get(_id).update(rest); }
   };
   const tileTriggers = [];
@@ -137,6 +143,23 @@ export function install() {
   playlist.sounds = new Collection([new Doc("PlaylistSound", { id: "ps1", name: "Drums", playing: false }, playlist)]);
   playlist.playAll = async () => { playlist.playing = true; Hooks.callAll("updatePlaylist", playlist, {}); };
   playlist.stopAll = async () => { playlist.playing = false; Hooks.callAll("updatePlaylist", playlist, {}); };
+  // A second playlist with per-track play/stop, for audio.only. Every call is logged.
+  const audioCalls = [];
+  const tavern = new Doc("Playlist", { id: "pl2", name: "Tavern", playing: false });
+  tavern.sounds = new Collection([
+    new Doc("PlaylistSound", { id: "ts1", name: "Fiddle", playing: false }, tavern),
+    new Doc("PlaylistSound", { id: "ts2", name: "Chatter", playing: false }, tavern),
+  ]);
+  const syncPlaying = (p) => { p.playing = p.sounds.some((t) => t.playing); Hooks.callAll("updatePlaylist", p, {}); };
+  for (const p of [playlist, tavern]) {
+    p.playSound = async (snd) => { audioCalls.push(["play", p.id, snd.id]); snd.playing = true; syncPlaying(p); };
+    p.stopSound = async (snd) => { audioCalls.push(["stop", p.id, snd.id]); snd.playing = false; syncPlaying(p); };
+  }
+  tavern.playAll = async () => { audioCalls.push(["playAll", "pl2"]); for (const t of tavern.sounds) t.playing = true; syncPlaying(tavern); };
+  tavern.stopAll = async () => { audioCalls.push(["stopAll", "pl2"]); for (const t of tavern.sounds) t.playing = false; syncPlaying(tavern); };
+  const battlePlayAll = playlist.playAll, battleStopAll = playlist.stopAll;
+  playlist.playAll = async () => { audioCalls.push(["playAll", "pl1"]); return battlePlayAll(); };
+  playlist.stopAll = async () => { audioCalls.push(["stopAll", "pl1"]); return battleStopAll(); };
 
   // DFReds Convenient Effects: installed but inactive until a test switches it on.
   const dfredsCalls = [];
@@ -329,11 +352,11 @@ export function install() {
       get: (m, k) => settings.get(k),
       set: (m, k, v) => settings.set(k, v),
     },
-    scenes: new Collection([scene]),
+    scenes: new Collection([scene, scene2]),
     combat,
     macros: new Collection([macro]),
     messages,
-    playlists: Object.defineProperty(new Collection([playlist]), "playing", { get() { return this.filter((p) => p.playing); } }),
+    playlists: Object.defineProperty(new Collection([playlist, tavern]), "playing", { get() { return this.filter((p) => p.playing); } }),
     journal: new Collection([journal]),
   };
   g.canvas = {
@@ -366,5 +389,6 @@ export function install() {
     async play() { log("sequence", this.steps.map((s) => `${s.kind}:${s.file}`)); }
   };
   const mods = { fxmaster, sequencer: sequencerMod, itemPiles: itemPilesMod, tokenBar: tokenBarMod, breakTime: breakMod };
-  return { settings, rolls, shown, macroRuns, tileTriggers, scene, token, tokenActor, pc, combat, created, dfreds, dfredsCalls, mods, modCalls, pileState };
+  scene.view = async () => { sceneViews.push("scene1"); };
+  return { embedUpdates, audioCalls, tavern, playlist, sceneViews, settings, rolls, shown, macroRuns, tileTriggers, scene, token, tokenActor, pc, combat, created, dfreds, dfredsCalls, mods, modCalls, pileState };
 }

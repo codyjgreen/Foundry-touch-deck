@@ -6,6 +6,9 @@
 // that fills the listed params in one tap. A text field with `clears` unlinks a picked id when typed in.
 // Several entries may share an action: `id` tells them apart and `match(params)` says which one a key is
 // (e.g. light.group with kind "area"). `cap` hides an entry unless that module is active.
+// `editor: "sequence"` swaps the fields for the step editor. `local: true` runs in the deck, not the module
+// (a mood key is compiled into sequence.run). `capture` names a "Use what's on now" button that fills the
+// params from Foundry's current state (lights, ambient, audio, weather).
 
 const ROLL_MODE = { key: "rollMode", label: "Who sees it", type: "select", options: [["", "Header setting"], ["public", "Everyone"], ["gm", "GM only"], ["blind", "Blind"], ["self", "Only me"]] };
 const KIND = { key: "kind", label: "Roll type", type: "select", options: [["skill", "Skill"], ["ability", "Ability check"], ["save", "Saving throw"]] };
@@ -17,6 +20,7 @@ export const CATALOG = [
     fields: [{ key: "name", label: "Macro name (typing unlinks the picked macro)", type: "text", clears: ["id"] }] },
   { group: "Game", action: "journal.show", label: "Show a journal to players", params: { name: "", force: true },
     fields: [{ key: "name", label: "Journal name", type: "text" }, { key: "force", label: "Pop it open for players", type: "bool" }] },
+  { group: "Game", action: "sequence.run", label: "Several actions in order", params: { steps: [], stopOnError: true }, editor: "sequence" },
   { group: "Game", action: "scene.activate", label: "Activate a scene", params: { name: "" },
     fields: [{ key: "name", label: "Scene name", type: "text" }] },
 
@@ -54,6 +58,9 @@ export const CATALOG = [
     fields: [{ key: "on", label: "Turn lights on", type: "bool" }] },
   { group: "Scene", action: "scene.darkness", label: "Set darkness", params: { value: 1, animate: true },
     fields: [{ key: "value", label: "Darkness", type: "range" }, { key: "animate", label: "Fade slowly", type: "bool" }] },
+  { group: "Scene", action: "mood.apply", label: "Apply a mood", params: { moodId: "" }, picker: "mood", local: true },
+  { group: "Scene", action: "light.set", label: "Lights exactly as they are now", params: { on: [], exact: true }, capture: "lights",
+    fields: [{ key: "exact", label: "Turn every other light off", type: "bool" }] },
   { group: "Scene", action: "door.group", label: "Doors by tag", params: { tag: "", state: "open" },
     fields: [{ key: "tag", label: "Tag", type: "text" }, { key: "state", label: "Set to", type: "select", options: [["open", "Open"], ["closed", "Closed"], ["locked", "Locked"]] }] },
   { group: "Scene", action: "tile.trigger", label: "Trigger a tile (Monk's Active Tiles)", params: { tileId: "" }, picker: "tile" },
@@ -62,11 +69,16 @@ export const CATALOG = [
 
   { group: "Sound and effects", action: "audio.playlist", label: "Play or stop a playlist", params: { name: "", play: "toggle" }, picker: "playlist",
     fields: [{ key: "play", label: "Play", type: "toggle3" }] },
+  { group: "Sound and effects", action: "audio.only", label: "Play only these tracks", params: { tracks: [], playlists: [], stopOthers: true }, capture: "audio",
+    fields: [{ key: "stopOthers", label: "Stop everything else", type: "bool" }] },
+  { group: "Sound and effects", action: "audio.ambientSet", label: "Ambient sounds exactly as now", params: { on: [], exact: true }, capture: "ambient",
+    fields: [{ key: "exact", label: "Turn every other ambient sound off", type: "bool" }] },
   { group: "Sound and effects", action: "audio.stopAll", label: "Stop all audio", params: {} },
   { group: "Sound and effects", action: "fx.play", label: "Play an effect (Sequencer)", params: { file: "jb2a.explosion.01.orange", at: "selected", scale: 1 },
     fields: [{ key: "file", label: "Effect path", type: "text" }, { key: "at", label: "Play on", type: "select", options: [["selected", "Selected token"], ["target", "Targets"]] }, { key: "scale", label: "Scale", type: "number" }] },
   { group: "Sound and effects", action: "fx.stop", label: "Stop lingering effects", params: {} },
   { group: "Sound and effects", action: "weather.toggle", label: "Weather preset on or off (FXMaster)", params: { name: "" }, picker: "weather", cap: "fxmaster" },
+  { group: "Sound and effects", action: "weather.set", label: "Weather exactly as now (FXMaster)", params: { presets: [] }, capture: "weather", cap: "fxmaster" },
   { group: "Sound and effects", action: "weather.stop", label: "Clear all weather (FXMaster)", params: {}, cap: "fxmaster" },
 ];
 export const entryId = (c) => c.id ?? c.action;

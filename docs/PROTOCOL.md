@@ -15,8 +15,18 @@ Close codes: `4001` means auth is missing or invalid, `4003` means the credentia
 ## Requests and responses
 Deck → relay: `{kind:"req", id, action, params}`.
 
-- The relay handles `deck.get`, `deck.save {doc}` (optimistic `rev` check; a mismatch returns `CONFLICT`) and `relay.info` itself.
+- The relay handles `deck.get`, `deck.save {doc}` (optimistic `rev` check; a mismatch returns `CONFLICT`; a malformed layout returns `INVALID_DECKS`; over 512 KB returns `TOO_LARGE`) and `relay.info` itself.
 - It forwards every other action to the bridge with a prefixed id and replies `BRIDGE_OFFLINE` if no bridge is connected, or `TIMEOUT` after 8 s.
+- Long actions get a longer budget (`LONG_ACTIONS` in `relay/src/hub.js`): `sequence.run` 70 s, `damage.prepare` 30 s, `party.rest` 30 s, `setup.inspect` 15 s. The web app waits 2 s longer than the relay for each, so the relay's `TIMEOUT` arrives first.
+
+## Deck layout (`deck.get` / `deck.save`)
+`{rev, hotbar: [button], pages: [{id, name, columns, buttons: [button], source?, scenes?: [sceneId], sceneNames?: [name]}], moods?: [mood]}`.
+A button is `{id, label, icon, color, action, params, hold?}`. The relay checks the shape: `pages[].scenes` and `sceneNames` must be string lists, and `moods` a list of objects with a unique string `id` and a `name`.
+
+A mood (the module never sees these; the deck compiles them, see `mood.apply` below):
+`{id, name, icon, color, sceneId|null, sceneName, switchScene?, darkness|null, lightsOn:[lightId]|null, lightGroups:[{group, kind, on}], ambientOn:[soundId]|null, audio:{tracks:[{playlistId, soundId, name}], playlists:[{playlistId, name}], stopOthers}|null, weather:{presets:[name]}|null, fx:{file, at:"center"|"selected", scale, persist}|null, journal:{uuid, name}|null}`. `null` means "leave this alone".
+
+Deck-only actions (handled in the web app, never sent as such): `mood.apply {moodId}` is compiled into one `sequence.run` with `stopOnError:false`, in this order: `scene.view` (only when `switchScene` and another scene is viewed) → `scene.darkness` → `light.set {on: lightsOn, exact:true}` and one `light.group` per light group → `audio.ambientSet {on: ambientOn, exact:true}` → `audio.only` → `weather.set` → `fx.stop {name:"ftd-mood"}` then `fx.play {…, name:"ftd-mood"}` → `journal.show`. Light and ambient ids are skipped when the mood is linked to a different scene than the one viewed (unless it switches).
 
 Response: `{kind:"res", id, ok:true, data}` or `{kind:"res", id, ok:false, error:{code, message}}`.
 
@@ -82,7 +92,7 @@ State keys: `world, system, foundry, capabilities, scene, scenes, tokens, select
 | `journal.page` | `{uuid}` → `{uuid, name, type, html, src, entryUuid, entryName, pages[]}` |
 | `journal.show` | `{uuid \| name, force?}` |
 | `macro.execute` | `{id \| name, args?}`: `args` keys are also spread into the macro scope |
-| `fx.play` | `{file \| preset \| sound, sound?, at: selected\|target\|point, x?, y?, scale?, name?, persist?, duration?}` (Sequencer). A database sound (or `sound` alone) just plays, no token needed; `sound` with an effect plays alongside it |
+| `fx.play` | `{file \| preset \| sound, sound?, at: selected\|target\|point\|center, x?, y?, scale?, name?, persist?, duration?}` (Sequencer). `center` = the middle of the scene's map area. A database sound (or `sound` alone) just plays, no token needed; `sound` with an effect plays alongside it |
 | `fx.search` | `{query, limit? = 60, under?}` → `{total, results: [{path, sound}], roots}`: Sequencer database (JB2A, psfx…) paths matching every word, shortest first |
 | `weather.list` | → `{presets: [{name, label}], active: [names]}` (FXMaster) |
 | `weather.toggle` | `{name}` → same as `weather.list` |
@@ -98,3 +108,8 @@ State keys: `world, system, foundry, capabilities, scene, scenes, tokens, select
 | `table.roll` | `{tableId, rollMode? = "gm"}` → `{table, total, results: [text]}` |
 | `game.pause` | `{paused: true\|false\|"toggle"}` → `{paused}` (broadcast to all clients) |
 | `actor.hp` / `actor.statblock` | also accept `{actorId}` instead of `tokenId`, for PCs not on the viewed scene |
+| `sequence.run` | `{steps: [{action, params, delayMs?}], stopOnError? = true}` → `{ok, completed, total, stopped, results: [{action, ok, data?, error?}]}`. 1–20 steps; `delayMs` 0–10000 is a wait before that step; 60 s budget for the whole run. Every step is checked before any runs: nested `sequence.run`, `state.get`, `debug.stats`, `ping` and unknown actions are `BAD_PARAMS`. After a `scene.view` to another scene the next step waits for that scene's canvas (up to 10 s). `data` over 2 KB is dropped from `results` |
+| `light.set` | `{on?: [lightId], off?: [lightId], exact? = false}` → `{changed, missing, lit}`. With `exact`, every light not in `on` is turned off. One update, only for lights that differ; running it twice changes nothing |
+| `audio.ambientSet` | `{on?: [soundId], off?: [soundId], exact? = false}` → `{changed, missing}`: ambient sounds on the viewed scene, like `light.set` |
+| `audio.only` | `{tracks?: [{playlistId, soundId, name?}], playlists?: [{playlistId, name?}], stopOthers? = true}` → `{started, stopped, missing}`. Starts what isn't playing yet (never restarts a playing track); with `stopOthers`, stops every other playlist and the other tracks of a playlist named only by tracks. A track whose `soundId` is gone is found by `name` |
+| `weather.set` | `{presets: [name]}` → like `weather.list` plus `{toggled, unknown}`: exactly these FXMaster presets, toggling only the difference |

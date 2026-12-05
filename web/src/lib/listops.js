@@ -7,3 +7,6 @@ export function moveItem(list, from, to) {
   list.splice(to, 0, item);
   return list;
 }
+
+/** Short random id for pages, keys and moods. */
+export const uid = () => Math.random().toString(36).slice(2, 9);

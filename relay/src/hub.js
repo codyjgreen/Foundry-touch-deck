@@ -9,6 +9,11 @@
 import crypto from "node:crypto";
 
 export const PROTOCOL_VERSION = 1;
+/**
+ * Actions that legitimately take longer than the base request timeout (ms). Mirrored in
+ * web/src/net/socket.js, which waits 2 s longer so the relay's TIMEOUT arrives first.
+ */
+export const LONG_ACTIONS = { "damage.prepare": 30_000, "sequence.run": 70_000, "setup.inspect": 15_000, "party.rest": 30_000 };
 /** Friendly text for deck.save failures (the code stays machine-readable). */
 const DECK_SAVE_MESSAGES = {
   CONFLICT: "Deck was changed on another device — reloaded.",
@@ -87,7 +92,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
     const relayId = `${client.id}:${msg.id}`;
     const timer = setTimeout(() => {
       if (pending.delete(relayId)) replyError(client.ws, msg.id, "TIMEOUT", "Foundry did not answer in time");
-    }, requestTimeoutMs);
+    }, Object.hasOwn(LONG_ACTIONS, msg.action) ? Math.max(LONG_ACTIONS[msg.action], requestTimeoutMs) : requestTimeoutMs);
     pending.set(relayId, { clientId: client.id, reqId: msg.id, timer });
     send(bridge.ws, { kind: "req", id: relayId, action: msg.action, params: msg.params ?? {}, from: client.device });
   }

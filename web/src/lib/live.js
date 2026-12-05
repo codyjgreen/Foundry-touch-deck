@@ -1,7 +1,8 @@
 // "Live" key state, Material Deck style: a key reflects Foundry's current state, not just its label.
 // Returns { on: true|false|"mixed"|null, badge?, img?, hp? } for a deck button.
-import { state } from "../store.js";
+import { state, deck } from "../store.js";
 import { nextUp } from "./combat.js";
+import { moodMatch } from "./mood.js";
 
 const near = (a, b) => Math.abs((a ?? -1) - (b ?? -2)) < 0.02;
 const lower = (x) => String(x ?? "").toLowerCase();
@@ -61,10 +62,27 @@ export function liveStatus(b) {
       const m = s.macros.find((x) => x.id === p.id) ?? s.macros.find((x) => x.name === p.name);
       return m ? { on: null, img: m.img } : { on: null, missing: true };
     }
+    // A sequence shows how many steps it has, and "Missing" when any step's target is gone.
+    case "sequence.run": {
+      const steps = Array.isArray(p.steps) ? p.steps : [];
+      const missing = steps.some((st) => st?.action !== "sequence.run" && liveStatus({ action: st?.action, params: st?.params }).missing);
+      return { on: null, badge: `${steps.length} step${steps.length === 1 ? "" : "s"}`, ...(missing ? { missing: true } : {}) };
+    }
+    case "mood.apply": {
+      const mood = (deck.value?.moods ?? []).find((m) => m.id === p.moodId);
+      if (!mood) return { on: null, missing: true };
+      const m = moodMatch(mood, s);
+      return m === true ? { on: true, tag: "Active" } : m === "mixed" ? { on: "mixed", sub: "Partly showing" } : { on: null };
+    }
     default: return { on: null };
   }
 }
 
 /** Actions that should require a deliberate hold instead of a tap. */
 export const DESTRUCTIVE = new Set(["combat.end", "combat.reset", "scene.activate", "audio.stopAll", "door.all"]);
-export const needsHold = (b) => b.hold ?? (DESTRUCTIVE.has(b.action) || (b.action === "light.all" && !b.params?.on));
+function holdByDefault(action, params) {
+  if (DESTRUCTIVE.has(action) || (action === "light.all" && !params?.on)) return true;
+  // A sequence with any step that would need a hold needs one too.
+  return action === "sequence.run" && Array.isArray(params?.steps) && params.steps.some((st) => st?.action !== "sequence.run" && holdByDefault(st?.action, st?.params));
+}
+export const needsHold = (b) => b.hold ?? holdByDefault(b.action, b.params);

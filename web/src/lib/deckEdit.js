@@ -2,9 +2,8 @@
 import { signal } from "@preact/signals";
 import { deck, toast } from "../store.js";
 import { request } from "../net/socket.js";
-import { moveItem } from "./listops.js";
+import { moveItem, uid } from "./listops.js";
 
-export const uid = () => Math.random().toString(36).slice(2, 9);
 export const history = signal([]); // previous deck docs, newest last
 const HISTORY_MAX = 25;
 
@@ -41,7 +40,7 @@ export async function undo() {
   if (await save({ ...structuredClone(prev), rev: deck.value.rev })) toast("Undone", "info", 1200);
 }
 
-export { moveItem };
+export { moveItem, uid };
 
 /** Put a key on a page (or the pinned hotbar with pageId "__hotbar"). */
 export function addKey(pageId, button) {

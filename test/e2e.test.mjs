@@ -554,3 +554,134 @@ test("condition keys (no token given) apply to every selected token, matching th
     assert.ok(!other.statuses.has("prone"));
   } finally { controlled.splice(controlled.indexOf(tok2), 1); fake.tokenActor.statuses.add("prone"); }
 });
+
+// ---- Sequence keys and the idempotent setters moods compile to ------------------------------
+
+test("sequence.run: steps run in order, with the wait before a step", async () => {
+  const runs = fake.macroRuns.length;
+  const t0 = Date.now();
+  const r = await call("sequence.run", { steps: [
+    { action: "scene.darkness", params: { value: 0.5 } },
+    { action: "macro.execute", params: { name: "Boom", args: { n: 1 } }, delayMs: 150 },
+    { action: "macro.execute", params: { name: "Boom", args: { n: 2 } } },
+  ] });
+  assert.ok(Date.now() - t0 >= 150, "waited before step 2");
+  assert.deepEqual({ ok: r.ok, completed: r.completed, total: r.total, stopped: r.stopped }, { ok: true, completed: 3, total: 3, stopped: false });
+  assert.deepEqual(r.results.map((x) => [x.action, x.ok]), [["scene.darkness", true], ["macro.execute", true], ["macro.execute", true]]);
+  assert.deepEqual(r.results[0].data, { darkness: 0.5 }, "small results come back");
+  assert.equal(fake.scene.environment.darknessLevel, 0.5);
+  assert.deepEqual(fake.macroRuns.slice(runs).map((m) => m.n), [1, 2], "in order");
+});
+
+test("sequence.run: stopOnError stops at the failing step; false keeps going", async () => {
+  const steps = [
+    { action: "scene.darkness", params: { value: 0.3 } },
+    { action: "door.set", params: { wallId: "w1", state: "ajar" } },
+    { action: "scene.darkness", params: { value: 0.7 } },
+  ];
+  const stop = await call("sequence.run", { steps });
+  assert.deepEqual({ ok: stop.ok, completed: stop.completed, stopped: stop.stopped, n: stop.results.length }, { ok: false, completed: 1, stopped: true, n: 2 });
+  assert.equal(stop.results[1].error.code, "BAD_PARAMS");
+  assert.equal(fake.scene.environment.darknessLevel, 0.3, "step 3 never ran");
+  const go = await call("sequence.run", { steps, stopOnError: false });
+  assert.deepEqual({ ok: go.ok, completed: go.completed, stopped: go.stopped, n: go.results.length }, { ok: false, completed: 2, stopped: false, n: 3 });
+  assert.equal(fake.scene.environment.darknessLevel, 0.7);
+});
+
+test("sequence.run rejects nested sequences, read-only and unknown actions, before running anything", async () => {
+  fake.scene.environment.darknessLevel = 0.2;
+  const first = { action: "scene.darkness", params: { value: 0.9 } };
+  for (const bad of [
+    [first, { action: "sequence.run", params: { steps: [first] } }],
+    [first, { action: "state.get" }],
+    [first, { action: "ping" }],
+    [first, { action: "debug.stats" }],
+    [first, { action: "nope.nothing" }],
+    [first, { action: "toString" }],
+    [{ ...first, delayMs: 20_000 }],
+    [],
+    Array.from({ length: 21 }, () => first),
+  ]) {
+    await assert.rejects(call("sequence.run", { steps: bad }), (e) => e.code === "BAD_PARAMS", JSON.stringify(bad[1] ?? bad.length));
+  }
+  await assert.rejects(call("sequence.run", {}), (e) => e.code === "BAD_PARAMS");
+  assert.equal(fake.scene.environment.darknessLevel, 0.2, "no step ran");
+});
+
+test("sequence.run waits for the new canvas after viewing another scene", async () => {
+  fake.sceneViews.length = 0;
+  const m = game.macros.get("m1");
+  const orig = m.execute;
+  m.execute = async (scope) => { fake.sceneViews.push("macro"); return orig(scope); };
+  try {
+    const r = await call("sequence.run", { steps: [{ action: "scene.view", params: { sceneId: "scene2" } }, { action: "macro.execute", params: { name: "Boom" } }] });
+    assert.equal(r.ok, true);
+    assert.deepEqual(fake.sceneViews, ["scene2", "canvasReady", "macro"]);
+  } finally { m.execute = orig; }
+});
+
+test("light.set: exactly these lights, one update, only the lights that differ", async () => {
+  for (const l of fake.scene.lights) l.hidden = true;
+  fake.embedUpdates.length = 0;
+  const r = await call("light.set", { on: ["l1", "l3"], exact: true });
+  assert.deepEqual(r, { changed: 2, missing: 0, lit: 2 });
+  assert.deepEqual(fake.embedUpdates, [["AmbientLight", ["l1", "l3"]]], "one updateEmbeddedDocuments call");
+  assert.deepEqual(fake.scene.lights.map((l) => [l.id, !l.hidden]), [["l1", true], ["l2", false], ["l3", true], ["l4", false]]);
+  fake.scene.lights.get("l4").hidden = false;
+  assert.deepEqual(await call("light.set", { on: ["l1", "l3"], exact: true }), { changed: 1, missing: 0, lit: 2 }, "exact turns the stray light off");
+  fake.embedUpdates.length = 0;
+  assert.equal((await call("light.set", { on: ["l1", "l3"], exact: true })).changed, 0);
+  assert.deepEqual(fake.embedUpdates, [], "already right: no update at all");
+  assert.deepEqual(await call("light.set", { off: ["l1"], on: ["gone"] }), { changed: 1, missing: 1, lit: 1 }, "without exact, others are left alone");
+  assert.equal(fake.scene.lights.get("l3").hidden, false);
+  await assert.rejects(call("light.set", { on: "l1" }), /list/);
+});
+
+test("audio.ambientSet turns ambient sounds on and, with exact, the rest off", async () => {
+  fake.scene.sounds.get("s1").hidden = true;
+  assert.deepEqual(await call("audio.ambientSet", { on: ["s1"] }), { changed: 1, missing: 0 });
+  assert.equal(fake.scene.sounds.get("s1").hidden, false);
+  assert.deepEqual(await call("audio.ambientSet", { on: [], exact: true }), { changed: 1, missing: 0 });
+  assert.equal(fake.scene.sounds.get("s1").hidden, true);
+});
+
+test("audio.only: plays what's asked, stops the rest, never restarts what's already playing", async () => {
+  const { tavern, playlist } = fake;
+  await playlist.playAll(); // Battle playing
+  tavern.sounds.get("ts1").playing = true; // Fiddle already playing...
+  tavern.sounds.get("ts2").playing = true; // ...and Chatter, which should stop
+  tavern.playing = true;
+  fake.audioCalls.length = 0;
+  const r = await call("audio.only", { tracks: [{ playlistId: "pl2", soundId: "ts1", name: "Fiddle" }], playlists: [] });
+  assert.deepEqual(r, { started: 0, stopped: 2, missing: 0 });
+  assert.deepEqual(fake.audioCalls, [["stopAll", "pl1"], ["stop", "pl2", "ts2"]], "Fiddle was not touched");
+  assert.equal(tavern.sounds.get("ts1").playing, true);
+  fake.audioCalls.length = 0;
+  assert.deepEqual(await call("audio.only", { tracks: [{ playlistId: "pl2", soundId: "ts1" }] }), { started: 0, stopped: 0, missing: 0 }, "second run changes nothing");
+  assert.deepEqual(fake.audioCalls, []);
+  const both = await call("audio.only", { tracks: [{ playlistId: "pl2", soundId: "nope", name: "Chatter" }], playlists: [{ playlistId: "pl1" }], stopOthers: false });
+  assert.deepEqual(both, { started: 2, stopped: 0, missing: 0 }, "track found by name; whole playlist started");
+  assert.deepEqual(fake.audioCalls, [["playAll", "pl1"], ["play", "pl2", "ts2"]]);
+  assert.equal((await call("audio.only", { tracks: [{ playlistId: "pl9", soundId: "x" }], stopOthers: false })).missing, 1);
+  await call("audio.only", {}); // silence: stops everything
+  assert.ok(!playlist.playing && !tavern.playing);
+  await assert.rejects(call("audio.only", { tracks: "Fiddle" }), /lists/);
+});
+
+test("weather.set: only the difference is toggled, so running it twice changes nothing", async () => {
+  await assert.rejects(call("weather.set", { presets: [] }), /FXMaster is not active/);
+  fake.mods.fxmaster.active = true;
+  fake.modCalls.length = 0;
+  try {
+    await call("weather.stop");
+    fake.modCalls.length = 0;
+    const r = await call("weather.set", { presets: ["rain", "fog", "volcano"] });
+    assert.deepEqual(r.active, ["rain", "fog"]);
+    assert.deepEqual(r.unknown, ["volcano"]);
+    const again = await call("weather.set", { presets: ["fog", "rain"] });
+    assert.deepEqual(again.toggled, []);
+    assert.deepEqual(fake.modCalls.filter((c) => c[0] === "weather.toggle").map((c) => c[1]), ["rain", "fog"], "no extra toggles");
+    assert.deepEqual((await call("weather.set", { presets: ["fog"] })).active, ["fog"]);
+    assert.deepEqual((await call("weather.set", { presets: [] })).active, []);
+  } finally { fake.mods.fxmaster.active = false; }
+});

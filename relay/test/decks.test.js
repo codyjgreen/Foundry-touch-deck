@@ -1,0 +1,39 @@
+// Layout validation: moods and per-scene page links must be well formed before they reach decks.json.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { validDecks, DEFAULT_DECKS } from "../src/decks.js";
+
+const base = () => structuredClone(DEFAULT_DECKS);
+
+test("the default layout and a layout with moods and scene links are valid", () => {
+  assert.equal(validDecks(base()), true);
+  const d = base();
+  d.pages[0].scenes = ["scene1", "scene2"];
+  d.pages[0].sceneNames = ["Goblin Cave"];
+  d.moods = [{ id: "m1", name: "Night", darkness: 0.9, lightsOn: null, audio: null }, { id: "m2", name: "Day" }];
+  assert.equal(validDecks(d), true);
+});
+
+test("moods must be a list of objects with a unique string id and a name", () => {
+  for (const moods of [{}, "Night", [null], [{ id: "m1" }], [{ name: "No id" }], [{ id: 5, name: "x" }], [{ id: "a", name: "x" }, { id: "a", name: "y" }]]) {
+    const d = base();
+    d.moods = moods;
+    assert.equal(validDecks(d), false, JSON.stringify(moods));
+  }
+});
+
+test("pages[].scenes must be a list of scene id strings", () => {
+  for (const scenes of ["scene1", [1, 2], [null], { id: "x" }]) {
+    const d = base();
+    d.pages[0].scenes = scenes;
+    assert.equal(validDecks(d), false, JSON.stringify(scenes));
+  }
+});
+
+test("basic shape: pages and hotbar arrays", () => {
+  assert.equal(validDecks(null), false);
+  assert.equal(validDecks({ pages: "x" }), false);
+  assert.equal(validDecks({ pages: [], hotbar: {} }), false);
+  assert.equal(validDecks({ pages: [null] }), false);
+  assert.equal(validDecks({ pages: [] }), true, "hotbar is optional");
+});

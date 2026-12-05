@@ -27,6 +27,13 @@ export function consumeRollPrefs() {
 
 export function setTab(t) { tab.value = t; localStorage.setItem("ftd.tab", t); }
 
+/** The Deck tab's open page id (a page id, or "__macros"). Shared so other views can follow or add to it. */
+export const deckPage = signal(localStorage.getItem("ftd.page"));
+export function setDeckPage(id) {
+  deckPage.value = id ?? null;
+  if (id) localStorage.setItem("ftd.page", id); else localStorage.removeItem("ftd.page");
+}
+
 function emptyState() {
   return {
     world: null, system: null, capabilities: {},

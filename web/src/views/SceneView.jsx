@@ -9,8 +9,10 @@ import { actNow } from "../lib/optimistic.js";
 import { Btn, Empty, Section, Slider, Segmented, Img } from "../components/ui.jsx";
 import { HoldButton } from "../components/DeckButton.jsx";
 import { Weather, Effects } from "./FxViews.jsx";
+import { MoodsView } from "./MoodsView.jsx";
 
 const SUBTABS = [
+  { value: "moods", label: "Moods" },
   { value: "doors", label: "Doors" },
   { value: "lights", label: "Lights" },
   { value: "audio", label: "Audio" },
@@ -34,6 +36,7 @@ export function SceneView() {
         <h2 class="cap text-[1.75rem] leading-none flex-1 truncate">{s.scene.name}</h2>
         <Segmented label="Scene section" value={sub} onChange={choose} options={tabs} class="max-w-full overflow-x-auto no-scrollbar" />
       </div>
+      {sub === "moods" && <MoodsView />}
       {sub === "doors" && <Doors />}
       {sub === "lights" && <Lights />}
       {sub === "audio" && <Audio />}

@@ -5,10 +5,23 @@ import fs from "node:fs";
 import { CATALOG, FIELD_TYPES, coerceField, catalogFor, entryId } from "../web/src/lib/catalog.js";
 import { moveItem } from "../web/src/lib/listops.js";
 
-const actionsSrc = fs.readFileSync(new URL("../module/scripts/actions.js", import.meta.url), "utf8");
+// The action registry is split across files (actions.js merges core, damage, sequence, setup, table tools).
+const scriptsDir = new URL("../module/scripts/", import.meta.url);
+const actionsSrc = fs.readdirSync(scriptsDir).filter((f) => f.endsWith(".js")).map((f) => fs.readFileSync(new URL(f, scriptsDir), "utf8")).join("\n");
 
-test("every catalog action exists in the module", () => {
-  for (const c of CATALOG) assert.ok(actionsSrc.includes(`"${c.action}"`), `${c.action} is not a module action`);
+test("every catalog action exists in the module (deck-only entries excepted)", () => {
+  for (const c of CATALOG) {
+    if (c.local) continue;
+    assert.ok(actionsSrc.includes(`"${c.action}"`), `${c.action} is not a module action`);
+  }
+});
+
+test("deck-only and editor entries: mood keys are local, sequences use the step editor", () => {
+  assert.equal(catalogFor("mood.apply").local, true);
+  assert.equal(catalogFor("mood.apply").picker, "mood");
+  assert.equal(catalogFor("sequence.run").editor, "sequence");
+  for (const a of ["light.set", "audio.ambientSet", "audio.only", "weather.set"]) assert.ok(catalogFor(a)?.capture, `${a} records what's on now`);
+  assert.equal(catalogFor("weather.set").cap, "fxmaster");
 });
 
 test("catalog entries are unique and well formed", () => {

@@ -5,7 +5,7 @@ import {
   Flame, Leaf, Biohazard, Droplet, Droplets, Moon, Wind, Sparkles, Volume2, Square, Loader2, CloudOff, Search, X,
   Haze, Umbrella, Plus, Crosshair, MousePointerClick, Cloudy, CloudSunRain, ThermometerSun, Sun, Bug, Bird, Rat, Ghost, Zap, Feather, Flower, Rainbow, SunSnow,
 } from "lucide-preact";
-import { state, act, toast, deck } from "../store.js";
+import { state, act, toast, deck, deckPage } from "../store.js";
 import { addKey } from "../lib/deckEdit.js";
 import { request } from "../net/socket.js";
 import { Btn, Empty, Section, Segmented } from "../components/ui.jsx";
@@ -111,7 +111,7 @@ export function Effects() {
   const [root, setRoot] = useState("all");
   const [at, setAt] = useState("selected");
   const [res, setRes] = useState(null);
-  const [keyPage, setKeyPage] = useState(() => localStorage.getItem("ftd.fxkeypage") ?? localStorage.getItem("ftd.page"));
+  const [keyPage, setKeyPage] = useState(() => localStorage.getItem("ftd.fxkeypage") ?? deckPage.value);
   const [recent, setRecent] = useState(() => { try { return JSON.parse(localStorage.getItem("ftd.fxrecent") ?? "[]"); } catch { return []; } });
   const seq = useRef(0);
   useEffect(() => {

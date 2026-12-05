@@ -40,9 +40,35 @@ export function loadDecks() {
   return structuredClone(DEFAULT_DECKS);
 }
 
+const isObj = (x) => !!x && typeof x === "object" && !Array.isArray(x);
+const isStrList = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
+
+/**
+ * Shape check for a layout (the deck owns the details; this keeps garbage out of the shared file).
+ * pages[] with buttons[]; optional pages[].scenes / sceneNames (string lists, per-scene pages);
+ * optional moods[] of objects with a string id and name. Returns true or false.
+ */
+export function validDecks(doc) {
+  if (!isObj(doc) || !Array.isArray(doc.pages) || !Array.isArray(doc.hotbar ?? [])) return false;
+  for (const p of doc.pages) {
+    if (!isObj(p) || !Array.isArray(p.buttons ?? [])) return false;
+    if (p.scenes != null && !isStrList(p.scenes)) return false;
+    if (p.sceneNames != null && !isStrList(p.sceneNames)) return false;
+  }
+  if (doc.moods != null) {
+    if (!Array.isArray(doc.moods)) return false;
+    const ids = new Set();
+    for (const m of doc.moods) {
+      if (!isObj(m) || typeof m.id !== "string" || !m.id || typeof m.name !== "string" || ids.has(m.id)) return false;
+      ids.add(m.id);
+    }
+  }
+  return true;
+}
+
 /** Validate + persist. Returns the saved document or throws. */
 export function saveDecks(doc, currentRev) {
-  if (!doc || !Array.isArray(doc.pages) || !Array.isArray(doc.hotbar ?? [])) throw new Error("INVALID_DECKS");
+  if (!validDecks(doc)) throw new Error("INVALID_DECKS");
   if (typeof doc.rev === "number" && doc.rev !== currentRev) throw new Error("CONFLICT");
   const next = { ...doc, hotbar: doc.hotbar ?? [], rev: currentRev + 1 };
   const json = JSON.stringify(next, null, 2);
