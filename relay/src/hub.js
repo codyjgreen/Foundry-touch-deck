@@ -63,7 +63,10 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
   const VIEW_KEYS = ["tab", "page", "pageName", "profile", "profileName", "look"];
   const cleanView = (v) => Object.fromEntries(VIEW_KEYS.filter((k) => v?.[k] != null).map((k) => [k, str(v[k], 60)]));
   const cleanName = (n) => { const t = typeof n === "string" ? n.replace(/\s+/g, " ").trim().slice(0, 40) : ""; return t || null; };
-  const clientList = () => [...decksClients.values()].map((c) => ({ id: c.id, name: c.name ?? c.device ?? "Screen", kind: c.device ?? null, ip: c.ip ?? null, since: c.since, view: c.view ?? {} }));
+  // No IP addresses in the list: any signed-in screen can see it. (The relay log still has them.)
+  const isGm = (c) => !!c?.session && c.session === auth.gmScreen?.();
+  const clientList = () => [...decksClients.values()].map((c) => ({ id: c.id, name: c.name ?? c.device ?? "Screen", kind: c.device ?? null, since: c.since, view: c.view ?? {}, gm: isGm(c) }));
+  const NOT_GM = "Only the GM screen can change other screens. Make this the GM screen in Status → Screens first.";
   const clientsChanged = () => broadcast({ kind: "evt", topic: "clients.updated", data: clientList() });
   const target = (client, id, clientId) => {
     const t = decksClients.get(clientId);
@@ -107,9 +110,18 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
         send(client.ws, { kind: "res", id, ok: true, data: { self: client.id } });
         return clientsChanged();
       }
+      case "relay.claimGm": {
+        const r = auth.confirmPin?.(params.pin, client.ip) ?? { ok: false, error: "UNSUPPORTED" };
+        if (!r.ok) return replyError(client.ws, id, r.error, r.error === "THROTTLED" ? `Too many wrong PINs. Try again in ${r.retryAfter} s.` : "That PIN isn't right.");
+        auth.setGmScreen(client.session);
+        note(`GM screen is now ${client.name ?? client.device ?? client.id}`);
+        send(client.ws, { kind: "res", id, ok: true, data: {} });
+        return clientsChanged();
+      }
       case "relay.clientSet": {
         const t = target(client, id, params.clientId);
         if (!t) return;
+        if (t !== client && !isGm(client)) return replyError(client.ws, id, "NOT_GM", NOT_GM);
         const change = {};
         if (params.name !== undefined) { const n = cleanName(params.name); if (!n) return replyError(client.ws, id, "BAD_NAME", "Give the screen a name"); t.name = n; change.name = n; }
         if (params.profile !== undefined) change.profile = params.profile ? str(params.profile, 40) : null;
@@ -128,6 +140,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
         const t = target(client, id, params.clientId);
         if (!t) return;
         if (t.id === client.id) return replyError(client.ws, id, "SELF", "Sign this screen out from its own menu instead");
+        if (!isGm(client)) return replyError(client.ws, id, "NOT_GM", NOT_GM);
         if (t.session && t.session === client.session) return replyError(client.ws, id, "SAME_LOGIN", "That tab shares this screen's sign-in, so signing it out would sign you out too. Close the tab instead.");
         // Every tab sharing that sign-in goes (they share one token), but never the screen asking.
         const sameLogin = [...decksClients.values()].filter((c) => c === t || (t.session && c.session === t.session && c !== client));

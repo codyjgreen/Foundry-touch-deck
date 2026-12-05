@@ -6,7 +6,7 @@ Please use GitHub's **private vulnerability reporting** (*Security → Report a 
 ## How Foundry Touch Deck is protected
 | Area | Protection |
 |---|---|
-| Deck sign-in | 6-digit random PIN, constant-time comparison. 5 wrong guesses lock that device out (doubling each time), and more than 50 wrong guesses from anywhere in 10 minutes pause all sign-ins. Sessions are HMAC-signed and expire after 30 days. Signing a screen out from Status revokes its session (kept in `revoked.json`, so it survives a restart). |
+| Deck sign-in | 6-digit random PIN, constant-time comparison. 5 wrong guesses lock that device out (doubling each time), and more than 50 wrong guesses from anywhere in 10 minutes pause all sign-ins. Sessions are HMAC-signed and expire after 30 days. Signing a screen out from Status revokes its session (kept in `revoked.json`, so it survives a restart). Only the GM screen, claimed by typing the PIN again, can rename, re-profile or sign out other screens, and the screen list never shows IP addresses. |
 | Network | The relay only answers private/LAN addresses (`lanOnly`) and only host names that belong to this machine (IP, `localhost`, `*.local`, its hostname, or `allowedHosts`), which blocks DNS-rebinding attacks from web pages. The Foundry bridge is accepted only from the same computer. |
 | Pairing | Foundry can request the bridge secret, but only a PIN-signed-in deck can approve it, and the prompt shows the requesting page's real web address (browsers don't let pages fake it). Set `"pairing": false` in the config once paired to turn requests off entirely. |
 | What the deck can do | A fixed list of actions (`module/scripts/actions.js`). No arbitrary code; custom logic runs as an existing Foundry macro. |

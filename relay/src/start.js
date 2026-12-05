@@ -21,7 +21,7 @@ import { mountThumbs } from "./thumbs.js";
  */
 export async function startRelay() {
   const cfg = loadConfig();
-  const auth = createAuth({ ...cfg, revokedFile: path.join(DATA_DIR, "revoked.json") });
+  const auth = createAuth({ ...cfg, revokedFile: path.join(DATA_DIR, "revoked.json"), gmFile: path.join(DATA_DIR, "gm-screen.json") });
   const deckAddrOk = (ip) => !cfg.lanOnly || isPrivate(ip);
   const hub = createHub({
     auth,

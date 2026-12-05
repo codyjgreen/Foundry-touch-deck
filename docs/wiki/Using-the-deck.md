@@ -112,7 +112,9 @@ Tap the connection dot in the header. Anything that needs you comes first, under
 
 ### Screens (Premium)
 
-Give each screen a name, such as "GM iPad", "Laptop" or "Player TV", so you can tell them apart. On any screen you can:
+Give each screen a name, such as "GM iPad", "Laptop" or "Player TV", so you can tell them apart. Every screen can rename itself, pick its own profile, and use **Show name on it**.
+
+**The GM screen.** Only one screen, the GM screen, can change *other* screens. Tap **Make this the GM screen** in Status → Screens and type the PIN again. Making a different screen the GM screen later moves the role there. The list never shows IP addresses. On the GM screen you can:
 
 - **Rename** a screen. It sees a short note saying who renamed it.
 - **Profile**: choose which pages that screen shows (device profiles are set up in the Deck tab's edit mode).

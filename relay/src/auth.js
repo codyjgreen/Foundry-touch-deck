@@ -4,7 +4,7 @@ import fs from "node:fs";
 
 const b64 = (s) => Buffer.from(s).toString("base64url");
 
-export function createAuth({ pin, bridgeSecret, sessionKey, sessionDays, revokedFile = null }) {
+export function createAuth({ pin, bridgeSecret, sessionKey, sessionDays, revokedFile = null, gmFile = null }) {
   const sign = (payload) => crypto.createHmac("sha256", sessionKey).update(payload).digest("base64url");
   const safeEqual = (a, b) => {
     const ab = Buffer.from(String(a)), bb = Buffer.from(String(b));
@@ -44,7 +44,23 @@ export function createAuth({ pin, bridgeSecret, sessionKey, sessionDays, revoked
     try { fs.writeFileSync(revokedFile, JSON.stringify(Object.fromEntries(revoked)), { mode: 0o600 }); } catch { /* still revoked in memory */ }
   };
 
+  // The GM screen: the one sign-in (by its signature) allowed to rename, re-profile or sign out other
+  // screens. Claimed by typing the PIN again; kept on disk so it survives a restart.
+  let gm = null;
+  try { gm = JSON.parse(fs.readFileSync(gmFile, "utf8")).session ?? null; } catch { gm = null; }
+  const saveGm = () => { if (gmFile) try { fs.writeFileSync(gmFile, JSON.stringify({ session: gm }), { mode: 0o600 }); } catch { /* kept in memory */ } };
+
   return {
+    /** Check the PIN again for a sensitive step, with the same throttle as signing in. */
+    confirmPin(inputPin, ip) {
+      const wait = throttled(ip);
+      if (wait) return { ok: false, error: "THROTTLED", retryAfter: wait };
+      if (!safeEqual(String(inputPin ?? ""), pin)) { fail(ip); return { ok: false, error: "BAD_PIN" }; }
+      failures.delete(ip);
+      return { ok: true };
+    },
+    gmScreen: () => gm,
+    setGmScreen(id) { gm = id ?? null; saveGm(); },
     /** @returns {{ok:true, session:string} | {ok:false, error:string, retryAfter?:number}} */
     login(inputPin, ip, deviceName = "deck") {
       const wait = throttled(ip);
@@ -72,6 +88,7 @@ export function createAuth({ pin, bridgeSecret, sessionKey, sessionDays, revoked
       if (!id) return;
       revoked.set(id, exp ?? Date.now() + sessionDays * 86_400_000);
       saveRevoked();
+      if (gm === id) { gm = null; saveGm(); }
     },
     verifyBridge(secret) { return safeEqual(secret ?? "", bridgeSecret); },
     bridgeSecret: () => bridgeSecret,

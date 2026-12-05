@@ -41,6 +41,8 @@ export const renameScreen = (clientId, name) => request("relay.clientSet", { cli
 export const setScreenProfile = (clientId, profileId) => request("relay.clientSet", { clientId, profile: profileId || null });
 export const identifyScreen = (clientId) => request("relay.clientIdentify", { clientId });
 export const signOutScreen = (clientId) => request("relay.clientSignOut", { clientId });
+/** Make this the GM screen (the only one that may change other screens). Needs the PIN again. */
+export const claimGm = (pin) => request("relay.claimGm", { pin });
 
 let idTimer = null;
 

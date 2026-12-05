@@ -186,6 +186,19 @@ test("named connections: list, rename another screen, identify, sign out", async
   assert.equal(bRow.view.profileName, "Laptop");
   assert.equal(upd.data.find((c) => c.id === helloA.clientId).view.junk, undefined, "unknown view keys dropped");
 
+  // Only the GM screen may change other screens; claiming it takes the PIN again. No IPs in the list.
+  assert.equal(upd.data.some((c) => "ip" in c), false, "IP addresses are not shared");
+  b.send({ kind: "req", id: 20, action: "relay.clientSignOut", params: { clientId: helloA.clientId } });
+  assert.equal((await b.next((m) => m.kind === "res" && m.id === 20)).error.code, "NOT_GM");
+  a.send({ kind: "req", id: 21, action: "relay.clientSet", params: { clientId: helloB.clientId, name: "Nope" } });
+  assert.equal((await a.next((m) => m.kind === "res" && m.id === 21)).error.code, "NOT_GM");
+  a.send({ kind: "req", id: 22, action: "relay.claimGm", params: { pin: "000000" } });
+  assert.equal((await a.next((m) => m.kind === "res" && m.id === 22)).error.code, "BAD_PIN");
+  a.send({ kind: "req", id: 23, action: "relay.claimGm", params: { pin: "424242" } });
+  assert.equal((await a.next((m) => m.kind === "res" && m.id === 23)).ok, true);
+  const gmList = await a.next((m) => m.topic === "clients.updated" && m.data.some((c) => c.id === helloA.clientId && c.gm));
+  assert.equal(gmList.data.find((c) => c.id === helloB.clientId).gm, false);
+
   // A renames B and gives it a profile: B is told, everyone sees the new name.
   a.send({ kind: "req", id: 2, action: "relay.clientSet", params: { clientId: helloB.clientId, name: "Player TV", profile: "p2" } });
   const set = await b.next((m) => m.topic === "client.set");
