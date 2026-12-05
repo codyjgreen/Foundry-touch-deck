@@ -1,6 +1,6 @@
 # Using the deck
 
-A tour of the deck, tab by tab. Most of it works in an empty world with no setup. For building your own pages of keys, see [Building your deck](Building-your-deck).
+A tour of the deck, tab by tab. Most of it works in an empty world with no setup. For building your own pages of keys, see [Building your deck](Building-your-deck.md).
 
 <!-- screenshot: the whole deck on an iPad, with the header, tabs and pinned hotbar labelled -->
 
@@ -34,7 +34,7 @@ Your own pages of keys. Page tabs run along the top. Each key has an icon, a col
 - **Device profiles** let each iPad or laptop show its own pages.
 - Your layout is saved on the relay, so every device sees the same deck.
 
-Tap **Edit deck** to change things. See [Building your deck](Building-your-deck).
+Tap **Edit deck** to change things. See [Building your deck](Building-your-deck.md).
 
 ## Token
 
@@ -51,7 +51,7 @@ The token you select in Foundry.
 
 The "Next" marker (and the Next turn key) skips defeated combatants only when Foundry's **Skip Defeated** combat setting is on, just like Foundry.
 
-With some optional modules, the Token tab also has Token FX, loot piles and more. See [Optional modules](Optional-modules).
+With some optional modules, the Token tab also has Token FX, loot piles and more. See [Optional modules](Optional-modules.md).
 
 ## Party
 
@@ -105,7 +105,7 @@ Every door and light shows up even if you never named them. Map notes and light 
 Tap the connection dot in the header. The **Status** page shows:
 
 - whether the deck reaches the relay, and the relay reaches Foundry, with the delay;
-- the deck, relay and module versions, with a note when they don't match (update the one that's behind; see [Updating](Updating));
+- the deck, relay and module versions, with a note when they don't match (update the one that's behind; see [Updating](Updating.md));
 - the game system and which optional modules were found;
 - every key that says **Missing**, and why.
 

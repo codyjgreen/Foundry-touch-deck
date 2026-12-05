@@ -1,6 +1,6 @@
 # Installing
 
-You install two things: the **relay** on your GM computer, and the **Foundry module** in Foundry. Then you open the deck on your tablet (see [First run and pairing](First-run-and-pairing)).
+You install two things: the **relay** on your GM computer, and the **Foundry module** in Foundry. Then you open the deck on your tablet (see [First run and pairing](First-run-and-pairing.md)).
 
 ## Before you start
 
@@ -43,7 +43,7 @@ When the app starts, a window shows:
 
 - **Connect the iPad**: a QR code, the deck address, the address by computer name (it keeps working if your IP address changes), and the **Deck PIN**. Buttons: **Copy address** and **Open the deck here**.
 - **Foundry**: whether Foundry is connected yet.
-- **Updates**: see [Updating](Updating).
+- **Updates**: see [Updating](Updating.md).
 - **This computer**: **Start with Windows** (on Linux, **Start when I log in**), the settings folder, **Restart relay**, **Open settings folder** and **Quit**.
 
 <!-- screenshot: the installed app's status window with the QR code and PIN -->
@@ -83,7 +83,7 @@ Foundry's **Update** button keeps the module current from then on.
 
 ### Another option for home servers
 
-The relay also serves the module itself. The portable version prints its address as **Install module (Manifest URL)**, for example `http://192.168.1.50:30500/module/module.json`. You can paste that into Foundry instead of the GitHub address. This only works if your Foundry server can reach the relay's computer, for example a self-hosted or AMP server on your home network. On The Forge or any other remote host, use the GitHub address (see [Playing on The Forge](Playing-on-The-Forge)).
+The relay also serves the module itself. The portable version prints its address as **Install module (Manifest URL)**, for example `http://192.168.1.50:30500/module/module.json`. You can paste that into Foundry instead of the GitHub address. This only works if your Foundry server can reach the relay's computer, for example a self-hosted or AMP server on your home network. On The Forge or any other remote host, use the GitHub address (see [Playing on The Forge](Playing-on-The-Forge.md)).
 
 ### Module settings
 
@@ -93,13 +93,13 @@ You normally don't need to change these. They're in **Configure Settings**, unde
 |---|---|
 | **Enable Touch Deck bridge on this browser** | Turn this on for the browser on the computer that runs the relay. Only the active GM's browser connects. |
 | **Relay URL** | Normally `ws://127.0.0.1:30500/ws`. Leave it alone unless you changed the relay's port. |
-| **Bridge secret** | Leave it empty and pair from the deck instead (see [First run and pairing](First-run-and-pairing)). Or paste the secret from the relay's `config.json`. It's stored only in this browser. |
+| **Bridge secret** | Leave it empty and pair from the deck instead (see [First run and pairing](First-run-and-pairing.md)). Or paste the secret from the relay's `config.json`. It's stored only in this browser. |
 | **Use Midi-QOL for attacks (D&D 5e)** | When Midi-QOL is active, attack buttons run the full Midi workflow. |
 | **Default group roll** | The Monk's TokenBar request used when a deck key doesn't name one. |
 
 ## Step 3: connect your tablet
 
-Go to [First run and pairing](First-run-and-pairing).
+Go to [First run and pairing](First-run-and-pairing.md).
 
 ## Where your settings are kept
 

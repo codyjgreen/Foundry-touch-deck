@@ -1,24 +1,24 @@
 **Foundry Touch Deck**
 
-- [Home](Home)
+- [Home](Home.md)
 
 **Get started**
 
-- [Installing](Installing)
-- [First run and pairing](First-run-and-pairing)
-- [Playing on The Forge](Playing-on-The-Forge)
+- [Installing](Installing.md)
+- [First run and pairing](First-run-and-pairing.md)
+- [Playing on The Forge](Playing-on-The-Forge.md)
 
 **Use it**
 
-- [Using the deck](Using-the-deck)
-- [Building your deck](Building-your-deck)
-- [Optional modules](Optional-modules)
+- [Using the deck](Using-the-deck.md)
+- [Building your deck](Building-your-deck.md)
+- [Optional modules](Optional-modules.md)
 
 **Keep it running**
 
-- [Updating](Updating)
-- [Troubleshooting](Troubleshooting)
-- [FAQ](FAQ)
+- [Updating](Updating.md)
+- [Troubleshooting](Troubleshooting.md)
+- [FAQ](FAQ.md)
 
 **More**
 

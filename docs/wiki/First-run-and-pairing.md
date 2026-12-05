@@ -1,6 +1,6 @@
 # First run and pairing
 
-This page takes you from "installed" to "connected". You need the relay running and the module enabled first (see [Installing](Installing)).
+This page takes you from "installed" to "connected". You need the relay running and the module enabled first (see [Installing](Installing.md)).
 
 You only pair once per GM browser. After that, the deck connects by itself.
 
@@ -43,7 +43,7 @@ Look at the deck's header, top left:
 | **Waiting for Foundry: log in as GM with the module on** | The tablet reaches the relay, but Foundry isn't connected yet. |
 | **Connecting to the relay…** or **Relay offline** | The tablet can't reach the relay. |
 
-For anything but your world's name, see [Troubleshooting](Troubleshooting).
+For anything but your world's name, see [Troubleshooting](Troubleshooting.md).
 
 Tap the **world name** in the header to open the **Status** page. It shows each connection, the versions of the deck, relay and module, which optional modules were found, and an activity log you can copy as a debug report.
 
@@ -87,5 +87,5 @@ Once you've paired, you can turn pairing requests off completely for extra safet
 
 ## Next
 
-- [Using the deck](Using-the-deck): what each tab does.
-- [Building your deck](Building-your-deck): make your first page. The quickest start is **Suggest pages** on the Deck tab.
+- [Using the deck](Using-the-deck.md): what each tab does.
+- [Building your deck](Building-your-deck.md): make your first page. The quickest start is **Suggest pages** on the Deck tab.

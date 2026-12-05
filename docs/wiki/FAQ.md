@@ -10,13 +10,13 @@ No. It's open source and runs on your own computer and Wi-Fi. There's no account
 
 ## Which tablets and browsers work?
 
-Any device with a modern browser on your Wi-Fi: iPad, iPhone, Android tablets and phones, or another computer. Add it to your Home Screen to run it full screen (see [First run and pairing](First-run-and-pairing#5-make-it-an-app-recommended)).
+Any device with a modern browser on your Wi-Fi: iPad, iPhone, Android tablets and phones, or another computer. Add it to your Home Screen to run it full screen (see [First run and pairing](First-run-and-pairing.md#5-make-it-an-app-recommended)).
 
 For the **GM browser** on the relay computer, use Chrome, Edge or Firefox.
 
 ## Can I use more than one tablet?
 
-Yes. Sign in on as many devices as you like with the same PIN. They all share the same deck layout, and an edit on one shows up on the others straight away. Use **device profiles** if you want each device to show different pages (see [Building your deck](Building-your-deck#different-pages-on-different-devices)).
+Yes. Sign in on as many devices as you like with the same PIN. They all share the same deck layout, and an edit on one shows up on the others straight away. Use **device profiles** if you want each device to show different pages (see [Building your deck](Building-your-deck.md#different-pages-on-different-devices)).
 
 ## Which game systems are supported?
 
@@ -28,7 +28,7 @@ Foundry VTT v14.
 
 ## Does it work with The Forge?
 
-Yes. Install the module from the GitHub Manifest URL and run the relay on the same computer as your GM browser. See [Playing on The Forge](Playing-on-The-Forge).
+Yes. Install the module from the GitHub Manifest URL and run the relay on the same computer as your GM browser. See [Playing on The Forge](Playing-on-The-Forge.md).
 
 ## Can I run the relay on my Foundry server instead of my laptop?
 
@@ -36,7 +36,7 @@ Only if you also open Foundry as GM in a browser on that same server. The module
 
 ## Is there a Mac app?
 
-There's no installed app for Mac yet. Use the portable version (`-mac-arm64` for Apple Silicon, `-mac-x64` for Intel Macs). See [Installing](Installing#portable-version-windows-mac-or-linux).
+There's no installed app for Mac yet. Use the portable version (`-mac-arm64` for Apple Silicon, `-mac-x64` for Intel Macs). See [Installing](Installing.md#portable-version-windows-mac-or-linux).
 
 ## Why does Windows say "Windows protected your PC"?
 
@@ -48,7 +48,7 @@ Yes. They share the same settings folder, so your PIN, pairing and layouts carry
 
 ## Where are my layouts saved?
 
-On the relay, in your settings folder (see [Installing](Installing#where-your-settings-are-kept)). Not on the tablet. To keep a copy, use **Export layout** in **Edit deck**.
+On the relay, in your settings folder (see [Installing](Installing.md#where-your-settings-are-kept)). Not on the tablet. To keep a copy, use **Export layout** in **Edit deck**.
 
 ## How do I change the PIN?
 

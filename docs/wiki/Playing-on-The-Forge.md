@@ -24,10 +24,10 @@ Use **Chrome, Edge or Firefox** for the GM tab. If Chrome asks about local netwo
 
 ## Setting it up
 
-1. Install the relay on your GM computer (see [Installing](Installing)).
+1. Install the relay on your GM computer (see [Installing](Installing.md)).
 2. Install the module on The Forge from the GitHub address above, and enable it in your world.
 3. On the same GM computer, open your Forge world in the browser and log in as GM.
-4. Open the deck on your tablet and pair (see [First run and pairing](First-run-and-pairing)). The **Foundry wants to connect** bar shows your Forge address, for example `https://yourname.forge-vtt.com`. Tap **Allow** if it matches.
+4. Open the deck on your tablet and pair (see [First run and pairing](First-run-and-pairing.md)). The **Foundry wants to connect** bar shows your Forge address, for example `https://yourname.forge-vtt.com`. Tap **Allow** if it matches.
 
 ## Good to know
 
@@ -36,7 +36,7 @@ Use **Chrome, Edge or Firefox** for the GM tab. If Chrome asks about local netwo
 - Actions that change the world (doors, lights, HP) take one trip over the internet. The deck shows the result straight away anyway.
 - Token art stored on The Forge's asset library goes through the relay's picture cache automatically.
 - If your GM computer goes to sleep or you close the Foundry tab, the deck shows **Waiting for Foundry** and reconnects by itself when you're back.
-- Only one browser connects: the one Foundry treats as the active GM. If you have an assistant GM logged in elsewhere, see [Troubleshooting](Troubleshooting#the-deck-says-waiting-for-foundry).
+- Only one browser connects: the one Foundry treats as the active GM. If you have an assistant GM logged in elsewhere, see [Troubleshooting](Troubleshooting.md#the-deck-says-waiting-for-foundry).
 
 ## What won't work
 

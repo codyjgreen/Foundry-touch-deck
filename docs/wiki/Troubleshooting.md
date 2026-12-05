@@ -5,7 +5,7 @@
 Tap the **world name** (or the dot beside it) in the deck's header. A small yellow mark on the dot means something needs attention: taps waiting to be sent, or an error in the last 10 minutes. The **Status** page shows:
 
 - whether the deck reaches the relay, and the relay reaches Foundry, with the delay;
-- the deck, relay and module versions, with a note when they don't match (update the one that's behind, see [Updating](Updating));
+- the deck, relay and module versions, with a note when they don't match (update the one that's behind, see [Updating](Updating.md));
 - which optional modules Foundry has active;
 - every key that says **Missing**, and why;
 - **Activity**: the last few hundred things the deck did, newest first. Each tap that changes something, every failure with Foundry's reason, connection drops, held taps. Switch to **Problems** to see only what went wrong. It's kept when you reload the page.
@@ -32,7 +32,7 @@ The most common reason is that another copy of the relay is already using port 3
 
 The portable version shows the same problem as **Port 30500 is already in use**. Close the other copy (check the tray for the installed app) and start it again.
 
-If you need a different port, change `"port"` in `config.json` in your settings folder (see [Installing](Installing#where-your-settings-are-kept)), restart the relay, and change the module's **Relay URL** to match.
+If you need a different port, change `"port"` in `config.json` in your settings folder (see [Installing](Installing.md#where-your-settings-are-kept)), restart the relay, and change the module's **Relay URL** to match.
 
 ### There's no tray icon on Linux
 
@@ -76,7 +76,7 @@ The tablet reaches the relay, but Foundry isn't connected.
 5. In **Configure Settings > Foundry Touch Deck**, check **Enable Touch Deck bridge on this browser** is on, and **Relay URL** is `ws://127.0.0.1:30500/ws` (unless you changed the port).
 6. Only one GM browser connects: the one Foundry treats as the active GM. If two GMs are logged in and the deck keeps waiting, try again with only the GM on the relay computer logged in.
 
-On The Forge, also see [Playing on The Forge](Playing-on-The-Forge).
+On The Forge, also see [Playing on The Forge](Playing-on-The-Forge.md).
 
 ### I accidentally tapped Deny
 

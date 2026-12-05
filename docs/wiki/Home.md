@@ -18,24 +18,24 @@ Your players don't install anything and never connect to the relay.
 
 New here? Follow these in order:
 
-1. [Installing](Installing): get the relay and the Foundry module.
-2. [First run and pairing](First-run-and-pairing): open the deck on your tablet and connect it to Foundry.
-3. [Using the deck](Using-the-deck): a tour of every tab.
-4. [Building your deck](Building-your-deck): make your own pages of keys.
+1. [Installing](Installing.md): get the relay and the Foundry module.
+2. [First run and pairing](First-run-and-pairing.md): open the deck on your tablet and connect it to Foundry.
+3. [Using the deck](Using-the-deck.md): a tour of every tab.
+4. [Building your deck](Building-your-deck.md): make your own pages of keys.
 
-Playing on The Forge or another hosted server? Read [Playing on The Forge](Playing-on-The-Forge) before you start.
+Playing on The Forge or another hosted server? Read [Playing on The Forge](Playing-on-The-Forge.md) before you start.
 
 ## All pages
 
-- [Installing](Installing)
-- [First run and pairing](First-run-and-pairing)
-- [Playing on The Forge](Playing-on-The-Forge)
-- [Using the deck](Using-the-deck)
-- [Building your deck](Building-your-deck)
-- [Optional modules](Optional-modules)
-- [Updating](Updating)
-- [Troubleshooting](Troubleshooting)
-- [FAQ](FAQ)
+- [Installing](Installing.md)
+- [First run and pairing](First-run-and-pairing.md)
+- [Playing on The Forge](Playing-on-The-Forge.md)
+- [Using the deck](Using-the-deck.md)
+- [Building your deck](Building-your-deck.md)
+- [Optional modules](Optional-modules.md)
+- [Updating](Updating.md)
+- [Troubleshooting](Troubleshooting.md)
+- [FAQ](FAQ.md)
 
 ## Other documents
 
