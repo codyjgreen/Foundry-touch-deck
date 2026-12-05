@@ -4,6 +4,7 @@ import { Btn, Drawer, Empty, Section, Img, FoundryHtml, useTapHold } from "../co
 import { HoldButton } from "../components/DeckButton.jsx";
 import { request } from "../net/socket.js";
 import { actNow, conditionKey } from "../lib/optimistic.js";
+import { applyDamage } from "../lib/damage.js";
 
 const fmt = (n) => (n == null ? "—" : n >= 0 ? `+${n}` : `${n}`);
 
@@ -131,10 +132,7 @@ function TargetPicker({ selfId }) {
 function RollResult({ r, onDamage, onClose }) {
   const targets = state.value.targets ?? [];
   const typeText = (r.parts ?? []).map((p) => p.type).filter(Boolean).join(", ");
-  const apply = (multiplier, heal = false) =>
-    act("targets.damage", { parts: r.parts, amount: r.total, multiplier, heal }, {
-      success: (d) => d.applied.map((a) => `${a.name}: ${heal ? "+" : "−"}${d.total}${a.hp ? ` → ${a.hp.value}/${a.hp.max}` : ""}`).join(" · "),
-    });
+  const apply = (multiplier, heal = false) => applyDamage({ parts: r.parts, total: r.total, multiplier, heal });
   return (
     <div class="sticky bottom-2 z-10 mt-4 rounded-2xl border border-amber-500/60 bg-[#151a23] shadow-2xl p-3">
       <div class="flex items-start gap-3">
@@ -189,6 +187,12 @@ function TokenPanel({ t }) {
   const targeted = state.value.targets.some((x) => x.id === t.tokenId);
   const [skillFilter, setSkillFilter] = useState("");
   const roll = (kind, key, label) => act("roll.check", { tokenId: t.tokenId, kind, key, ...consumeRollPrefs() }, { success: `${t.name}: ${label}` });
+  const [info, setInfo] = useState(null); // description popup: { loading } | item.describe result
+  async function openInfo(a) {
+    setInfo({ loading: true, name: a.label, attack: a });
+    try { setInfo({ ...(await request("item.describe", { tokenId: t.tokenId, itemId: a.id })), attack: a }); }
+    catch (e) { toast(e.message, "error"); setInfo(null); }
+  }
   const [last, setLast] = useState(null); // result of the last attack/damage button, shown in RollResult
   const attack = async (a, part) => {
     const r = await act("roll.attack", { tokenId: t.tokenId, attackId: a.id, part, ...consumeRollPrefs() }, { success: `${a.label} — ${part}` });
@@ -247,6 +251,8 @@ function TokenPanel({ t }) {
         <HpAdjust t={t} />
       </div>
 
+      <LootControls t={t} />
+
       <TargetPicker selfId={t.tokenId} />
 
       {t.attacks?.length > 0 && (
@@ -254,11 +260,13 @@ function TokenPanel({ t }) {
           <div class="grid sm:grid-cols-2 gap-2">
             {t.attacks.map((a) => (
               <div key={a.id} class="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 p-2">
-                <Img src={a.img} size={44} class="w-11 h-11 rounded-lg shrink-0" />
-                <div class="flex-1 min-w-0">
-                  <div class="font-semibold leading-tight line-clamp-2">{a.label}</div>
-                  {a.detail && <div class="text-xs text-slate-400 leading-snug line-clamp-2">{a.detail}</div>}
-                </div>
+                <button type="button" onClick={() => openInfo(a)} title="What does this do?" class="press flex-1 min-w-0 flex items-center gap-2 text-left">
+                  <Img src={a.img} size={44} class="w-11 h-11 rounded-lg shrink-0" />
+                  <span class="flex-1 min-w-0">
+                    <span class="block font-semibold leading-tight line-clamp-2">{a.label} <span class="text-slate-500 text-xs font-normal">ⓘ</span></span>
+                    {a.detail && <span class="block text-xs text-slate-400 leading-snug line-clamp-2">{a.detail}</span>}
+                  </span>
+                </button>
                 {(a.parts ?? ["attack", "damage"]).map((p) => (
                   <Btn key={p} size="sm" tone={p.startsWith("attack") ? "red" : p === "use" ? "indigo" : "stone"} onClick={() => attack(a, p)}>
                     {a.partLabels?.[p] ?? { attack: "Hit", damage: "Dmg", crit: "Crit", use: "Use" }[p] ?? p}
@@ -312,12 +320,80 @@ function TokenPanel({ t }) {
 
       {last && last.tokenId === t.tokenId && <RollResult r={last} onDamage={(part) => attack(last.attack, part)} onClose={() => setLast(null)} />}
 
+      <Drawer open={!!info} onClose={() => setInfo(null)} title={info?.name}>
+        {info?.loading ? <Empty>Loading…</Empty> : info && (
+          <ItemInfo info={info} tokenId={t.tokenId} onPart={(part) => { attack(info.attack, part); setInfo(null); }} />
+        )}
+      </Drawer>
       <Drawer open={conditionsOpen} onClose={() => setConditionsOpen(false)} title={`Conditions · ${state.value.selected.length > 1 ? `${state.value.selected.length} selected tokens` : t.name}`} wide>
         <ConditionsPicker focus={t} />
       </Drawer>
       <Drawer open={!!statblock} onClose={() => setStatblock(null)} title={statblock?.name} wide>
         {statblock?.loading ? <Empty>Loading…</Empty> : statblock && <Statblock sb={statblock} tokenId={t.tokenId} />}
       </Drawer>
+    </div>
+  );
+}
+
+/** Item Piles / TokenBar loot controls. A pile gets open/lock/show; anything else can become one. */
+function LootControls({ t }) {
+  const caps = state.value.capabilities ?? {};
+  if (!caps.itempiles && !caps.tokenbar) return null;
+  const p = t.pile;
+  const op = (o, success) => act("pile.op", { tokenId: t.tokenId, op: o }, { success });
+  if (p) {
+    return (
+      <Section title="📦 Loot pile">
+        <div class="flex flex-wrap gap-2">
+          <Btn tone={p.closed ? "slate" : "emerald"} onClick={() => op("close", p.closed ? "Opened" : "Closed")}>{p.closed ? "🔒 Closed · tap to open" : "📭 Open · tap to close"}</Btn>
+          <Btn tone={p.locked ? "red" : "slate"} active={p.locked} onClick={() => op("lock", p.locked ? "Unlocked" : "Locked")}>{p.locked ? "🔐 Locked" : "🔓 Unlocked"}</Btn>
+          <Btn onClick={() => op("show", "Shown to players")}>👀 Show to players</Btn>
+          <Btn onClick={() => op("hide", "Closed for players")}>🙈 Close for players</Btn>
+          {p.locked && <Btn onClick={() => op("rattle", "Rattled")}>🫨 Rattle</Btn>}
+          <HoldButton onConfirm={() => op("revert", "No longer a pile")}>↩ Hold: revert</HoldButton>
+        </div>
+      </Section>
+    );
+  }
+  return (
+    <Section title="📦 Loot">
+      <div class="flex flex-wrap gap-2">
+        {caps.itempiles && <Btn onClick={() => act("pile.create", { tokenIds: [t.tokenId] }, { success: `${t.name} is now a loot pile` })}>📦 Make loot pile</Btn>}
+        {caps.tokenbar && <HoldButton onConfirm={() => act("tokenbar.lootable", { tokenIds: [t.tokenId] }, { success: `${t.name} is lootable` })}>💰 Hold: make lootable (TokenBar)</HoldButton>}
+      </div>
+    </Section>
+  );
+}
+
+/** "What does this do?": quick facts, the description (inline rolls tappable), and the same roll buttons. */
+function ItemInfo({ info, tokenId, onPart }) {
+  const onRoll = (formula, flavor) => act("roll.formula", { formula, flavor: flavor || info.name, tokenId, ...consumeRollPrefs() }, { success: formula });
+  const onLink = (uuid) => {
+    if (/JournalEntry/.test(uuid)) { journalTarget.value = { uuid }; setTab("journal"); }
+    else act("document.open", { uuid });
+  };
+  const a = info.attack;
+  return (
+    <div>
+      <div class="flex gap-3 items-center mb-3">
+        <Img src={info.img} size={64} class="w-16 h-16 rounded-xl shrink-0" />
+        <div class="text-xl font-bold text-amber-300">{info.name}</div>
+      </div>
+      {info.facts?.length > 0 && (
+        <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm mb-3">
+          {info.facts.map((f) => [<dt key={`${f.label}-k`} class="text-slate-400">{f.label}</dt>, <dd key={`${f.label}-v`}>{f.value}</dd>])}
+        </dl>
+      )}
+      {info.html ? <FoundryHtml html={info.html} onRoll={onRoll} onLink={onLink} /> : <Empty>No description.</Empty>}
+      {a?.parts?.length > 0 && (
+        <div class="flex gap-2 mt-4">
+          {a.parts.map((p) => (
+            <Btn key={p} class="flex-1" tone={p.startsWith("attack") ? "red" : p === "use" ? "indigo" : "stone"} onClick={() => onPart(p)}>
+              {a.partLabels?.[p] ?? { attack: "Hit", damage: "Dmg", crit: "Crit", use: "Use" }[p] ?? p}
+            </Btn>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

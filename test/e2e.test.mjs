@@ -329,3 +329,122 @@ test("attack from the deck: hit/miss vs targets, then apply typed damage to the 
   await assert.rejects(call("targets.damage", { amount: 5 }), /Target a token first/);
   await assert.rejects(call("targets.damage", { tokenIds: ["tok1"], amount: 5, multiplier: 9 }), /multiplier/);
 });
+
+test("roll feed: chat slice is plain data, newest first, with kinds and damage parts", async () => {
+  const s = await call("state.get");
+  const byId = Object.fromEntries(s.chat.map((m) => [m.id, m]));
+  assert.equal(byId.cm1.kind, "attack");
+  assert.equal(byId.cm1.flavor, "Scimitar - Attack Roll", "flavor HTML stripped");
+  assert.equal(byId.cm1.rolls[0].total, 18);
+  assert.equal(byId.cm2.kind, "damage");
+  assert.deepEqual(byId.cm2.rolls[0], { formula: "1d6 + 2", total: 7, type: "slashing", properties: ["mgc"], crit: false, fumble: false, damage: true });
+  assert.deepEqual(byId.cm2.whisper, ["Gamemaster"]);
+  assert.equal(byId.cm2.blind, true);
+  assert.equal(byId.cm3.kind, "chat");
+  assert.ok(!/[<>]/.test(byId.cm3.text), "chat text never carries HTML");
+  const ids = s.chat.map((m) => m.id);
+  assert.ok(ids.indexOf("cm3") < ids.indexOf("cm1"), "newest first");
+});
+
+test("dice tray roll returns its total and pushes the new message to the feed", async () => {
+  await call("state.get");
+  msgs = msgs.filter((m) => m.kind !== "evt");
+  const r = await call("roll.formula", { formula: "2d20kh + 3", flavor: "Tray", rollMode: "gm" });
+  assert.deepEqual(r, { ok: true, formula: "2d20kh + 3", total: 4 });
+  const evt = await waitFor((m) => m.topic === "state.patch" && m.data.chat);
+  assert.equal(evt.data.chat[0].flavor, "Tray");
+  assert.equal(evt.data.chat[0].kind, "roll");
+});
+
+test("item.describe: description popup with quick facts and tappable inline rolls", async () => {
+  const d = await call("item.describe", { tokenId: "tok1", itemId: "w1:a1" });
+  assert.equal(d.name, "Scimitar");
+  assert.match(d.html, /inline-roll/, "inline rolls are enriched so they can be tapped");
+  const facts = Object.fromEntries(d.facts.map((f) => [f.label, f.value]));
+  assert.equal(facts["To hit"], "+4");
+  assert.equal(facts.Damage, "1d6 + 2");
+  assert.equal(facts.Range, "5 ft");
+  assert.ok(!("Uses" in facts), "empty facts are dropped");
+  await assert.rejects(call("item.describe", { tokenId: "tok1", itemId: "nope" }), /not found/);
+});
+
+test("modules off: capabilities false, actions refuse cleanly", async () => {
+  const s = await call("state.get");
+  for (const k of ["fxmaster", "itempiles", "breaktime", "sequencer", "tokenbar"]) assert.equal(s.capabilities[k], false, k);
+  assert.equal(s.gm.onBreak, false);
+  assert.equal(s.selected[0].pile, null);
+  await assert.rejects(call("weather.list"), /FXMaster is not active/);
+  await assert.rejects(call("fx.search", { query: "fire" }), /Sequencer is not active/);
+  await assert.rejects(call("pile.create", { tokenIds: ["tok1"] }), /Item Piles is not active/);
+  await assert.rejects(call("break.start"), /Break Time is not active/);
+});
+
+test("FXMaster weather: list, toggle, clear", async () => {
+  fake.mods.fxmaster.active = true;
+  try {
+    assert.equal((await call("state.get")).capabilities.fxmaster, true);
+    const w = await call("weather.list");
+    assert.deepEqual(w.presets, [{ name: "rain", label: "Rain" }, { name: "fog", label: "Fog" }, { name: "heat-wave", label: "Heat Wave" }]);
+    assert.deepEqual(w.active, []);
+    assert.deepEqual((await call("weather.toggle", { name: "rain" })).active, ["rain"]);
+    assert.deepEqual((await call("weather.toggle", { name: "fog" })).active, ["rain", "fog"]);
+    assert.deepEqual((await call("weather.stop")).active, []);
+    await assert.rejects(call("weather.toggle", {}), /name/);
+  } finally { fake.mods.fxmaster.active = false; }
+});
+
+test("Sequencer effect browser: search any word order, sounds flagged, play", async () => {
+  fake.mods.sequencer.active = true;
+  fake.modCalls.length = 0;
+  try {
+    const r = await call("fx.search", { query: "orange fire" });
+    assert.deepEqual(r.results.map((x) => x.path), ["jb2a.fire_bolt.orange"]);
+    assert.deepEqual(r.roots, ["jb2a", "psfx"]);
+    const fire = await call("fx.search", { query: "fire", under: "psfx" });
+    assert.deepEqual(fire.results, [{ path: "psfx.impacts.fire.01", sound: false }, { path: "psfx.sounds.fire.whoosh", sound: true }]);
+    assert.deepEqual(await call("fx.play", { file: "psfx.sounds.fire.whoosh" }), { played: 1, sound: true }, "a sound plays without a token");
+    await call("fx.play", { file: "jb2a.fire_bolt.orange", sound: "psfx.sounds.fire.whoosh" });
+    assert.deepEqual(fake.modCalls.filter((c) => c[0] === "sequence").map((c) => c[1]), [
+      ["sound:psfx.sounds.fire.whoosh"],
+      ["effect:jb2a.fire_bolt.orange", "sound:psfx.sounds.fire.whoosh"],
+    ]);
+  } finally { fake.mods.sequencer.active = false; }
+});
+
+test("Item Piles: make a pile, open/lock/show it, status on the token panel, revert", async () => {
+  fake.mods.itemPiles.active = true;
+  fake.modCalls.length = 0;
+  try {
+    assert.equal((await call("state.get")).selected[0].pile, null);
+    assert.deepEqual(await call("pile.create", { tokenIds: ["tok1"] }), { created: 1 });
+    assert.deepEqual((await call("state.get")).selected[0].pile, { closed: true, locked: false });
+    await call("pile.op", { tokenId: "tok1", op: "close" });
+    await call("pile.op", { tokenId: "tok1", op: "lock" });
+    assert.deepEqual((await call("state.get")).selected[0].pile, { closed: false, locked: true });
+    await call("pile.op", { tokenId: "tok1", op: "show" });
+    assert.deepEqual(fake.modCalls.find((c) => c[0] === "pile.show"), ["pile.show", "tok1", ["u1"]], "shown to online players only");
+    await assert.rejects(call("pile.op", { tokenId: "tok1", op: "explode" }), /Unknown loot pile operation/);
+    await assert.rejects(call("pile.op", { tokenId: "nope", op: "close" }), /not on the viewed scene/);
+    await call("pile.op", { tokenId: "tok1", op: "revert" });
+    assert.equal((await call("state.get")).selected[0].pile, null);
+  } finally { fake.mods.itemPiles.active = false; fake.pileState.clear(); }
+});
+
+test("TokenBar XP and lootable, Break Time on/off reaches the deck", async () => {
+  fake.mods.tokenBar.active = true;
+  fake.mods.breakTime.active = true;
+  fake.modCalls.length = 0;
+  try {
+    await assert.rejects(call("tokenbar.xp", { xp: 0 }), /positive/);
+    await assert.rejects(call("tokenbar.xp", { xp: 300 }), /No party tokens/, "the only token on the scene is a monster");
+    assert.deepEqual(await call("tokenbar.lootable", { tokenIds: ["tok1"] }), { converted: 1 });
+    assert.deepEqual(fake.modCalls.find((c) => c[0] === "lootable"), ["lootable", ["tok1"]]);
+    await call("state.get");
+    msgs = msgs.filter((m) => m.kind !== "evt");
+    assert.deepEqual(await call("break.start"), { onBreak: true });
+    const evt = await waitFor((m) => m.topic === "state.patch" && m.data.gm);
+    assert.equal(evt.data.gm.onBreak, true);
+    await call("break.end");
+    assert.equal((await call("state.get")).gm.onBreak, false);
+  } finally { fake.mods.tokenBar.active = false; fake.mods.breakTime.active = false; }
+});

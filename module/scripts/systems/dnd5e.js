@@ -191,6 +191,29 @@ export class Dnd5eAdapter extends BaseAdapter {
     return { value: hp.value, max: hp.max, temp: hp.temp };
   }
 
+  /** Quick facts for the description popup, read from dnd5e's own labels (so they match the sheet). */
+  itemFacts(item, activityId) {
+    const str = (v) => (typeof v === "string" ? v.trim() : Array.isArray(v) ? v.map((x) => x?.formula ?? x?.label ?? x).filter((x) => typeof x === "string").join(" + ") : "");
+    const act = (activityId && item.system.activities?.get(activityId)) || item.system.activities?.contents?.[0];
+    const L = { ...(item.labels ?? {}) }, A = act?.labels ?? {};
+    const u = item.system.uses;
+    const s = item.system;
+    const save = act?.type === "save" && act.save?.dc?.value ? `DC ${act.save.dc.value} ${[...(act.save.ability ?? [])].map((k) => abilityLabel(k)).join("/")}` : "";
+    return [
+      { label: "Type", value: item.type === "spell" ? [s.level ? `Level ${s.level}` : "Cantrip", str(L.school)].filter(Boolean).join(" ") : str(L.type) || "" },
+      { label: "Activation", value: str(A.activation) || str(L.activation) },
+      { label: "To hit", value: str(A.toHit) },
+      { label: "Save", value: save },
+      { label: "Damage", value: str(A.damage) || str(L.damage) },
+      { label: "Range", value: str(A.range) || str(L.range) },
+      { label: "Target", value: str(A.target) || str(L.target) },
+      { label: "Duration", value: str(A.duration) || str(L.duration) },
+      { label: "Components", value: str(L.components?.vsm) },
+      { label: "Uses", value: u?.max ? `${u.value ?? u.max - (u.spent ?? 0)} / ${u.max}` : "" },
+      { label: "Properties", value: [...(s.properties ?? [])].map((p) => loc(CONFIG.DND5E?.itemProperties?.[p]?.label ?? p)).join(", ") },
+    ];
+  }
+
   async statblock(actor) {
     const s = actor.system;
     const stats = [

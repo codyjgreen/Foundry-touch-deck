@@ -4,30 +4,37 @@ import { state, act, distFromSelected } from "../store.js";
 import { actNow } from "../lib/optimistic.js";
 import { Btn, Empty, Section, Slider, Segmented, Img } from "../components/ui.jsx";
 import { HoldButton } from "../components/DeckButton.jsx";
+import { Weather, Effects } from "./FxViews.jsx";
 
 const SUBTABS = [
   { value: "doors", label: "Doors" },
   { value: "lights", label: "Lights" },
   { value: "audio", label: "Audio" },
   { value: "triggers", label: "Triggers" },
+  { value: "weather", label: "Weather", cap: "fxmaster" },
+  { value: "effects", label: "Effects", cap: "sequencer" },
   { value: "scenes", label: "Scenes" },
 ];
 
 export function SceneView() {
   const s = state.value;
-  const [sub, setSub] = useState(() => localStorage.getItem("ftd.scenetab") ?? "doors");
+  const [saved, setSub] = useState(() => localStorage.getItem("ftd.scenetab") ?? "doors");
   const choose = (v) => { setSub(v); localStorage.setItem("ftd.scenetab", v); };
+  const tabs = SUBTABS.filter((t) => !t.cap || s.capabilities?.[t.cap]);
+  const sub = tabs.some((t) => t.value === saved) ? saved : "doors";
   if (!s.scene) return <Empty>No active scene on the GM's canvas.</Empty>;
   return (
     <div class="p-3">
       <div class="flex flex-wrap items-center gap-3 mb-4">
         <h2 class="text-xl font-bold flex-1 truncate">{s.scene.name}</h2>
-        <Segmented value={sub} onChange={choose} options={SUBTABS} />
+        <Segmented value={sub} onChange={choose} options={tabs} />
       </div>
       {sub === "doors" && <Doors />}
       {sub === "lights" && <Lights />}
       {sub === "audio" && <Audio />}
       {sub === "triggers" && <Triggers />}
+      {sub === "weather" && <Weather />}
+      {sub === "effects" && <Effects />}
       {sub === "scenes" && <Scenes />}
     </div>
   );

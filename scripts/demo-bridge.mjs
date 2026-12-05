@@ -6,6 +6,9 @@ import { install, Hooks } from "../test/fake-foundry.mjs";
 const dataDir = process.env.FTD_DATA_DIR ?? new URL("../relay/data/", import.meta.url).pathname;
 const cfg = JSON.parse(fs.readFileSync(`${dataDir.replace(/\/$/, "")}/config.json`, "utf8"));
 const fake = install();
+// The demo shows every optional integration.
+for (const m of Object.values(fake.mods)) m.active = true;
+fake.dfreds.active = true;
 await import("../module/scripts/main.js");
 Hooks.callAll("init");
 fake.settings.set("relayUrl", `ws://127.0.0.1:${cfg.port}/ws`);

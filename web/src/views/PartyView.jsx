@@ -29,6 +29,7 @@ export function PartyView() {
     <div class="p-3 max-w-6xl mx-auto">
       <div class="flex flex-wrap items-center gap-3 mb-4">
         <PauseKey />
+        {s.capabilities?.breaktime && <BreakKey />}
         <div class="flex-1 min-w-40">
           <div class="font-semibold">Party · {s.party.length}</div>
           <div class="text-xs text-slate-400">{online} player{online === 1 ? "" : "s"} online</div>
@@ -44,6 +45,7 @@ export function PartyView() {
       <div class="grid gap-6 lg:grid-cols-2">
         <GroupRoll />
         <Tables />
+        {s.capabilities?.tokenbar && <AwardXp />}
       </div>
 
       <PcDrawer p={s.party.find((x) => x.id === focus)} onClose={() => setFocus(null)} />
@@ -58,6 +60,41 @@ function PauseKey() {
       class={`press rounded-2xl border-2 px-5 min-h-14 font-bold text-lg ${paused ? "bg-amber-500 text-black border-amber-300 shadow-[0_0_18px_rgba(251,191,36,.45)]" : "bg-slate-800 border-slate-600"}`}>
       {paused ? "⏸ Paused, tap to resume" : "⏸ Pause game"}
     </button>
+  );
+}
+
+function BreakKey() {
+  const on = state.value.gm?.onBreak;
+  return (
+    <button type="button" onClick={() => act(on ? "break.end" : "break.start", {}, { success: on ? "Break over" : "Break called" })}
+      class={`press rounded-2xl border-2 px-5 min-h-14 font-bold text-lg ${on ? "bg-teal-500 text-black border-teal-300 shadow-[0_0_18px_rgba(45,212,191,.45)]" : "bg-slate-800 border-slate-600"}`}>
+      {on ? "☕ On break, tap to end" : "☕ Call a break"}
+    </button>
+  );
+}
+
+/** Monk's TokenBar: XP for the party tokens on the scene (it splits the total as its settings say). */
+function AwardXp() {
+  const [xp, setXp] = useState("");
+  const [reason, setReason] = useState("");
+  const n = Number(xp) || 0;
+  const give = async () => {
+    if (n <= 0) return;
+    const r = await act("tokenbar.xp", { xp: n, reason: reason.trim() || undefined }, { success: `Awarded ${n} XP` });
+    if (r) { setXp(""); setReason(""); }
+  };
+  return (
+    <Section title="Award XP (Monk's TokenBar)">
+      <div class="text-xs text-slate-500 mb-2">Goes to the party tokens on the viewed scene. TokenBar divides it per its settings.</div>
+      <div class="flex flex-wrap gap-2 mb-2">
+        {[50, 100, 200, 450, 700, 1100].map((v) => <Btn key={v} size="sm" active={n === v} onClick={() => setXp(String(v))}>{v}</Btn>)}
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <input class="inp !w-28 text-center" inputMode="numeric" placeholder="XP" value={xp} onInput={(e) => setXp(e.currentTarget.value.replace(/\D/g, ""))} />
+        <input class="inp flex-1 min-w-40" placeholder="Reason (optional)" value={reason} onInput={(e) => setReason(e.currentTarget.value)} />
+        <Btn tone="emerald" disabled={n <= 0} onClick={give}>⭐ Award</Btn>
+      </div>
+    </Section>
   );
 }
 

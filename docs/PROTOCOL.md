@@ -33,9 +33,9 @@ Response: `{kind:"res", id, ok:true, data}` or `{kind:"res", id, ok:false, error
 
 State keys: `world, system, foundry, capabilities, scene, scenes, tokens, selected, selPos, targets, statuses, hotbar, combat, doors, lights, lightGroups, sounds, playlists, tiles, regions, macros, party, gm`.
 
-`selPos` holds the selected tokens' centers; the deck computes door/light distances from it, so token movement doesn't rebuild heavy lists. `tokens[].hp` and `party[].hp` are compact `[value, max(, temp)]` arrays. `gm` = `{paused, tables: [{id, name, img, folder}]}`.
+`selPos` holds the selected tokens' centers; the deck computes door/light distances from it, so token movement doesn't rebuild heavy lists. `tokens[].hp` and `party[].hp` are compact `[value, max(, temp)]` arrays. `gm` = `{paused, onBreak, tables: [{id, name, img, folder}]}` (`onBreak` from Monk's Break Time). `selected[].pile` is `null`, or `{closed, locked}` when the token is an Item Piles pile. `capabilities` also reports `fxmaster`, `itempiles` and `breaktime`.
 
-`targets` = `[{id, name, img}]`, the tokens the GM is targeting. `statuses` = `[{id, name, img, kind: "status"|"dfreds"}]`: everything `actor.condition` can toggle (system statuses, plus DFReds Convenient Effects as `dfreds:<name>` when that module is active). `selected[].applied` lists what is on each token in the same terms: status ids, and lower-cased DFReds effect names. `hotbar` = `[{slot 1–50, id, name, img}]`, the GM's own Foundry macro hotbar (filled slots only; slots 1–10 are page 1).
+`targets` = `[{id, name, img}]`, the tokens the GM is targeting. `statuses` = `[{id, name, img, kind: "status"|"dfreds"}]`: everything `actor.condition` can toggle (system statuses, plus DFReds Convenient Effects as `dfreds:<name>` when that module is active). `selected[].applied` lists what is on each token in the same terms: status ids, and lower-cased DFReds effect names. `hotbar` = `[{slot 1–50, id, name, img}]`, the GM's own Foundry macro hotbar (filled slots only; slots 1–10 are page 1). `chat` = the last 40 chat messages, newest first, as plain text (never HTML): `[{id, ts, author, alias, tokenId, flavor, text, kind: attack|damage|healing|check|roll|chat, whisper:[names], blind, rolls:[{formula, total, type, properties, crit, fumble, damage}]}]`.
 
 ## Actions
 `mode` is `normal|adv|dis`. `rollMode` is `public|gm|blind|self` (v14 message modes). `on`, `play` and `disabled` accept `true`, `false` or `"toggle"`.
@@ -51,7 +51,7 @@ State keys: `world, system, foundry, capabilities, scene, scenes, tokens, select
 | `roll.check` | `{tokenId, kind: skill\|save\|ability\|initiative\|perception\|death\|concentration, key, mode, rollMode}` |
 | `roll.attack` | `{tokenId, attackId, part: attack\|attack2\|attack3\|damage\|crit\|use, mode, rollMode}` → attack: `{kind:"attack", total, formula, crit, fumble, vs:[{tokenId, name, ac, hit}]}` (vs = current targets); damage/crit: `{kind:"damage", total, formula, crit, parts:[{total, type, properties}]}` |
 | `targets.damage` | `{tokenIds?, parts? \| amount, multiplier? = 1, heal?}` → `{applied:[{tokenId, name, hp}], total}`. Default = the GM's targets. With `parts`, dnd5e applies damage types (resistances, immunities, temp HP) like its own chat-card Apply. `multiplier` 0–4 (½, ×2) |
-| `roll.formula` | `{formula, flavor?, tokenId?, rollMode}` |
+| `roll.formula` | `{formula, flavor?, tokenId?, rollMode}` → `{formula, total}` |
 | `combat.start` / `next` / `prev` / `rollNPC` / `rollAll` / `reset` / `end` | — (`rollAll`: everyone without initiative, PCs included; `reset`: clear all initiative) |
 | `combat.add` | `{tokenIds?}`: default = selected tokens; creates an encounter if there is none → `{id, added}` |
 | `combat.remove` / `combat.roll` | `{combatantId}` |
@@ -82,7 +82,16 @@ State keys: `world, system, foundry, capabilities, scene, scenes, tokens, select
 | `journal.page` | `{uuid}` → `{uuid, name, type, html, src, entryUuid, entryName, pages[]}` |
 | `journal.show` | `{uuid \| name, force?}` |
 | `macro.execute` | `{id \| name, args?}`: `args` keys are also spread into the macro scope |
-| `fx.play` | `{file \| preset, at: selected\|target\|point, x?, y?, scale?, name?, persist?, duration?}` (Sequencer) |
+| `fx.play` | `{file \| preset \| sound, sound?, at: selected\|target\|point, x?, y?, scale?, name?, persist?, duration?}` (Sequencer). A database sound (or `sound` alone) just plays, no token needed; `sound` with an effect plays alongside it |
+| `fx.search` | `{query, limit? = 60, under?}` → `{total, results: [{path, sound}], roots}`: Sequencer database (JB2A, psfx…) paths matching every word, shortest first |
+| `weather.list` | → `{presets: [{name, label}], active: [names]}` (FXMaster) |
+| `weather.toggle` | `{name}` → same as `weather.list` |
+| `weather.stop` | Clears every scene effect → same as `weather.list` |
+| `pile.create` | `{tokenIds?}` → `{created}`: turn tokens (default: selected) into Item Piles piles |
+| `pile.op` | `{tokenId, op: close\|lock\|rattle\|show\|hide\|revert\|delete}`. `close`/`lock` toggle; `show`/`hide` open or close the pile window for online players |
+| `tokenbar.xp` | `{xp, reason?}`: Monk's TokenBar XP for the party tokens on the viewed scene |
+| `tokenbar.lootable` | `{tokenIds?}` → `{converted}` (Monk's TokenBar) |
+| `break.start` / `break.end` | Monk's Break Time → `{onBreak}` |
 | `fx.stop` | `{name?}` (Sequencer) |
 | `tokenbar.request` | `{request, dc?, silent?, fastForward?, rollMode?}` (Monk's TokenBar) |
 | `party.roll` | `{kind, key, mode?, rollMode? = "blind", actorIds?}` → `{results: [{actorId, name, total, error?}]}` sorted high→low; default = whole party |

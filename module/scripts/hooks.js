@@ -70,6 +70,8 @@ export function registerStateHooks(bridge) {
 
   // Whole canvas changed -> everything.
   Hooks.on("canvasReady", () => mark("*"));
+  // Actions whose effects arrive through other modules' own storage can ask for a refresh.
+  Hooks.on("foundry-touch-deck.refresh", (...keys) => mark(...keys));
   Hooks.on(`${"foundry-touch-deck"}.status`, (s) => { if (s === "online") { dirty.add("*"); flush(); } });
 
   // Selection
@@ -93,6 +95,9 @@ export function registerStateHooks(bridge) {
   Hooks.on("userConnected", () => mark("party"));
   Hooks.on("updateUser", (user) => { mark("party"); if (user?.id === game.user.id) mark("hotbar"); });
   Hooks.on("pauseGame", () => mark("gm"));
+  // Monk's Break Time keeps its state in world settings; Item Piles in token/actor flags (covered by updateToken/updateActor).
+  const settingKey = (s) => s?.key ?? s?.id ?? "";
+  for (const verb of ["create", "update"]) Hooks.on(`${verb}Setting`, (s) => { if (String(settingKey(s)).startsWith("breaktime.")) mark("gm"); });
   onDocs(["RollTable"], () => mark("gm"));
   onDocs(["Token"], (doc, verb, changes) => {
     if (!isViewed(doc)) return;
@@ -126,6 +131,9 @@ export function registerStateHooks(bridge) {
   // World-level lists
   onDocs(["Playlist", "PlaylistSound"], () => mark("playlists"));
   onDocs(["Macro"], () => mark("macros", "hotbar"));
+
+  // Roll feed: new, edited (e.g. Midi updates a card) and deleted chat messages.
+  onDocs(["ChatMessage"], () => mark("chat"));
 
   // Tagger edits change light/door grouping.
   Hooks.on("tagger.updated", () => mark("doors", "lights"));

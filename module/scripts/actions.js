@@ -3,7 +3,7 @@
 import { build, ALL_KEYS, stats, partyActors, isPlayerCharacter } from "./state.js";
 import { getAdapter } from "./systems/index.js";
 import { absUrl, enrich, showJournal, stripHtml, messageOptions, systemRollMode } from "./compat.js";
-import { docsWithTag, triggerTile, playEffect, stopEffects, requestGroupRoll, hasDfreds, convenientEffectApplied, setConvenientEffect } from "./integrations.js";
+import { docsWithTag, triggerTile, playEffect, stopEffects, requestGroupRoll, hasDfreds, convenientEffectApplied, setConvenientEffect, searchEffects, effectRoots, weatherState, toggleWeather, stopWeather, PILE_OPS, makePiles, assignXP, convertToLootable, setBreak } from "./integrations.js";
 
 const STATE_TO_DS = { closed: 0, open: 1, locked: 2 };
 
@@ -132,6 +132,14 @@ export const ACTIONS = {
     const { actor, token } = actorFrom(p);
     return getAdapter().statblock(actor, token);
   },
+  /** Description popup for an attack/feature/spell/item. itemId may be "<itemId>:<activityId>" as in attacks[]. */
+  "item.describe": async (p) => {
+    const { actor } = actorFrom(p);
+    const [itemId, activityId] = String(need(p.itemId, "itemId")).split(":");
+    const item = actor.items.get(itemId);
+    if (!item) throw new ActionError("NOT_FOUND", "Item not found on this actor");
+    return getAdapter().describeItem(actor, item, activityId);
+  },
   "actor.hp": async (p) => {
     const delta = Number(p.delta);
     if (!Number.isFinite(delta) || delta === 0) throw new ActionError("BAD_PARAMS", "delta must be a non-zero number");
@@ -242,8 +250,9 @@ export const ACTIONS = {
     need(formula, "formula");
     if (!Roll.validate(formula)) throw new ActionError("BAD_PARAMS", `Invalid formula: ${formula}`);
     const token = tokenId ? canvas.tokens.get(tokenId) : null;
-    await getAdapter().rollFormula({ formula, flavor, actor: token?.actor, token, mode: rollMode });
-    return { ok: true };
+    const msg = await getAdapter().rollFormula({ formula, flavor, actor: token?.actor, token, mode: rollMode });
+    const roll = msg?.rolls?.[0];
+    return { ok: true, formula, total: typeof roll?.total === "number" ? roll.total : null };
   },
 
   // ---- combat ---------------------------------------------------------------
@@ -498,7 +507,54 @@ export const ACTIONS = {
   "fx.play": (p) => playEffect(p),
   "fx.stop": (p) => stopEffects(p),
   "tokenbar.request": (p) => requestGroupRoll(p),
+  "fx.search": (p) => ({ ...searchEffects(p), roots: effectRoots() }),
+
+  // ---- FXMaster weather ---------------------------------------------------------
+  "weather.list": () => weatherState(),
+  "weather.toggle": ({ name }) => toggleWeather(String(need(name, "name"))),
+  "weather.stop": () => stopWeather(),
+
+  // ---- Item Piles -----------------------------------------------------------------
+  /** op: close (toggle) | lock (toggle) | rattle | show | hide | revert | delete, on one token. */
+  "pile.op": async ({ tokenId, op }) => {
+    const fn = PILE_OPS[need(op, "op")];
+    if (!fn) throw new ActionError("BAD_PARAMS", `Unknown loot pile operation "${op}"`);
+    const t = canvas.tokens.get(need(tokenId, "tokenId"));
+    if (!t) throw new ActionError("NOT_FOUND", "Token not on the viewed scene");
+    await fn(t.document);
+    Hooks.callAll("foundry-touch-deck.refresh", "selected", "tokens");
+    return { ok: true, op };
+  },
+  "pile.create": async ({ tokenIds } = {}) => {
+    const docs = selectedDocs(tokenIds);
+    await makePiles(docs);
+    Hooks.callAll("foundry-touch-deck.refresh", "selected", "tokens");
+    return { created: docs.length };
+  },
+
+  // ---- Monk's TokenBar extras, Monk's Break Time ------------------------------------
+  /** XP for the party tokens on the viewed scene (TokenBar divides it per its settings). */
+  "tokenbar.xp": async ({ xp, reason }) => {
+    const n = Number(xp);
+    if (!Number.isFinite(n) || n <= 0) throw new ActionError("BAD_PARAMS", "xp must be a positive number");
+    const party = new Set(partyActors().map((a) => a.id));
+    const tokens = canvas.tokens.placeables.filter((t) => party.has(t.actor?.id));
+    if (!tokens.length) throw new ActionError("NO_TOKEN", "No party tokens on the viewed scene");
+    return assignXP({ xp: n, reason, tokens });
+  },
+  "tokenbar.lootable": async ({ tokenIds } = {}) => convertToLootable(selectedDocs(tokenIds).map((d) => d.object ?? d)),
+  "break.start": () => setBreak(true),
+  "break.end": () => setBreak(false),
 };
+
+/** Token documents from ids, else the selection. Throws when there are none. */
+function selectedDocs(tokenIds) {
+  const docs = Array.isArray(tokenIds) && tokenIds.length
+    ? tokenIds.map((id) => canvas.tokens.get(id)?.document).filter(Boolean)
+    : canvas.tokens.controlled.map((t) => t.document);
+  if (!docs.length) throw new ActionError("NO_TOKEN", "Select a token first");
+  return docs;
+}
 
 /** Run an action; always resolves to a protocol response body. */
 export async function dispatch(action, params, bridge) {

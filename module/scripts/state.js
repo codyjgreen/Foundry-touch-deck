@@ -1,12 +1,12 @@
 // Builds the JSON state the deck renders. `build(keys)` returns only the requested slices.
-import { absUrl } from "./compat.js";
+import { absUrl, stripHtml } from "./compat.js";
 import { getAdapter } from "./systems/index.js";
-import { capabilities, tagsOf, isActiveTile, hasMatt, convenientEffects } from "./integrations.js";
+import { capabilities, tagsOf, isActiveTile, hasMatt, convenientEffects, pileStatus, onBreak } from "./integrations.js";
 import { MODULE_ID, PROTOCOL_VERSION } from "./constants.js";
 
 const DOOR_STATE = { 0: "closed", 1: "open", 2: "locked" };
 
-export const ALL_KEYS = ["meta", "scene", "scenes", "tokens", "selected", "selPos", "targets", "statuses", "hotbar", "combat", "doors", "lights", "sounds", "playlists", "tiles", "regions", "macros", "party", "gm"];
+export const ALL_KEYS = ["meta", "scene", "scenes", "tokens", "selected", "selPos", "targets", "statuses", "hotbar", "combat", "doors", "lights", "sounds", "playlists", "tiles", "regions", "macros", "party", "gm", "chat"];
 
 /** Rolling performance counters, readable via the `debug.stats` action. */
 export const stats = { builds: {}, emits: 0, emitBytes: 0, since: Date.now() };
@@ -58,6 +58,37 @@ function compass(p) {
 function placeLabel(kind, tags, notes, p, area = nearestNote(notes, p)) {
   if (tags[0]) return tags[0];
   return area ? `${kind} · ${area}` : `${kind} · ${compass(p)}`;
+}
+
+const CHAT_LIMIT = 40;
+const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+
+/** One chat message for the deck's roll feed. `kind`: attack | damage | healing | check | roll | chat. */
+function chatEntry(m) {
+  const healing = CONFIG.DND5E?.healingTypes ?? {};
+  const rolls = (m.rolls ?? []).filter((r) => typeof r?.total === "number").slice(0, 8).map((r) => ({
+    formula: r.formula, total: r.total,
+    type: r.options?.type ?? null, properties: [...(r.options?.properties ?? [])],
+    crit: !!r.isCritical, fumble: !!r.isFumble,
+    damage: r.constructor?.name === "DamageRoll" || !!r.options?.type,
+  }));
+  const flagType = m.flags?.dnd5e?.roll?.type ?? m.system?.roll?.type ?? null;
+  const kind = !rolls.length ? "chat"
+    : rolls.every((r) => r.type && r.type in healing) ? "healing"
+    : flagType === "damage" || rolls.some((r) => r.damage) ? "damage"
+    : flagType === "attack" ? "attack"
+    : flagType ? "check" : "roll";
+  const whisper = (m.whisper ?? []).map((id) => game.users.get(id)?.name).filter(Boolean);
+  return {
+    id: m.id,
+    ts: m.timestamp ?? m._stats?.createdTime ?? null,
+    author: (m.author ?? m.user)?.name ?? null,
+    alias: m.alias ?? m.speaker?.alias ?? null,
+    tokenId: m.speaker?.token ?? null,
+    flavor: clip(stripHtml(m.flavor ?? "").replace(/\s+/g, " ").trim(), 160),
+    text: rolls.length ? "" : clip(stripHtml(m.content ?? "").replace(/\s+/g, " ").trim(), 280),
+    rolls, kind, whisper, blind: !!m.blind,
+  };
 }
 
 /** Everything the deck can toggle on a token: [{ id, name, img, kind: "status" | "dfreds" }].
@@ -149,7 +180,7 @@ const BUILDERS = {
 
   selected: () => {
     const adapter = getAdapter();
-    return { selected: (canvas?.tokens?.controlled ?? []).slice(0, 8).map((t) => adapter.summarize(t)) };
+    return { selected: (canvas?.tokens?.controlled ?? []).slice(0, 8).map((t) => ({ ...adapter.summarize(t), pile: pileStatus(t) })) };
   },
 
   combat: () => {
@@ -257,10 +288,14 @@ const BUILDERS = {
   /** The player characters, for the Party (GM screen) view. */
   party: () => ({ party: partyActors().map(partyEntry) }),
 
+  /** The last chat messages, newest first, as plain data (never HTML): what every roll produced. */
+  chat: () => ({ chat: (game.messages?.contents ?? []).slice(-CHAT_LIMIT).reverse().map(chatEntry) }),
+
   /** World-level GM controls: pause state and roll tables. */
   gm: () => ({
     gm: {
       paused: !!game.paused,
+      onBreak: onBreak(),
       tables: game.tables.contents.sort((a, b) => a.name.localeCompare(b.name)).slice(0, 300)
         .map((t) => ({ id: t.id, name: t.name, img: absUrl(t.img), folder: t.folder?.name ?? null })),
     },

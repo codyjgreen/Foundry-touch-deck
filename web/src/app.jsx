@@ -8,22 +8,25 @@ import { TokenView } from "./views/TokenView.jsx";
 import { SceneView } from "./views/SceneView.jsx";
 import { JournalView } from "./views/JournalView.jsx";
 import { PartyView } from "./views/PartyView.jsx";
+import { RollsView } from "./views/RollsView.jsx";
 
 const TABS = [
   { id: "deck", label: "Deck", icon: "▦" },
   { id: "token", label: "Token", icon: "♟" },
   { id: "party", label: "Party", icon: "🛡" },
+  { id: "rolls", label: "Rolls", icon: "🎲" },
   { id: "scene", label: "Scene", icon: "🗺" },
   { id: "journal", label: "Journals", icon: "📖" },
 ];
 
 export function App() {
   if (conn.value === "login") return <Login />;
-  const View = { deck: DeckView, token: TokenView, party: PartyView, scene: SceneView, journal: JournalView }[tab.value] ?? DeckView;
+  const View = { deck: DeckView, token: TokenView, party: PartyView, rolls: RollsView, scene: SceneView, journal: JournalView }[tab.value] ?? DeckView;
   return (
     <div class="h-full flex flex-col">
       <Toasts />
       <Header />
+      <LastRoll />
       <PairBanner />
       <InstallHint />
       <main class="flex-1 min-h-0 scroll-y">
@@ -36,12 +39,44 @@ export function App() {
             type="button" key={t.id} onClick={() => setTab(t.id)}
             class={`press flex-1 flex flex-col items-center gap-0.5 pt-2 pb-1 text-xs font-semibold ${tab.value === t.id ? "text-amber-400" : "text-slate-400"}`}
           >
-            <span class="text-xl leading-none">{t.icon}</span>
+            <span class="relative text-xl leading-none">{t.icon}{t.id === "rolls" && unreadRolls() > 0 && tab.value !== "rolls" && <span class="absolute -top-1 -right-3 rounded-full bg-amber-500 text-black text-[10px] font-bold min-w-4 h-4 px-1 flex items-center justify-center">{Math.min(9, unreadRolls())}</span>}</span>
             {t.label}
           </button>
         ))}
       </nav>
     </div>
+  );
+}
+
+// Which roll the GM last saw on the Rolls tab, so new rolls can show an unread badge.
+const seenRoll = { id: localStorage.getItem("ftd.seenRoll") };
+const rollsOnly = () => (state.value.chat ?? []).filter((m) => m.rolls?.length);
+function unreadRolls() {
+  const list = rollsOnly();
+  const i = list.findIndex((m) => m.id === seenRoll.id);
+  return i < 0 ? (seenRoll.id ? list.length : 0) : i;
+}
+function markRollsSeen() {
+  const top = rollsOnly()[0];
+  if (top && seenRoll.id !== top.id) { seenRoll.id = top.id; localStorage.setItem("ftd.seenRoll", top.id); }
+}
+
+/** One line under the header: the latest roll in Foundry. Tap opens the Rolls tab. */
+function LastRoll() {
+  const m = rollsOnly()[0];
+  if (tab.value === "rolls") { markRollsSeen(); return null; }
+  if (!seenRoll.id && m) markRollsSeen(); // first run: don't flag the whole history as unread
+  if (!m) return null;
+  const unread = unreadRolls() > 0;
+  const total = m.rolls.map((r) => r.total).join(" + ");
+  return (
+    <button type="button" onClick={() => setTab("rolls")}
+      class="press w-full flex items-center gap-2 px-3 py-1.5 border-b border-slate-800 bg-[#0c0f15] text-left text-sm">
+      <span class={`w-2 h-2 rounded-full shrink-0 ${unread ? "bg-amber-400" : "bg-slate-700"}`} />
+      <span class="text-slate-400 shrink-0">🎲</span>
+      <span class="truncate flex-1"><b class="text-slate-200">{m.alias || m.author}</b>{m.flavor ? <span class="text-slate-400"> · {m.flavor}</span> : null}</span>
+      <span class={`font-bold tabular-nums shrink-0 ${m.rolls[0]?.crit ? "text-amber-300" : ""}`}>{total}</span>
+    </button>
   );
 }
 

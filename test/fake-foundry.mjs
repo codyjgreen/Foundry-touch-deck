@@ -69,7 +69,11 @@ export function install() {
     rollAttack: async () => [{ total: 18, formula: "1d20 + 4", isCritical: false, isFumble: false }],
     rollDamage: async ({ isCritical }) => [{ total: isCritical ? 11 : 7, formula: isCritical ? "2d6 + 2" : "1d6 + 2", options: { type: "slashing", properties: new Set(["mgc"]) } }],
   };
-  tokenActor.items.set("w1", { id: "w1", type: "weapon", name: "Scimitar", img: "icons/scimitar.webp", system: { activities: new Collection([scimitarAttack]) } });
+  tokenActor.items.set("w1", {
+    id: "w1", type: "weapon", name: "Scimitar", img: "icons/scimitar.webp", labels: { range: "5 ft" },
+    system: { description: { value: "<p>A curved blade. Deals [[/r 1d6]] extra on a crit.</p>" }, properties: new Set(["fin", "lgt"]), activities: new Collection([scimitarAttack]) },
+    getRollData: () => ({}),
+  });
   tokenActor.rollSkill = async (config, dialog, message) => rolls.push({ fn: "rollSkill", config, dialog, message });
   tokenActor.rollSavingThrow = async (config, dialog, message) => rolls.push({ fn: "rollSavingThrow", config, dialog, message });
   // dnd5e-style: a number, or [{value, type, properties}] with options.multiplier (negative value = healing).
@@ -146,6 +150,49 @@ export function install() {
     },
   };
 
+  // Chat log: an attack, a typed damage roll, and a chat line with hostile HTML (must reach the deck as text).
+  const messages = new Collection([
+    new Doc("ChatMessage", { id: "cm1", timestamp: 1, speaker: { alias: "Goblin Boss", token: "tok1" }, flavor: "<b>Scimitar</b> - Attack Roll", content: "", flags: { dnd5e: { roll: { type: "attack" } } }, rolls: [{ formula: "1d20 + 4", total: 18, isCritical: false, options: {} }], whisper: [], blind: false }),
+    new Doc("ChatMessage", { id: "cm2", timestamp: 2, speaker: { alias: "Goblin Boss", token: "tok1" }, flavor: "Scimitar - Damage Roll", content: "", rolls: [{ formula: "1d6 + 2", total: 7, options: { type: "slashing", properties: new Set(["mgc"]) } }], whisper: ["gm1"], blind: true }),
+    new Doc("ChatMessage", { id: "cm3", timestamp: 3, speaker: { alias: "Seraphine" }, content: "<img src=x onerror=alert(1)>Hello <script>evil()</script>there", rolls: [], whisper: [], blind: false }),
+  ]);
+
+  // The GM's effect/loot modules: installed but inactive until a test switches them on. Calls are logged.
+  const modCalls = [];
+  const log = (fn, ...args) => { modCalls.push([fn, ...args]); };
+  const activeWeather = new Set();
+  const fxmaster = {
+    active: false,
+    api: {
+      presets: {
+        listValid: async () => ["rain", "fog", "heat-wave"],
+        listActive: async () => [...activeWeather],
+        toggle: async (n) => { log("weather.toggle", n); activeWeather.has(n) ? activeWeather.delete(n) : activeWeather.add(n); },
+      },
+      stopSceneEffects: async () => { log("weather.stop"); activeWeather.clear(); },
+    },
+  };
+  const sequencerMod = { active: false };
+  const pileState = new Map(); // tokenDoc id -> { closed, locked }
+  const itemPilesMod = { active: false };
+  const itempiles = {
+    API: {
+      isValidItemPile: (doc) => pileState.has(doc.id),
+      isItemPileClosed: (doc) => pileState.get(doc.id)?.closed,
+      isItemPileLocked: (doc) => pileState.get(doc.id)?.locked,
+      toggleItemPileClosed: async (doc) => { log("pile.close", doc.id); pileState.get(doc.id).closed = !pileState.get(doc.id).closed; },
+      toggleItemPileLocked: async (doc) => { log("pile.lock", doc.id); pileState.get(doc.id).locked = !pileState.get(doc.id).locked; },
+      rattleItemPile: async (doc) => log("pile.rattle", doc.id),
+      renderItemPileInterface: async (doc, o) => log("pile.show", doc.id, o.userIds),
+      unrenderItemPileInterface: async (doc, o) => log("pile.hide", doc.id, o.userIds),
+      turnTokensIntoItemPiles: async (docs) => { for (const d of docs) pileState.set(d.id, { closed: true, locked: false }); log("pile.create", docs.map((d) => d.id)); },
+      revertTokensFromItemPiles: async (docs) => { for (const d of docs) pileState.delete(d.id); log("pile.revert", docs.map((d) => d.id)); },
+      deleteItemPile: async (doc) => log("pile.delete", doc.id),
+    },
+  };
+  const tokenBarMod = { active: false };
+  const breakMod = { active: false };
+
   const settings = new Map();
   const g = globalThis;
   g.WebSocket = WebSocket;
@@ -183,7 +230,18 @@ export function install() {
     documents: { collections: { Journal: { show: async (doc, opts) => shown.push({ uuid: doc.uuid, ...opts }) } } },
   };
   g.fromUuid = async (uuid) => ({ "JournalEntry.j1": journal, "JournalEntry.j1.JournalEntryPage.p1": page })[uuid] ?? null;
-  g.Roll = class { static validate(f) { return /^[\dd+\-* ()]+$/.test(f); } constructor(f) { this.formula = f; } async evaluate() { this.total = 4; } async toMessage(data, opts) { rolls.push({ fn: "formula", formula: this.formula, opts }); } };
+  g.Roll = class {
+    static validate(f) { return /^[\dd+\-* ()khl]+$/.test(f); }
+    constructor(f) { this.formula = f; }
+    async evaluate() { this.total = 4; }
+    async toMessage(data, opts) {
+      rolls.push({ fn: "formula", formula: this.formula, opts });
+      const msg = new Doc("ChatMessage", { flavor: data?.flavor ?? "", content: "4", rolls: [this], author: gm, speaker: { alias: "Gamemaster" }, whisper: [], blind: false, timestamp: Date.now() });
+      messages.set(msg.id, msg);
+      Hooks.callAll("createChatMessage", msg, {}, "gm");
+      return msg;
+    }
+  };
   g.ChatMessage = { getSpeaker: () => ({}) };
   g.Combat = { create: async () => { throw new Error("not in fake"); } };
   const created = [];
@@ -248,7 +306,17 @@ export function install() {
     togglePause(next, opts) { this.paused = next; this.lastPauseOpts = opts; Hooks.callAll("pauseGame", next); },
     world: { id: "w", title: "Test World" },
     system: { id: "dnd5e", version: "6.1.2" },
-    modules: new Map([["foundry-touch-deck", { active: true, version: "0.1.0" }], ["monks-active-tiles", { active: true }], ["dfreds-convenient-effects", dfreds]]),
+    modules: new Map([["foundry-touch-deck", { active: true, version: "0.1.0" }], ["monks-active-tiles", { active: true }], ["dfreds-convenient-effects", dfreds],
+      ["fxmaster", fxmaster], ["sequencer", sequencerMod], ["item-piles", itemPilesMod], ["monks-tokenbar", tokenBarMod], ["breaktime", breakMod]]),
+    itempiles,
+    MonksTokenBar: {
+      assignXP: async (tokens, o) => log("xp", tokens.map((t) => t.id), o.xp, o.reason),
+      convertToLootable: async (tokens) => log("lootable", tokens.map((t) => t.id)),
+    },
+    BreakTime: {
+      startBreak: async () => { log("break.start"); settings.set("paused", true); Hooks.callAll("updateSetting", { key: "breaktime.paused" }); },
+      endBreak: async () => { log("break.end"); settings.set("paused", false); Hooks.callAll("updateSetting", { key: "breaktime.paused" }); },
+    },
     i18n: { localize: (s) => s },
     settings: {
       register: (m, k, d) => settings.set(k, d.default),
@@ -258,6 +326,7 @@ export function install() {
     scenes: new Collection([scene]),
     combat,
     macros: new Collection([macro]),
+    messages,
     playlists: Object.defineProperty(new Collection([playlist]), "playing", { get() { return this.filter((p) => p.playing); } }),
     journal: new Collection([journal]),
   };
@@ -275,5 +344,21 @@ export function install() {
     },
     animatePan() {},
   };
-  return { settings, rolls, shown, macroRuns, tileTriggers, scene, token, tokenActor, pc, combat, created, dfreds, dfredsCalls };
+  // Sequencer: a tiny database plus a Sequence builder that records what it would play.
+  const db = {
+    "jb2a.fire_bolt.orange": ["modules/jb2a/fire_bolt_orange.webm"],
+    "jb2a.healing_generic.200px.blue": "modules/jb2a/heal.webm",
+    "jb2a.explosion.01.orange": { "01": "modules/jb2a/boom.webm" },
+    "psfx.impacts.fire.01": "modules/psfx/fire_impact.webm",
+    "psfx.sounds.fire.whoosh": ["modules/psfx/whoosh.ogg"],
+  };
+  g.Sequencer = { Database: { publicFlattenedSimpleEntries: Object.keys(db), getEntry: (p) => db[p] } };
+  g.Sequence = class {
+    constructor() { this.steps = []; }
+    effect() { const s = { kind: "effect" }; this.steps.push(s); const chain = new Proxy({}, { get: (_, k) => (k === "file" ? (f) => { s.file = f; return chain; } : () => chain) }); return chain; }
+    sound() { const s = { kind: "sound" }; this.steps.push(s); const chain = { file: (f) => { s.file = f; return chain; } }; return chain; }
+    async play() { log("sequence", this.steps.map((s) => `${s.kind}:${s.file}`)); }
+  };
+  const mods = { fxmaster, sequencer: sequencerMod, itemPiles: itemPilesMod, tokenBar: tokenBarMod, breakTime: breakMod };
+  return { settings, rolls, shown, macroRuns, tileTriggers, scene, token, tokenActor, pc, combat, created, dfreds, dfredsCalls, mods, modCalls, pileState };
 }

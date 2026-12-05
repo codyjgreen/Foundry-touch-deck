@@ -31,7 +31,7 @@ function emptyState() {
     world: null, system: null, capabilities: {},
     scene: null, scenes: [], tokens: [], selected: [], selPos: [], targets: [], statuses: [], hotbar: [], combat: null, party: [], gm: { paused: false, tables: [] },
     doors: [], lights: [], lightGroups: [], sounds: [], playlists: [],
-    tiles: [], regions: [], macros: [],
+    tiles: [], regions: [], macros: [], chat: [],
   };
 }
 

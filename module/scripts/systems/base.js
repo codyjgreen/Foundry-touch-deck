@@ -161,6 +161,19 @@ export class BaseAdapter {
     return { name: actor.name, img: absUrl(actor.img), subtitle: this.subtitle(actor), stats: [], sections };
   }
 
+  /** "What does this do?" for one item: description (enriched, inline rolls tappable) plus quick facts. */
+  async describeItem(actor, item, activityId) {
+    const desc = foundry.utils.getProperty(item, "system.description.value") ?? foundry.utils.getProperty(item, "system.description");
+    return {
+      name: item.name,
+      img: absUrl(item.img),
+      type: item.type,
+      facts: this.itemFacts(item, activityId).filter((f) => f.value != null && f.value !== ""),
+      html: typeof desc === "string" ? await enrich(desc, { relativeTo: item, rollData: item.getRollData?.() }) : "",
+    };
+  }
+  itemFacts() { return []; }
+
   async itemEntries(items, meta = () => "") {
     const out = [];
     for (const item of items) {

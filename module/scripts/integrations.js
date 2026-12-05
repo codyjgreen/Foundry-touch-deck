@@ -28,9 +28,50 @@ export async function triggerTile(tileDoc) {
 
 // ---- Sequencer -------------------------------------------------------------
 export const hasSequencer = () => isActive("sequencer") && !!globalThis.Sequence;
-export async function playEffect({ file, preset, at = "selected", x, y, scale = 1, name, persist = false, duration }) {
+const SOUND_EXT = /\.(ogg|mp3|wav|flac|m4a|opus)(\?|$)/i;
+/** First file path behind a Sequencer database entry (entries can be arrays, ranges or variant maps). */
+function firstFile(v, depth = 0) {
+  if (depth > 4 || v == null) return null;
+  if (typeof v === "string") return v;
+  if (Array.isArray(v)) return firstFile(v[0], depth + 1);
+  if (typeof v === "object") return firstFile(v.file ?? Object.values(v)[0], depth + 1);
+  return null;
+}
+/** Is this database path (or URL) a sound rather than a visual effect? */
+export function isSoundPath(path) {
+  if (SOUND_EXT.test(path)) return true;
+  try { return SOUND_EXT.test(firstFile(Sequencer.Database.getEntry(path, { softFail: true })) ?? ""); } catch { return false; }
+}
+/** Search the Sequencer database (JB2A, psfx, …): [{ path, sound }], best matches first. */
+export function searchEffects({ query = "", limit = 60, under } = {}) {
   if (!hasSequencer()) throw new Error("Sequencer is not active");
-  if (!file && !preset) throw new Error("Give a file (database path or URL) or a preset name");
+  const all = Sequencer.Database.publicFlattenedSimpleEntries ?? [];
+  const words = String(query).toLowerCase().split(/[\s._-]+/).filter(Boolean);
+  const root = under ? `${String(under).toLowerCase()}.` : "";
+  const hits = [];
+  for (const p of all) {
+    const lp = p.toLowerCase();
+    if (root && !lp.startsWith(root)) continue;
+    if (words.every((w) => lp.includes(w))) hits.push(p);
+    if (hits.length >= 2000) break;
+  }
+  hits.sort((a, b) => a.length - b.length || a.localeCompare(b)); // shorter = more general first
+  return { total: hits.length, results: hits.slice(0, Math.min(200, Number(limit) || 60)).map((path) => ({ path, sound: isSoundPath(path) })) };
+}
+/** Top-level database packs, e.g. ["jb2a", "psfx"], for the browser's filter. */
+export function effectRoots() {
+  if (!hasSequencer()) return [];
+  const roots = new Set();
+  for (const p of Sequencer.Database.publicFlattenedSimpleEntries ?? []) { roots.add(p.split(".")[0]); if (roots.size > 20) break; }
+  return [...roots];
+}
+
+export async function playEffect({ file, preset, sound, at = "selected", x, y, scale = 1, name, persist = false, duration }) {
+  if (!hasSequencer()) throw new Error("Sequencer is not active");
+  if (!file && !preset && !sound) throw new Error("Give a file (database path or URL), a preset name or a sound");
+  // A database sound on its own: just play it.
+  const soundOnly = !preset && (file ? isSoundPath(file) : !!sound);
+  if (soundOnly) { const s = new Sequence(); s.sound().file(file ?? sound); await s.play(); return { played: 1, sound: true }; }
   let locations;
   if (at === "target") locations = [...game.user.targets];
   else if (at === "point") locations = [{ x: Number(x), y: Number(y) }];
@@ -46,6 +87,7 @@ export async function playEffect({ file, preset, at = "selected", x, y, scale = 
     if (persist) fx = fx.persist();
     if (duration) fx = fx.duration(Number(duration));
   }
+  if (sound) seq.sound().file(sound);
   await seq.play();
   return { played: locations.length };
 }
@@ -103,6 +145,79 @@ export async function setConvenientEffect({ name, uuid, on }) {
   return !!on;
 }
 
+// ---- FXMaster: weather & atmosphere presets --------------------------------
+const fxApi = () => (isActive("fxmaster") ? game.modules.get("fxmaster")?.api ?? null : null);
+export const hasFxmaster = () => !!fxApi()?.presets?.toggle;
+const presetLabel = (n) => String(n).replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+/** { presets: [{ name, label }], active: [names] } for the viewed scene. */
+export async function weatherState() {
+  const api = fxApi();
+  if (!api?.presets) throw new Error("FXMaster is not active");
+  const valid = (await api.presets.listValid?.()) ?? (await api.presets.list?.()) ?? [];
+  const active = (await api.presets.listActive?.()) ?? [];
+  const nameOf = (x) => (typeof x === "string" ? x : x?.name ?? x?.id ?? "");
+  return {
+    presets: valid.map(nameOf).filter(Boolean).map((name) => ({ name, label: presetLabel(name) })),
+    active: active.map(nameOf).filter(Boolean),
+  };
+}
+export async function toggleWeather(name) {
+  const api = fxApi();
+  if (!api?.presets) throw new Error("FXMaster is not active");
+  await api.presets.toggle(name);
+  return weatherState();
+}
+export async function stopWeather() {
+  const api = fxApi();
+  if (!api) throw new Error("FXMaster is not active");
+  await api.stopSceneEffects();
+  return weatherState();
+}
+
+// ---- Item Piles --------------------------------------------------------------
+export const hasItemPiles = () => isActive("item-piles") && !!game.itempiles?.API;
+const piles = () => { if (!hasItemPiles()) throw new Error("Item Piles is not active"); return game.itempiles.API; };
+/** For the token panel: null when not a pile, else { closed, locked }. Never throws. */
+export function pileStatus(token) {
+  if (!hasItemPiles()) return null;
+  try {
+    const api = game.itempiles.API;
+    if (!api.isValidItemPile(token.document)) return null;
+    return { closed: !!api.isItemPileClosed?.(token.document), locked: !!api.isItemPileLocked?.(token.document) };
+  } catch { return null; }
+}
+const onlinePlayers = () => game.users.filter((u) => u.active && !u.isGM).map((u) => u.id);
+export const PILE_OPS = {
+  close: (doc) => piles().toggleItemPileClosed(doc),
+  lock: (doc) => piles().toggleItemPileLocked(doc),
+  rattle: (doc) => piles().rattleItemPile(doc),
+  show: (doc) => piles().renderItemPileInterface(doc, { userIds: onlinePlayers(), useDefaultCharacter: true }),
+  hide: (doc) => piles().unrenderItemPileInterface(doc, { userIds: onlinePlayers() }),
+  revert: (doc) => piles().revertTokensFromItemPiles([doc]),
+  delete: (doc) => piles().deleteItemPile(doc),
+};
+export const makePiles = (docs) => piles().turnTokensIntoItemPiles(docs);
+
+// ---- Monk's TokenBar extras and Monk's Break Time ---------------------------
+/** Give XP to the party tokens (TokenBar divides it as its settings say). */
+export async function assignXP({ xp, reason, tokens }) {
+  if (!hasTokenBar()) throw new Error("Monk's TokenBar is not active");
+  await game.MonksTokenBar.assignXP(tokens, { xp, reason, silent: true, fastForward: true });
+  return { xp };
+}
+export async function convertToLootable(tokens) {
+  if (!hasTokenBar()) throw new Error("Monk's TokenBar is not active");
+  await game.MonksTokenBar.convertToLootable(tokens, { silent: true });
+  return { converted: tokens.length };
+}
+export const hasBreakTime = () => isActive("breaktime") && !!game.BreakTime;
+export const onBreak = () => { try { return hasBreakTime() && !!game.settings.get("breaktime", "paused"); } catch { return false; } };
+export async function setBreak(on) {
+  if (!hasBreakTime()) throw new Error("Monk's Break Time is not active");
+  if (on) await game.BreakTime.startBreak(); else await game.BreakTime.endBreak();
+  return { onBreak: on };
+}
+
 export function capabilities() {
   return {
     tagger: hasTagger(),
@@ -110,6 +225,9 @@ export function capabilities() {
     sequencer: hasSequencer(),
     tokenbar: hasTokenBar(),
     dfreds: hasDfreds(),
+    fxmaster: hasFxmaster(),
+    itempiles: hasItemPiles(),
+    breaktime: hasBreakTime(),
     midi: isActive("midi-qol"),
     monksJournal: isActive("monks-enhanced-journal"),
   };
