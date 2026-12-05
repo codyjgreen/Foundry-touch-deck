@@ -11,6 +11,7 @@ import { SceneView } from "./views/SceneView.jsx";
 import { JournalView } from "./views/JournalView.jsx";
 import { PartyView } from "./views/PartyView.jsx";
 import { RollsView } from "./views/RollsView.jsx";
+import { GroupDamage } from "./components/GroupDamage.jsx";
 
 const TABS = [
   { id: "deck", label: "Deck", icon: LayoutGrid },
@@ -36,6 +37,7 @@ export function App() {
       </main>
       <Hotbar />
       <PartyResults />
+      <GroupDamage />
     </div>
   );
 }

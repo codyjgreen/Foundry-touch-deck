@@ -715,3 +715,136 @@ test("setup.inspect: FXMaster presets and a few Sequencer effects when those mod
     ], "one per word, shortest path, never a sound");
   } finally { fake.mods.fxmaster.active = false; fake.mods.sequencer.active = false; }
 });
+
+// ---- Group damage with saves ----------------------------------------------------------------------
+function withSaves() {
+  const { tokenActor: gob, pc } = fake;
+  const saved = { gs: gob.rollSavingThrow, ps: pc.rollSavingThrow, calc: gob.calculateDamage, ad: gob.applyDamage };
+  const calls = [];
+  // Goblin rolls 9 (fails DC 15), Seraphine rolls 17 (passes). isSuccess comes from config.target, like dnd5e.
+  const save = (who, total) => async (config, dialog, message) => {
+    calls.push({ who, config, dialog, message });
+    return [{ total, formula: "1d20 + 2", dice: [{ total: total - 2 }], isSuccess: config.target != null ? total >= config.target : undefined }];
+  };
+  gob.rollSavingThrow = save("gob", 9);
+  pc.rollSavingThrow = save("pc", 17);
+  // Fire resistance halves fire parts (floored), like dnd5e's calculateDamage.
+  gob.calculateDamage = (damages, { multiplier = 1 } = {}) => damages.map((d) => ({ ...d, value: Math.floor(d.value * multiplier * (d.type === "fire" ? 0.5 : 1)) }));
+  gob.applyDamage = async (damages, options = {}) => {
+    gob.damageCalls.push({ amt: damages, options });
+    const out = Array.isArray(damages) && !options.ignore ? gob.calculateDamage(damages, options) : (Array.isArray(damages) ? damages : [{ value: damages }]).map((d) => ({ value: Math.floor(d.value * (options.multiplier ?? 1)) }));
+    const raw = out.reduce((n, d) => n + d.value, 0);
+    const hp = gob.system.attributes.hp;
+    const fromTemp = Math.min(hp.temp ?? 0, Math.max(0, raw));
+    hp.temp = (hp.temp ?? 0) - fromTemp;
+    hp.value = Math.max(0, Math.min(hp.max, hp.value - (raw - fromTemp)));
+    Hooks.callAll("updateActor", gob, {});
+  };
+  const restore = () => Object.assign(gob, { rollSavingThrow: saved.gs, calculateDamage: saved.calc, applyDamage: saved.ad }) && (pc.rollSavingThrow = saved.ps);
+  return { calls, restore };
+}
+
+test("chat: a save spell's damage card carries its save (DC, ability, half on a save); an attack guesses from the item", async () => {
+  const saveAct = { type: "save", save: { ability: new Set(["dex"]), dc: { value: 15 } }, damage: { onSave: "half" } };
+  const item = { name: "Fireball", system: { activities: new Map([["s1", saveAct]]) } };
+  saveAct.item = item;
+  const attackAct = { type: "attack", item: { name: "Poison Dart", system: { activities: [{ type: "attack" }, { type: "save", save: { ability: ["con"], dc: { value: 12 } }, damage: { onSave: "none" } }] } } };
+  item.system.activities.find = function (fn) { return [...this.values()].find(fn); };
+  attackAct.item.system.activities.find = attackAct.item.system.activities.find.bind(attackAct.item.system.activities);
+  const mk = (id, act) => Object.assign(new (fake.scene.constructor)("ChatMessage", { id, timestamp: 9, speaker: { alias: "Wizard" }, flavor: "Damage", content: "",
+    flags: { dnd5e: { roll: { type: "damage" } } }, rolls: [{ formula: "8d6", total: 28, options: { type: "fire", properties: new Set() } }], whisper: [], blind: false }), { getAssociatedActivity: () => act });
+  game.messages.set("cm5", mk("cm5", saveAct));
+  game.messages.set("cm6", mk("cm6", attackAct));
+  try {
+    const s = await call("state.get");
+    assert.deepEqual(s.chat.find((m) => m.id === "cm5").save, { abilities: ["dex"], dc: 15, onSave: "half", item: "Fireball" });
+    assert.deepEqual(s.chat.find((m) => m.id === "cm6").save, { abilities: ["con"], dc: 12, onSave: "none", item: "Poison Dart", guessed: true });
+    assert.equal(s.chat.find((m) => m.id === "cm2").save, null, "no activity: no save");
+    assert.deepEqual(s.saveOptions, [{ key: "str", label: "Strength" }, { key: "dex", label: "Dexterity" }]);
+  } finally { game.messages.delete("cm5"); game.messages.delete("cm6"); }
+});
+
+test("damage.prepare: saves rolled for everyone, NPC saves GM-only, estimates after resistance", async () => {
+  const { calls, restore } = withSaves();
+  try {
+    const r = await call("damage.prepare", { tokenIds: ["tok1"], uuids: ["Actor.pc1"], parts: [{ total: 20, type: "fire" }], save: { key: "dex", dc: 15, onSave: "half" }, rollMode: "public", mode: "adv" });
+    assert.deepEqual(r.save, { key: "dex", label: "Dexterity", dc: 15, onSave: "half" });
+    assert.equal(r.total, 20);
+    const [gob, sera] = r.rows;
+    assert.deepEqual([gob.key, gob.name, gob.pc, gob.save.outcome, gob.save.total, gob.save.nat], ["tok1", "Goblin Boss", false, "failure", 9, 7]);
+    assert.deepEqual(gob.estimate, { full: 10, half: 5, double: 20 }, "fire resistance halves it");
+    assert.deepEqual([sera.key, sera.pc, sera.save.outcome], ["Actor.pc1", true, "success"]);
+    assert.deepEqual(sera.estimate, { full: 20, half: 10, double: 40 }, "no calculateDamage: plain maths");
+    const byWho = Object.fromEntries(calls.map((c) => [c.who, c]));
+    assert.equal(byWho.gob.message.rollMode, "gm", "NPC saves stay secret on a public band");
+    assert.equal(byWho.pc.message.rollMode, "public");
+    assert.equal(byWho.gob.config.target, 15);
+    assert.equal(byWho.gob.config.advantage, true);
+    assert.equal(byWho.gob.dialog.configure, false);
+    calls.length = 0;
+    await call("damage.prepare", { tokenIds: ["tok1"], amount: 6, save: { key: "dex", dc: 15 }, rollMode: "blind" });
+    assert.equal(calls[0].message.rollMode, "blind", "a blind band hides NPC saves from players too");
+    const noRoll = await call("damage.prepare", { tokenIds: ["tok1"], amount: 6, save: { key: "dex", dc: 15 }, roll: false });
+    assert.equal(noRoll.rows[0].save, null);
+    const heal = await call("damage.prepare", { tokenIds: ["tok1"], amount: 6, heal: true, save: { key: "dex" } });
+    assert.equal(heal.save, null, "healing never asks for a save");
+    await assert.rejects(call("damage.prepare", { tokenIds: ["tok1"], amount: 0 }), /Nothing to apply/);
+    await assert.rejects(call("damage.prepare", { tokenIds: ["tok1"], amount: 5, save: { key: "" } }), /Pick which save/);
+    game.user.targets.clear();
+    await assert.rejects(call("damage.prepare", { amount: 5 }), /Target a token first/);
+  } finally { restore(); }
+});
+
+test("damage.prepare: one creature's failed save is reported on its row, the others still roll", async () => {
+  const { restore } = withSaves();
+  fake.pc.rollSavingThrow = async () => null; // cancelled
+  try {
+    const r = await call("damage.prepare", { tokenIds: ["tok1"], uuids: ["Actor.pc1"], amount: 10, save: { key: "dex", dc: 15 } });
+    assert.equal(r.rows[0].save.outcome, "failure");
+    assert.equal(r.rows[1].save, null);
+    assert.match(r.rows[1].error, /cancelled/);
+  } finally { restore(); }
+});
+
+test("damage.applyRows: per-row multiplier keeps resistance, override is exact, then undo restores HP and temp HP", async () => {
+  const { restore } = withSaves();
+  const gob = fake.tokenActor.system.attributes.hp, sera = fake.pc.system.attributes.hp;
+  Object.assign(gob, { value: 21, temp: 3 }); sera.value = 30;
+  try {
+    const r = await call("damage.applyRows", { parts: [{ total: 20, type: "fire" }], rows: [{ tokenId: "tok1", multiplier: 1 }, { uuid: "Actor.pc1", override: 4 }] });
+    assert.deepEqual(r.applied.map((a) => [a.key, a.dealt]), [["tok1", 10], ["Actor.pc1", 4]]);
+    assert.deepEqual([gob.value, gob.temp, sera.value], [14, 0, 26], "10 fire after resistance: 3 temp then 7 HP");
+    assert.ok(r.undoId);
+    const u = await call("damage.undo", { undoId: r.undoId });
+    assert.deepEqual(u.restored.map((x) => x.name), ["Goblin Boss", "Seraphine"]);
+    assert.deepEqual([gob.value, gob.temp, sera.value], [21, 3, 30]);
+    await assert.rejects(call("damage.undo", { undoId: r.undoId }), /can't be undone/);
+    const zero = await call("damage.applyRows", { amount: 8, rows: [{ tokenId: "tok1", multiplier: 0 }] });
+    assert.equal(zero.applied[0].dealt, 0);
+    assert.equal(zero.undoId, null, "nothing changed, nothing to undo");
+    await assert.rejects(call("damage.applyRows", { amount: 8, rows: [{ tokenId: "tok1", override: -2 }] }), /0 or more/);
+    await assert.rejects(call("damage.applyRows", { amount: 8, rows: [] }), /No rows/);
+  } finally { restore(); }
+});
+
+test("damage.undo skips a creature whose HP changed since, unless forced; targets.damage is undoable too", async () => {
+  const { restore } = withSaves();
+  const gob = fake.tokenActor.system.attributes.hp;
+  Object.assign(gob, { value: 21, temp: 0 });
+  try {
+    const r = await call("damage.applyRows", { amount: 6, rows: [{ tokenId: "tok1", multiplier: 1 }] });
+    assert.equal(gob.value, 15);
+    gob.value = 12; // hit again by something else
+    const u = await call("damage.undo", { undoId: r.undoId });
+    assert.deepEqual(u.skipped, [{ name: "Goblin Boss", reason: "changed" }]);
+    assert.equal(gob.value, 12);
+    assert.equal(u.undoId, r.undoId, "still undoable with force");
+    const f = await call("damage.undo", { undoId: r.undoId, force: true });
+    assert.equal(f.restored.length, 1);
+    assert.equal(gob.value, 21);
+    const t = await call("targets.damage", { tokenIds: ["tok1"], amount: 5 });
+    assert.equal(gob.value, 16);
+    await call("damage.undo", { undoId: t.undoId });
+    assert.equal(gob.value, 21);
+  } finally { restore(); }
+});

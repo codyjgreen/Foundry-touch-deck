@@ -144,7 +144,13 @@ export function Toasts() {
   return (
     <div class="fixed top-0 inset-x-0 z-50 flex flex-col items-center gap-2 pt-3 pointer-events-none safe-top" role="status" aria-live="polite">
       {toasts.value.map((t) => (
-        <div key={t.id} class={`${tone[t.kind] ?? tone.info} toast-in px-4 py-2.5 rounded shadow-[var(--shadow)] font-semibold max-w-[90vw]`}>{t.text}</div>
+        <div key={t.id} class={`${tone[t.kind] ?? tone.info} toast-in px-4 py-2.5 rounded shadow-[var(--shadow)] font-semibold max-w-[90vw] flex items-center gap-3 ${t.action ? "pointer-events-auto" : ""}`}>
+          <span>{t.text}</span>
+          {t.action && (
+            <button type="button" class="press shrink-0 rounded-[3px] border border-current px-3 min-h-10 cap text-sm hover:bg-black/15"
+              onClick={() => { t.action.run(); toasts.value = toasts.value.filter((x) => x.id !== t.id); }}>{t.action.label}</button>
+          )}
+        </div>
       ))}
     </div>
   );

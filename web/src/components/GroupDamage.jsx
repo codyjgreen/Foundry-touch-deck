@@ -1,0 +1,214 @@
+// Group damage with saves: pick the save, roll it for every target, adjust any row, apply all, undo.
+// Opened from a damage card (Rolls tab, Token tab result) or a typed amount (Token tab targets).
+import { useEffect, useState } from "preact/hooks";
+import { Dices, Undo2, RotateCcw, ShieldCheck, ShieldX, Check } from "lucide-preact";
+import { state, toast, consumeRollPrefs } from "../store.js";
+import { request } from "../net/socket.js";
+import { Btn, Drawer, Segmented, Img } from "./ui.jsx";
+import {
+  groupDamage, lastDamageUndo, ON_SAVE, rowsFromPrep, rowAmount, toggleOutcome, toggleMultiplier, isImmune, sumRows,
+  applyPayload, initialSave, resultLine,
+} from "../lib/groupDamage.js";
+
+const LAST_SAVE_KEY = "ftd.lastSave";
+const lastSave = () => { try { return JSON.parse(localStorage.getItem(LAST_SAVE_KEY) ?? "null"); } catch { return null; } };
+
+export function GroupDamage() {
+  const g = groupDamage.value;
+  if (!g) return null;
+  return <GroupDamageDrawer key={g.openedAt} g={g} />;
+}
+
+function GroupDamageDrawer({ g }) {
+  const { src } = g;
+  const saveOptions = state.value.saveOptions ?? [];
+  const [save, setSave] = useState(() => initialSave(src, saveOptions, lastSave()));
+  const [useSave, setUseSave] = useState(() => !!save && !src.heal);
+  const [prep, setPrep] = useState(null);
+  const [rows, setRows] = useState([]);
+  const [busy, setBusy] = useState(null); // "roll" | "apply" | "undo" | row key
+  const [result, setResult] = useState(null); // damage.applyRows answer
+  const [err, setErr] = useState(null);
+  const close = () => { groupDamage.value = null; };
+  const onSave = prep?.save?.onSave ?? save?.onSave ?? "half";
+  const hasSave = !!prep?.save;
+  const total = Math.abs(src.total);
+  const kind = src.heal ? "healing" : "damage";
+
+  const prepare = async ({ roll, only } = {}) => {
+    const prefs = roll ? consumeRollPrefs() : {};
+    const who = only ? { ids: only.tokenId ? [only.tokenId] : [], uuids: only.tokenId ? [] : [only.uuid] } : src.who;
+    const sv = useSave && save?.key ? { key: save.key, dc: save.dc === "" ? null : save.dc, onSave: save.onSave } : null;
+    if (sv) localStorage.setItem(LAST_SAVE_KEY, JSON.stringify({ key: sv.key, dc: sv.dc, onSave: sv.onSave }));
+    return request("damage.prepare", { tokenIds: who.ids, uuids: who.uuids, parts: src.parts, amount: src.total, heal: !!src.heal, save: sv, roll: !!roll && !!sv, mode: prefs.mode, rollMode: prefs.rollMode });
+  };
+
+  const start = async (roll) => {
+    setBusy("roll"); setErr(null);
+    try {
+      const p = await prepare({ roll });
+      setPrep(p); setRows(rowsFromPrep(p)); setResult(null);
+    } catch (e) { setErr(e.message); }
+    setBusy(null);
+  };
+  // Healing and "no save" go straight to the table; with a known save the GM taps Roll saves.
+  useEffect(() => { if (src.heal || !save) start(false); }, []);
+
+  const reroll = async (row) => {
+    setBusy(row.key);
+    try {
+      const p = await prepare({ roll: true, only: row });
+      const [fresh] = rowsFromPrep(p);
+      if (fresh) setRows((rs) => rs.map((r) => (r.key === row.key ? fresh : r)));
+    } catch (e) { toast(e.message, "error", 4000); }
+    setBusy(null);
+  };
+
+  const apply = async () => {
+    setBusy("apply"); setErr(null);
+    try {
+      const r = await request("damage.applyRows", applyPayload(src, rows));
+      setResult(r);
+      if (r.undoId) lastDamageUndo.value = { undoId: r.undoId, label: src.label ?? "Group damage", at: Date.now() };
+    } catch (e) { setErr(e.message); }
+    setBusy(null);
+  };
+
+  const undo = async (force = false) => {
+    const id = result?.undoId ?? lastDamageUndo.value?.undoId;
+    if (!id) return;
+    setBusy("undo");
+    try {
+      const u = await request("damage.undo", { undoId: id, force });
+      if (u.skipped.length) {
+        toast(`Undid ${u.restored.length}. Skipped ${u.skipped.map((x) => `${x.name} (${x.reason === "changed" ? "HP changed since" : "not found"})`).join(", ")}.`, "info", 5000);
+        setResult((r) => ({ ...r, undoId: u.undoId, undone: !u.undoId, partly: true }));
+      } else {
+        toast(`Put back HP for ${u.restored.map((x) => x.name).join(", ")}`, "ok", 2400);
+        setResult((r) => ({ ...r, undoId: null, undone: true }));
+      }
+      if (!u.undoId && lastDamageUndo.value?.undoId === id) lastDamageUndo.value = null;
+    } catch (e) { toast(e.message, "error", 4000); setResult((r) => ({ ...r, undoId: null })); }
+    setBusy(null);
+  };
+
+  const set = (key, patch) => setRows((rs) => rs.map((r) => (r.key === key ? (typeof patch === "function" ? patch(r) : { ...r, ...patch }) : r)));
+  const types = [...new Set((src.parts ?? []).map((p) => p.type).filter(Boolean))].join(", ");
+  const title = src.heal ? `Heal ${total}` : `${total} damage${types ? ` · ${types}` : ""}`;
+
+  return (
+    <Drawer open onClose={close} title={title} wide>
+      {src.label && <p class="text-ink-2 mb-3">{src.label}{src.who.names?.length ? ` → ${src.who.names.join(", ")}` : ""}</p>}
+
+      {!src.heal && !result && (
+        <section class="leaf mb-4" aria-label="Saving throw">
+          <div class="bar flex items-center gap-2">Saving throw
+            {save?.from && <span class="bar-note">{save.guessed ? `Guessed from ${save.from}` : `From ${save.from}`}</span>}
+          </div>
+          <div class="p-3 flex flex-col gap-3">
+            <label class="inline-flex items-center gap-2 cursor-pointer min-h-10">
+              <input type="checkbox" class="w-5 h-5 accent-[var(--ox)]" checked={useSave} disabled={!saveOptions.length} onChange={(e) => setUseSave(e.currentTarget.checked)} />
+              <span class="font-semibold">Targets roll a save</span>
+              {!saveOptions.length && <span class="text-sm text-ink-2">(not available in this game system)</span>}
+            </label>
+            {useSave && save && <>
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="cap text-ink-2 w-20">Save</span>
+                <Segmented label="Which save" value={save.key} onChange={(key) => setSave({ ...save, key })}
+                  options={saveOptions.map((o) => ({ value: o.key, label: o.label.length > 4 && saveOptions.length > 4 ? o.key.toUpperCase() : o.label }))} />
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="flex items-center gap-2"><span class="cap text-ink-2 w-20">DC</span>
+                  <input class="inp !w-20 text-center num !text-xl" inputMode="numeric" placeholder="—" aria-label="DC" value={save.dc ?? ""}
+                    onInput={(e) => { const v = e.currentTarget.value.replace(/\D/g, "").slice(0, 2); setSave({ ...save, dc: v === "" ? null : Number(v) }); }} />
+                </label>
+                <span class="cap text-ink-2 ml-2">On a save</span>
+                <Segmented label="Damage on a successful save" value={save.onSave} onChange={(v) => setSave({ ...save, onSave: v })} options={ON_SAVE} />
+              </div>
+              {save.dc == null && <p class="text-sm text-ink-2">No DC: you'll see each total and mark Pass or Fail yourself.</p>}
+            </>}
+            <div class="flex flex-wrap gap-2">
+              {useSave && save ? <>
+                <Btn tone="red" size="lg" disabled={!!busy} onClick={() => start(true)}><Dices size={18} aria-hidden="true" />{prep ? "Roll saves again" : "Roll saves"}</Btn>
+                {!prep && <Btn disabled={!!busy} onClick={() => start(false)}>Skip the roll, set results by hand</Btn>}
+              </> : !prep && <Btn tone="red" size="lg" disabled={!!busy} onClick={() => start(false)}>Show damage per target</Btn>}
+            </div>
+            {busy === "roll" && <p class="text-ink-2" role="status">Rolling…</p>}
+          </div>
+        </section>
+      )}
+
+      {err && <p class="text-bad font-semibold mb-3" role="alert">{err}</p>}
+
+      {prep && !result && (
+        <>
+          <div class="leaf ruled mb-3" role="table" aria-label={`${kind} per target`}>
+            {rows.map((r) => {
+              const amt = rowAmount(r, total);
+              const immune = isImmune(r, total);
+              const pass = r.outcome === "success", fail = r.outcome === "failure";
+              return (
+                <div key={r.key} role="row" class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 min-h-14">
+                  <Img src={r.img} alt="" class="w-9 h-9 rounded object-cover shrink-0" />
+                  <div class="flex-1 min-w-32" role="cell">
+                    <div class="font-semibold truncate">{r.name}{r.pc ? "" : <span class="text-sm text-ink-3 font-normal"> · NPC</span>}</div>
+                    <div class="text-sm text-ink-2 num">{r.hp ? `HP ${r.hp[0]}/${r.hp[1]}${r.hp[2] ? ` +${r.hp[2]}` : ""}` : ""}</div>
+                  </div>
+                  {hasSave && (
+                    <div class="flex items-center gap-2" role="cell">
+                      {r.error ? <span class="text-sm text-bad max-w-40">{r.error}</span>
+                        : r.save ? <span class="num text-2xl w-9 text-right" aria-label={`Save ${r.save.total}`}>{r.save.total}</span>
+                        : <span class="text-sm text-ink-3 w-9 text-right">—</span>}
+                      <button type="button" aria-pressed={pass} aria-label={`${r.name}: ${pass ? "passed" : fail ? "failed" : "no result"}. Tap to change`}
+                        onClick={() => set(r.key, (x) => toggleOutcome(x, onSave))}
+                        class={`press cap text-sm rounded-[3px] px-2 min-h-10 min-w-16 inline-flex items-center justify-center gap-1 border ${pass ? "bg-ok-fill text-white border-transparent" : fail ? "bg-bad-fill text-white border-transparent" : "border-rule-strong text-ink-2"}`}>
+                        {pass ? <ShieldCheck size={15} aria-hidden="true" /> : fail ? <ShieldX size={15} aria-hidden="true" /> : null}
+                        {pass ? "Pass" : fail ? "Fail" : "Set"}
+                      </button>
+                      <button type="button" class="press min-h-10 px-2 text-ink-2 hover:text-ink rounded" aria-label={`Re-roll ${r.name}'s save`} disabled={!!busy} onClick={() => reroll(r)}>
+                        <RotateCcw size={16} aria-hidden="true" class={busy === r.key ? "animate-spin" : ""} />
+                      </button>
+                    </div>
+                  )}
+                  <div class="flex items-center gap-1.5" role="cell">
+                    {!src.heal && <Segmented label={`${r.name}: half or double`} value={r.override == null ? r.multiplier : null} onChange={(m) => set(r.key, (x) => toggleMultiplier(x, m, onSave, hasSave))}
+                      options={[{ value: 0.5, label: "½" }, { value: 2, label: "×2" }]} />}
+                    <input class="inp !w-20 text-center num !text-2xl" inputMode="numeric" aria-label={`${r.name}: ${kind} to apply`} value={amt}
+                      onInput={(e) => { const v = e.currentTarget.value.replace(/\D/g, "").slice(0, 4); set(r.key, { override: v === "" ? null : Number(v) }); }} />
+                  </div>
+                  {immune && <span class="w-full text-sm text-ink-2 pl-12">Immune or resists all of it: takes 0.</span>}
+                  {r.override != null && <span class="w-full text-sm text-ink-2 pl-12">Typed amount: applied exactly, ignoring resistances.</span>}
+                </div>
+              );
+            })}
+          </div>
+          <div class="flex flex-wrap items-center gap-2 border-t border-rule pt-3">
+            <Btn tone={src.heal ? "emerald" : "red"} size="lg" disabled={!!busy || !rows.length} onClick={apply}>
+              <Check size={18} aria-hidden="true" />{src.heal ? "Heal" : "Apply"} all · <span class="num">{sumRows(rows, total)}</span> total
+            </Btn>
+            <span class="text-sm text-ink-2">{src.heal ? "" : "Undo stays available after applying. It puts HP back, not concentration or death saves."}</span>
+          </div>
+        </>
+      )}
+
+      {result && (
+        <section class="leaf mb-3" aria-label="Applied">
+          <div class="bar">{result.undone ? "Undone" : "Applied"}</div>
+          <div class="ruled">
+            {result.applied.map((a) => <div key={a.key} class="px-3 py-2 min-h-11 flex items-center num text-lg">{resultLine(a)}</div>)}
+            {result.skipped?.map((a) => <div key={a.key} class="px-3 py-2 text-ink-2">{a.name}: not found on this scene</div>)}
+          </div>
+          <div class="p-3 flex flex-wrap gap-2 border-t border-rule">
+            {result.undoId && <Btn disabled={!!busy} onClick={() => undo(result.partly)}><Undo2 size={16} aria-hidden="true" />{result.partly ? "Undo anyway" : "Undo"}</Btn>}
+            <Btn tone="amber" onClick={close}>Done</Btn>
+          </div>
+        </section>
+      )}
+    </Drawer>
+  );
+}
+
+/** Open the drawer. src: { parts?, total, heal?, who: {ids, uuids, names}, save?, label? }. */
+export function openGroupDamage(src) {
+  groupDamage.value = { src, openedAt: Date.now() };
+}

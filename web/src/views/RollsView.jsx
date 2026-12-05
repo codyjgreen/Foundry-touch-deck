@@ -4,6 +4,7 @@ import { state, act, rollPrefs, consumeRollPrefs } from "../store.js";
 import { Btn, Empty, Section, Segmented } from "../components/ui.jsx";
 import { Dices, Minus, Plus, Eraser, EyeOff, MessageSquare } from "lucide-preact";
 import { applyDamage, applyRecipients, recipientsLabel } from "../lib/damage.js";
+import { openGroupDamage } from "../components/GroupDamage.jsx";
 
 const DICE = [4, 6, 8, 10, 12, 20, 100];
 
@@ -158,6 +159,10 @@ function ApplyBar({ m, rolls, total, healing }) {
             <Btn size="sm" onClick={() => apply({ multiplier: 0.5 })}>Half −{Math.floor(total / 2)}</Btn>
             <Btn size="sm" onClick={() => apply({ multiplier: 2 })}>Double −{total * 2}</Btn>
             <Btn size="sm" tone="emerald" onClick={() => apply({ heal: true })}>Heal +{total}</Btn>
+            {(who.ids.length + who.uuids.length > 0) && (
+              <Btn size="sm" onClick={() => openGroupDamage({ parts, total, who, save: m.save ?? null, label: m.flavor || m.alias || "Damage" })}
+                title="Roll each target's save, then apply">{m.save ? `Saves… ${m.save.abilities[0]?.toUpperCase()}${m.save.dc ? ` DC ${m.save.dc}` : ""}` : "Per target…"}</Btn>
+            )}
           </>
         )}
       </div>

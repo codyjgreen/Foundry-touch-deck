@@ -61,9 +61,11 @@ export function distFromSelected(p) {
 export const primary = computed(() => state.value.selected?.[0] ?? null);
 
 let toastId = 0;
-export function toast(text, kind = "info", ms = 2600) {
+/** A short message at the top. `action` = { label, run } adds a button (e.g. Undo); the toast then stays longer. */
+export function toast(text, kind = "info", ms = 2600, action = null) {
   const id = ++toastId;
-  toasts.value = [...toasts.value.slice(-3), { id, text, kind }];
+  if (action) ms = Math.max(ms, 6000);
+  toasts.value = [...toasts.value.slice(-3), { id, text, kind, action }];
   setTimeout(() => { toasts.value = toasts.value.filter((t) => t.id !== id); }, ms);
 }
 

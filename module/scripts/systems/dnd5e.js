@@ -186,19 +186,102 @@ export class Dnd5eAdapter extends BaseAdapter {
     return super.adjustHp(actor, token, delta);
   }
 
-  /** Same shape dnd5e's own chat-card "Apply" uses, so resistances, immunities and temp HP all count. */
-  async applyDamage(actor, token, { total, parts, multiplier = 1, heal = false }) {
-    if (typeof actor.applyDamage !== "function") return super.applyDamage(actor, token, { total, multiplier, heal });
+  /** dnd5e damage descriptions: typed parts keep their type (resistances apply); a bare amount ignores them. */
+  damageList({ total, parts, heal = false }) {
     const healing = CONFIG.DND5E?.healingTypes ?? {};
-    const damages = parts?.length
+    return parts?.length
       ? parts.map((p) => {
           const isHeal = heal || (p.type && p.type in healing);
           return { value: Math.abs(p.total) * (isHeal ? -1 : 1), type: p.type ?? undefined, properties: new Set(p.properties ?? []) };
         })
       : [{ value: Math.abs(total) * (heal ? -1 : 1) }];
+  }
+
+  /** Same shape dnd5e's own chat-card "Apply" uses, so resistances, immunities and temp HP all count. */
+  async applyDamage(actor, token, { total, parts, multiplier = 1, heal = false }) {
+    if (typeof actor.applyDamage !== "function") return super.applyDamage(actor, token, { total, multiplier, heal });
+    const damages = this.damageList({ total, parts, heal });
     await actor.applyDamage(damages, { multiplier, isDelta: true, ...(parts?.length ? {} : { ignore: true }) });
     const hp = actor.system.attributes.hp;
     return { value: hp.value, max: hp.max, temp: hp.temp };
+  }
+
+  // ---- group damage with saves ----------------------------------------
+  /** The save behind a damage card: the save activity that rolled it, else (guessed) the item's save activity. */
+  messageSave(m) {
+    let activity = null;
+    try { activity = m.getAssociatedActivity?.() ?? null; } catch { activity = null; }
+    const uuid = m.flags?.dnd5e?.activity?.uuid;
+    if (!activity && uuid && globalThis.fromUuidSync) { try { activity = fromUuidSync(uuid) ?? null; } catch { activity = null; } }
+    return this.activitySave(activity);
+  }
+
+  /** The save for a dnd5e activity: its own if it's a save activity, else (guessed) its item's save activity. */
+  activitySave(activity, itemHint = null) {
+    if (!activity) return null;
+    const item = activity.item ?? activity.parent?.parent ?? itemHint;
+    const fromSave = (a, guessed) => {
+      const ab = a?.save?.ability;
+      const abilities = ab instanceof Set ? [...ab] : Array.isArray(ab) ? ab : typeof ab === "string" && ab ? [ab] : [];
+      if (!abilities.length) return null;
+      const onSave = a.damage?.onSave;
+      return {
+        abilities, dc: num(a.save?.dc?.value), onSave: ["half", "none", "full"].includes(onSave) ? onSave : "half",
+        item: item?.name ?? null, ...(guessed ? { guessed: true } : {}),
+      };
+    };
+    if (activity.type === "save") return fromSave(activity, false);
+    const acts = item?.system?.activities;
+    const list = acts ? (typeof acts.find === "function" ? [acts.find((a) => a.type === "save")] : Object.values(acts).filter((a) => a?.type === "save")) : [];
+    return list[0] ? fromSave(list[0], true) : null;
+  }
+
+  /** The save behind an attack id ("itemId:activityId") on this actor, for the Token tab's damage card. */
+  attackSave(actor, attackId) {
+    const [itemId, activityId] = String(attackId ?? "").split(":");
+    const item = actor?.items?.get(itemId);
+    const activity = item?.system?.activities?.get?.(activityId);
+    return activity ? this.activitySave(activity, item) : null;
+  }
+
+  saveOptions() {
+    return Object.entries(C().abilities ?? {}).map(([key, v]) => ({ key, label: loc(typeof v === "string" ? v : v.label ?? key) || key }));
+  }
+
+  async rollSave(actor, { key, dc, mode, rollMode }) {
+    if (typeof actor.rollSavingThrow !== "function") throw new Error(`${actor.name} can't roll saves`);
+    const res = await actor.rollSavingThrow(
+      { ability: key, ...(dc != null ? { target: dc } : {}), ...d20Mode(mode) },
+      { configure: false },
+      { rollMode: systemRollMode(rollMode), create: true },
+    );
+    const roll = Array.isArray(res) ? res[0] : res?.rolls?.[0] ?? res;
+    if (!roll || typeof roll.total !== "number") throw new Error("The save was cancelled");
+    const nat = num(roll.dice?.[0]?.total ?? roll.d20?.total);
+    const outcome = typeof roll.isSuccess === "boolean" ? (roll.isSuccess ? "success" : "failure") : dc != null ? (roll.total >= dc ? "success" : "failure") : null;
+    return { total: roll.total, formula: roll.formula ?? null, nat, outcome };
+  }
+
+  /** dnd5e's own calculation (resistance, immunity, vulnerability), without changing anything. */
+  estimateDamage(actor, { total, parts, multiplier = 1, heal = false }) {
+    if (typeof actor.calculateDamage !== "function") return super.estimateDamage(actor, { total, multiplier });
+    try {
+      const out = actor.calculateDamage(this.damageList({ total, parts, heal }), { multiplier, ...(parts?.length ? {} : { ignore: true }) });
+      if (!Array.isArray(out)) return null;
+      const sum = out.reduce((n, d) => n + (Number(d.value) || 0), 0);
+      return Math.max(0, Math.floor(Math.abs(sum)));
+    } catch { return super.estimateDamage(actor, { total, multiplier }); }
+  }
+
+  hpSnapshot(actor, token) {
+    const hp = actor.system?.attributes?.hp;
+    if (!hp) return super.hpSnapshot(actor, token);
+    return { value: num(hp.value) ?? 0, temp: num(hp.temp) ?? 0, tempmax: num(hp.tempmax) ?? 0 };
+  }
+
+  async restoreHp(actor, token, snap) {
+    if (!actor.system?.attributes?.hp) return super.restoreHp(actor, token, snap);
+    await actor.update({ "system.attributes.hp.value": snap.value, "system.attributes.hp.temp": snap.temp ?? 0, "system.attributes.hp.tempmax": snap.tempmax ?? 0 });
   }
 
   /** Quick facts for the description popup, read from dnd5e's own labels (so they match the sheet). */

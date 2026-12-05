@@ -1,7 +1,9 @@
 // Applying rolled damage/healing from the deck: to the roll's own targets, else the GM's targets,
 // else the selected tokens (see recipients.js).
-import { state, act } from "../store.js";
+import { state, act, toast } from "../store.js";
+import { request } from "../net/socket.js";
 import { pickRecipients, recipientsLabel } from "./recipients.js";
+import { lastDamageUndo } from "./groupDamage.js";
 
 export { recipientsLabel };
 
@@ -15,9 +17,29 @@ export function applyRecipients({ rollTargets, speakerTokenId } = {}) {
 }
 
 /** parts: [{ total, type, properties }] from a damage roll (keeps resistances); falls back to `total`. */
-export function applyDamage({ parts, total, multiplier = 1, heal = false, who }) {
+export async function applyDamage({ parts, total, multiplier = 1, heal = false, who }) {
   const { ids, uuids } = who ?? applyRecipients();
-  return act("targets.damage", { tokenIds: ids, uuids, parts, amount: total, multiplier, heal }, {
-    success: (d) => d.applied.map((a) => `${a.name}: ${heal ? "+" : "−"}${d.total}${a.hp ? ` → ${a.hp.value}/${a.hp.max}` : ""}`).join(" · "),
-  });
+  return applyWithUndo({ tokenIds: ids, uuids, parts, amount: total, multiplier, heal });
+}
+
+/** targets.damage, then a toast with the new HP and an Undo button. */
+export async function applyWithUndo(params) {
+  const d = await act("targets.damage", params);
+  if (!d) return d;
+  const text = d.applied.map((a) => `${a.name}: ${params.heal ? "+" : "−"}${d.total}${a.hp ? ` → ${a.hp.value}/${a.hp.max}` : ""}`).join(" · ");
+  if (d.undoId) lastDamageUndo.value = { undoId: d.undoId, label: text, at: Date.now() };
+  toast(text, "ok", 2400, d.undoId ? { label: "Undo", run: () => undoDamage(d.undoId) } : null);
+  return d;
+}
+
+/** Put HP back; tells the GM who was skipped because their HP changed since. */
+export async function undoDamage(undoId, force = false) {
+  try {
+    const u = await request("damage.undo", { undoId, force });
+    if (!u.undoId && lastDamageUndo.value?.undoId === undoId) lastDamageUndo.value = null;
+    if (u.skipped.length) {
+      toast(`Skipped ${u.skipped.map((x) => x.name).join(", ")}: HP changed since.`, "info", 6000, u.undoId ? { label: "Undo anyway", run: () => undoDamage(undoId, true) } : null);
+    } else toast(`Undone: ${u.restored.map((x) => `${x.name}${x.hp ? ` ${x.hp[0]}/${x.hp[1]}` : ""}`).join(" · ")}`, "ok", 2400);
+    return u;
+  } catch (e) { toast(e.message, "error", 4000); return null; }
 }

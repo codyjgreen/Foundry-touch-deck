@@ -243,6 +243,7 @@ const CORE_ACTIONS = {
     const result = await adapter.rollAttack(t.actor, { attackId: need(p.attackId, "attackId"), part, mode: p.mode, rollMode: p.rollMode, token: t });
     let summary = {};
     try { summary = adapter.rollSummary(result, part); } catch (e) { console.warn("Touch Deck | could not summarize roll", e); }
+    if (summary.kind === "damage") { try { summary.save = adapter.attackSave(t.actor, p.attackId); } catch { summary.save = null; } }
     return { ok: true, ...summary };
   },
   "roll.formula": async ({ formula, flavor, tokenId, rollMode }) => {

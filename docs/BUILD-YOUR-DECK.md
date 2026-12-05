@@ -413,6 +413,24 @@ The header's Adv / Dis setting applies to **Roll a formula**, **Check for the se
 
 When a **Secret party roll** key finishes, a panel opens with every character's total, highest first. Type a number in **vs DC** to mark each one Pass or Fail. Close the panel when you're done.
 
+### Damage with saving throws (Fireball, breath weapons, traps)
+
+You don't need a key for this. It's on every damage card:
+
+- **Rolls** tab: a damage roll shows **Saves… DEX DC 15** when the spell has a save, or **Per target…** when it doesn't.
+- **Token** tab: under a damage result, **Saves…**. Under the targets strip, type an amount and tap **Saves…** for traps and falling rocks.
+
+The panel that opens:
+
+1. **Saving throw.** Filled in from the spell when Foundry knows it ("From Fireball"). If the damage came from an attack with a save on the same item, it says "Guessed from …"; check it. Otherwise it starts on the last save you used. Pick the save, the **DC**, and what happens **On a save**: **Half**, **None** or **Full**. Untick **Targets roll a save** for plain damage per target.
+2. **Roll saves.** Every target rolls at once. The header's Adv / Dis applies. Player characters roll with the header's "who sees rolls". Monster saves stay GM-only unless the header says Blind or Only me. **Skip the roll** lets you mark results yourself (for players rolling their own dice).
+3. **The table**, one row per target: save total, a **Pass / Fail** chip (tap to flip it), **½** and **×2** for that one creature, and the HP it will lose. The number already counts resistance, immunity and vulnerability (D&D 5e). Type over it to apply exactly that amount. The ↻ button re-rolls one creature's save. "Immune or resists all of it" means it takes 0.
+4. **Apply all.** The panel shows each creature's new HP and an **Undo** button.
+
+**Undo** puts HP and temporary HP back as they were. If a creature's HP changed since (healed, hit again), it's skipped and you get **Undo anyway**. Undo doesn't reverse concentration checks, death-save failures or the defeated mark, and it's lost if Foundry reloads (it keeps the last 10 batches for 30 minutes). The plain **−N / ½ / ×2** buttons get an **Undo** button in their message too.
+
+Saves need a game system the deck knows how to roll saves for (D&D 5e today). In other systems the panel still works for per-target amounts.
+
 ### Scene
 
 | Action | Use it for | Asks for |

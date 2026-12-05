@@ -98,6 +98,36 @@ export class BaseAdapter {
     return {};
   }
 
+  // ---- group damage with saves ----------------------------------------
+  /** The save a damage message came with: {abilities, dc, onSave, item, guessed?} or null. */
+  messageSave() { return null; }
+  /** The save behind one of the actor's attacks ("itemId:activityId"), or null. */
+  attackSave() { return null; }
+  /** Saves the GM can call for: [{key, label}]. Empty = this system can't roll saves from the deck. */
+  saveOptions() { return []; }
+  /** Roll a save: {total, formula, nat, outcome: "success"|"failure"|null}. */
+  async rollSave() { throw Object.assign(new Error("Saving throws aren't supported for this game system"), { code: "NOT_SUPPORTED" }); }
+  /** Damage multiplier for a save outcome. onSave: "half" | "none" (no damage on a save) | "full". */
+  outcomeMultiplier(outcome, onSave = "half") {
+    if (outcome !== "success") return 1;
+    return onSave === "none" ? 0 : onSave === "full" ? 1 : 0.5;
+  }
+  /** How much HP this would take off (after resistances where the system knows them), or null if unknown. */
+  estimateDamage(actor, { total, multiplier = 1 }) { return Math.floor(Math.abs(total) * multiplier); }
+  /** HP before a change, so it can be undone: {value, temp, tempmax?}. */
+  hpSnapshot(actor, token) {
+    const hp = this.hp(actor, token);
+    return hp ? { value: hp.value, temp: hp.temp ?? 0 } : null;
+  }
+  async restoreHp(actor, token, snap) {
+    const hp = this.hp(actor, token);
+    if (!hp?.path || !snap) return;
+    const upd = { [`${hp.path}.value`]: snap.value };
+    if (this.hpPath()) upd[`${hp.path}.temp`] = snap.temp ?? 0;
+    if (snap.tempmax != null) upd[`${hp.path}.tempmax`] = snap.tempmax;
+    await actor.update(upd);
+  }
+
   /** Apply rolled damage (or healing) to an actor. Generic systems: just the total through adjustHp. */
   async applyDamage(actor, token, { total, multiplier = 1, heal = false }) {
     const n = Math.floor(Math.abs(total) * multiplier);

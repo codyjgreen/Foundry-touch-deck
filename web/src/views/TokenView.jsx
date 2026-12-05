@@ -2,14 +2,15 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
   Crosshair, Eye, EyeOff, ScrollText, ShieldAlert, LocateFixed, X, Info, SkipBack, SkipForward, Dices, Plus,
-  Ellipsis, Skull, HeartPulse, Package, Lock, LockOpen, Undo2, Coins, Vibrate, DoorOpen, DoorClosed, Minus,
+  Ellipsis, Skull, HeartPulse, Package, Lock, LockOpen, Undo2, Coins, Vibrate, DoorOpen, DoorClosed, Minus, ShieldCheck,
 } from "lucide-preact";
 import { state, act, consumeRollPrefs, journalTarget, setTab, toast } from "../store.js";
 import { Btn, Drawer, Empty, Section, Img, FoundryHtml, useTapHold } from "../components/ui.jsx";
 import { HoldButton } from "../components/DeckButton.jsx";
 import { request } from "../net/socket.js";
 import { actNow, conditionKey } from "../lib/optimistic.js";
-import { applyDamage } from "../lib/damage.js";
+import { applyDamage, applyWithUndo } from "../lib/damage.js";
+import { openGroupDamage } from "../components/GroupDamage.jsx";
 import { nextUp } from "../lib/combat.js";
 
 const fmt = (n) => (n == null ? "—" : n >= 0 ? `+${n}` : `${n}`);
@@ -153,14 +154,17 @@ function TargetHp() {
   const v = Number(n) || 0;
   const go = (heal) => {
     if (!v) return;
-    act("targets.damage", { amount: v, heal }, { success: (d) => `${heal ? "+" : "−"}${d.total} → ${d.applied.map((a) => a.name).join(", ")}` });
+    applyWithUndo({ amount: v, heal });
   };
+  const targets = state.value.targets ?? [];
+  const saves = () => openGroupDamage({ total: v, who: { ids: targets.map((x) => x.id), uuids: [], names: targets.map((x) => x.name) }, label: `${v} damage typed in` });
   return (
     <div class="flex items-center gap-2 p-3 border-b border-rule bg-leaf-2">
       <span class="text-sm text-ink-2 flex-1">{v ? "HP to every target" : "Type an amount for every target"}</span>
       <Btn size="sm" tone="red" disabled={!v} onClick={() => go(false)} title="Damage targets" aria-label="Damage targets"><Minus size={16} aria-hidden="true" />Dmg</Btn>
       <input class="inp !w-16 !min-h-10 !py-1 text-center num !text-lg" inputMode="numeric" placeholder="0" aria-label="HP amount for targets" value={n} onInput={(e) => setN(e.currentTarget.value.replace(/[^\d]/g, ""))} />
       <Btn size="sm" tone="emerald" disabled={!v} onClick={() => go(true)} title="Heal targets" aria-label="Heal targets"><Plus size={16} aria-hidden="true" />Heal</Btn>
+      <Btn size="sm" disabled={!v || !targets.length} onClick={saves} title="Roll each target's save, then apply" aria-label="Damage targets with saving throws">Saves…</Btn>
     </div>
   );
 }
@@ -220,6 +224,10 @@ function RollResult({ r, onDamage, onClose }) {
                 <Btn onClick={() => apply(2)}>Double −{r.total * 2}</Btn>
                 <Btn tone="emerald" onClick={() => apply(1, true)}>Heal +{r.total}</Btn>
               </div>
+              <Btn class="w-full mt-2" onClick={() => openGroupDamage({ parts: r.parts, total: r.total, save: r.save ?? null, label: r.label,
+                who: { ids: targets.map((x) => x.id), uuids: [], names: targets.map((x) => x.name) } })}>
+                <ShieldCheck size={16} aria-hidden="true" />{r.save ? `Saves… (${r.save.abilities[0]?.toUpperCase()}${r.save.dc ? ` DC ${r.save.dc}` : ""})` : "Saves or per-target amounts…"}
+              </Btn>
             </div>
           ) : <p class="text-ink-2 mt-2">Target a token to apply this damage.</p>
         )}

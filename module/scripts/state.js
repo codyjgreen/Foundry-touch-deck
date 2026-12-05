@@ -125,6 +125,11 @@ function drawnResults(m) {
   return flat ? [clip(flat, 160)] : [];
 }
 
+/** The saving throw behind a damage card (spell DC, half on a save…), from the system adapter. */
+function messageSave(m) {
+  try { return getAdapter().messageSave(m) ?? null; } catch { return null; }
+}
+
 const CHAT_LIMIT = 40;
 const clip = (s, n) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
@@ -155,6 +160,7 @@ function chatEntry(m) {
     rolls, kind, whisper, blind: !!m.blind,
     targets: messageTargets(m),
     drawn: drawnResults(m),
+    save: kind === "damage" ? messageSave(m) : null,
   };
 }
 
@@ -183,6 +189,7 @@ const BUILDERS = {
     module: game.modules.get(MODULE_ID)?.version,
     protocol: PROTOCOL_VERSION,
     capabilities: capabilities(),
+    saveOptions: (() => { try { return getAdapter().saveOptions() ?? []; } catch { return []; } })(),
   }),
 
   scene: () => {
