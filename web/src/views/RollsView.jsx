@@ -13,7 +13,7 @@ export function RollsView() {
   return (
     <div class="p-3 grid gap-3 lg:grid-cols-[360px_minmax(0,1fr)] items-start">
       <DiceTray />
-      <div class="grid gap-3 min-w-0"><MidiQueue /><Feed /></div>
+      <div class="grid gap-3 min-w-0 max-lg:order-first"><MidiQueue /><Feed /></div>
     </div>
   );
 }
@@ -156,7 +156,7 @@ function ApplyBar({ m, rolls, total, healing }) {
           <Btn size="sm" tone="emerald" onClick={() => apply({})}>Heal +{total}</Btn>
         ) : (
           <>
-            <Btn size="sm" tone="red" onClick={() => apply({})}>−{total}</Btn>
+            <Btn size="sm" tone="damage" onClick={() => apply({})}>−{total}</Btn>
             <Btn size="sm" onClick={() => apply({ multiplier: 0.5 })}>Half −{Math.floor(total / 2)}</Btn>
             <Btn size="sm" onClick={() => apply({ multiplier: 2 })}>Double −{total * 2}</Btn>
             <Btn size="sm" tone="emerald" onClick={() => apply({ heal: true })}>Heal +{total}</Btn>

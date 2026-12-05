@@ -33,19 +33,20 @@ export function useTapHold({ onTap, onHold, ms = 450 }) {
 // plain stock, the oxblood second ink, brass, and a few print inks for user-coloured keys.
 export const COLORS = {
   slate: "bg-leaf-2 border-rule-strong text-ink",
-  red: "bg-ox border-ox text-ox-ink",
+  red: "bg-ox border-ox text-ox-ink", // the accent: the one primary action in a group
+  damage: "bg-bad-fill border-bad-fill text-white", // taking HP: same meaning in every theme pack
   amber: "bg-brass border-brass text-brass-ink",
   emerald: "bg-ok-fill border-ok-fill text-white",
   sky: "bg-info-fill border-info-fill text-white",
-  indigo: "bg-[#3d3f97] border-[#3d3f97] text-white",
+  indigo: "bg-indigo-fill border-indigo-fill text-white",
   violet: "bg-magic-fill border-magic-fill text-white",
-  pink: "bg-[#9c3369] border-[#9c3369] text-white",
+  pink: "bg-pink-fill border-pink-fill text-white",
   stone: "bg-leaf-3 border-rule-strong text-ink",
 };
 export const colorNames = Object.keys(COLORS);
 
 export function Btn({ class: cls = "", tone = "slate", active, disabled, onClick, children, title, size = "md", type = "button", ...rest }) {
-  const sizes = { sm: "min-h-10 px-3 text-sm gap-1.5", md: "min-h-11 px-4 gap-2", lg: "min-h-14 px-5 text-lg gap-2" };
+  const sizes = { sm: "min-h-11 px-3 text-sm gap-1.5", md: "min-h-11 px-4 gap-2", lg: "min-h-14 px-5 text-lg gap-2" };
   return (
     <button
       {...rest}
@@ -54,7 +55,7 @@ export function Btn({ class: cls = "", tone = "slate", active, disabled, onClick
       aria-pressed={active == null ? undefined : !!active}
       disabled={disabled}
       onClick={onClick}
-      class={`press inline-flex items-center justify-center rounded border font-semibold ${sizes[size] ?? sizes.md} ${COLORS[tone] ?? COLORS.slate} ${active ? "ring-2 ring-brass ring-offset-1 ring-offset-leaf " : ""}disabled:opacity-40 disabled:pointer-events-none ${cls}`}
+      class={`press inline-flex items-center justify-center rounded border font-semibold ${sizes[size] ?? sizes.md} ${COLORS[tone] ?? COLORS.slate} ${active ? "ring-2 ring-brass ring-offset-1 ring-offset-leaf " : ""}disabled:bg-leaf-2 disabled:border-rule disabled:text-ink-3 disabled:pointer-events-none ${cls}`}
     >
       {children}
     </button>
@@ -98,7 +99,7 @@ export function Segmented({ value, options, onChange, class: cls = "", variant, 
             key={o.value}
             aria-pressed={on}
             onClick={() => onChange(o.value)}
-            class={`press rounded-[3px] px-3 min-h-10 text-sm font-semibold whitespace-nowrap ${on
+            class={`press rounded-[3px] px-3 min-h-11 text-sm font-semibold whitespace-nowrap ${on
               ? (band ? (o.bandClass ?? "bg-ox-ink text-ox") : (o.activeClass ?? "bg-ink text-leaf"))
               : band ? "text-ox-ink/85" : "text-ink-2"}`}
           >
@@ -174,7 +175,7 @@ export function Toasts() {
         <div key={t.id} class={`${tone[t.kind] ?? tone.info} toast-in px-4 py-2.5 rounded shadow-[var(--shadow)] font-semibold max-w-[90vw] flex items-center gap-3 ${t.action ? "pointer-events-auto" : ""}`}>
           <span>{t.text}</span>
           {t.action && (
-            <button type="button" class="press shrink-0 rounded-[3px] border border-current px-3 min-h-10 cap text-sm hover:bg-black/15"
+            <button type="button" class="press shrink-0 rounded-[3px] border border-current px-3 min-h-11 cap text-sm hover:bg-black/15"
               onClick={() => { t.action.run(); toasts.value = toasts.value.filter((x) => x.id !== t.id); }}>{t.action.label}</button>
           )}
         </div>

@@ -360,7 +360,7 @@ function Scenes() {
   const [q, setQ] = useState("");
   const list = s.scenes.filter((sc) => !q || sc.name.toLowerCase().includes(q.toLowerCase()));
   return (
-    <Section title="Scenes" note={`${s.scenes.length}`} right={<input class="inp !w-56 !min-h-9 !py-1 !text-sm" type="search" placeholder="Search scenes" aria-label="Search scenes" value={q} onInput={(e) => setQ(e.currentTarget.value)} />}>
+    <Section title="Scenes" note={`${s.scenes.length}`} right={<input class="inp !w-56 !py-1 !text-sm" type="search" placeholder="Search scenes" aria-label="Search scenes" value={q} onInput={(e) => setQ(e.currentTarget.value)} />}>
       <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
         {list.map((sc) => (
           <div key={sc.id} class={`rounded overflow-hidden border ${sc.active ? "border-brass ring-2 ring-brass" : sc.viewed ? "border-ink" : "border-rule"} bg-leaf-2`}>

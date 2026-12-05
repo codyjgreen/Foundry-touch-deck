@@ -109,12 +109,12 @@ export function DeckButton({ button: b, compact, editing, onEdit }) {
       )}
       {hold && (
         <span class="absolute inset-0 pointer-events-none" style={{
-          background: holding ? "rgb(255 255 255 / .2)" : "transparent",
+          background: holding ? "color-mix(in srgb, currentColor 20%, transparent)" : "transparent",
           clipPath: holding ? "inset(0 0 0 0)" : "inset(100% 0 0 0)",
           transition: holding ? `clip-path ${HOLD_MS}ms linear` : "none",
         }} />
       )}
-      {hold && !compact && <span class="absolute bottom-1 right-1.5 cap text-[11px] opacity-75 pointer-events-none">Hold</span>}
+      {hold && !compact && <span class="absolute bottom-1 right-1.5 cap text-xs opacity-75 pointer-events-none">Hold</span>}
       {live.missing && !editing && tag("Missing", "bg-leaf-3 text-ink-2")}
       {editing && !compact && <span class="absolute top-1 right-1 cap text-[11px] bg-brass text-brass-ink rounded-[3px] px-1.5 py-0.5">Edit</span>}
     </button>
@@ -126,9 +126,9 @@ export function HoldButton({ onConfirm, children, class: cls = "", tone = "red" 
   const { holding, handlers } = usePress({ hold: true, onFire: onConfirm });
   return (
     <button type="button" {...handlers}
-      class={`press relative overflow-hidden inline-flex items-center justify-center rounded border font-semibold min-h-10 px-3 text-sm select-none ${COLORS[tone] ?? COLORS.red} ${cls}`}>
+      class={`press relative overflow-hidden inline-flex items-center justify-center rounded border font-semibold min-h-11 px-3 text-sm select-none ${COLORS[tone] ?? COLORS.red} ${cls}`}>
       <span class="absolute inset-0 pointer-events-none" style={{
-        background: "rgb(255 255 255 / .24)",
+        background: "color-mix(in srgb, currentColor 24%, transparent)",
         clipPath: holding ? "inset(0 0 0 0)" : "inset(0 100% 0 0)",
         transition: holding ? `clip-path ${HOLD_MS}ms linear` : "none",
       }} />

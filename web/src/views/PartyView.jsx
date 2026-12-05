@@ -391,7 +391,7 @@ function GroupRoll() {
           <div class="bar !bg-ox !text-ox-ink">
             <span class="flex-1">{res.label}</span>
             <label class="flex items-center gap-2 normal-case tracking-normal font-sans text-sm font-semibold">vs DC
-              <input class="inp !w-16 !min-h-9 !py-0 text-center num !text-lg" inputMode="numeric" placeholder="—" aria-label="DC" value={dc} onInput={(e) => setDc(e.currentTarget.value.replace(/\D/g, ""))} />
+              <input class="inp !w-16 !py-0 text-center num !text-lg" inputMode="numeric" placeholder="—" aria-label="DC" value={dc} onInput={(e) => setDc(e.currentTarget.value.replace(/\D/g, ""))} />
             </label>
           </div>
           <div class="ruled">

@@ -27,7 +27,7 @@ export function MidiQueue() {
                 <span class="flex-1 min-w-32 font-semibold truncate">{row.name}</span>
                 <span class={`num text-2xl ${row.healing ? "text-ok" : ""}`}>{row.healing ? "+" : "−"}{Math.abs(row.amount)}</span>
                 {row.healing ? <Btn size="sm" tone="emerald" onClick={() => go(m, row, {})}>Heal</Btn> : <>
-                  <Btn size="sm" tone="red" onClick={() => go(m, row, {})}>Apply</Btn>
+                  <Btn size="sm" tone="damage" onClick={() => go(m, row, {})}>Apply</Btn>
                   <Btn size="sm" onClick={() => go(m, row, { multiplier: 0.5 })}>½</Btn>
                   <Btn size="sm" onClick={() => go(m, row, { multiplier: 2 })}>×2</Btn>
                 </>}

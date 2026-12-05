@@ -10,6 +10,7 @@ import { state, act, toast, deck, deckPage } from "../store.js";
 import { addKey } from "../lib/deckEdit.js";
 import { request } from "../net/socket.js";
 import { Btn, Empty, Section, Segmented } from "../components/ui.jsx";
+import { HoldButton } from "../components/DeckButton.jsx";
 
 // One distinct glyph per preset so a row of weather keys reads at a glance (not six cloud outlines).
 const WEATHER_ICON = {
@@ -51,7 +52,9 @@ export function Weather() {
   const active = new Set(w?.active ?? []);
   return (
     <Section title="Weather and atmosphere" note={active.size ? `${active.size} running` : "Clear skies"} right={
-      <Btn size="sm" tone="red" disabled={!active.size || !!busy} onClick={() => run("weather.stop", {}, "stop")}><CloudOff size={16} aria-hidden="true" />Clear all</Btn>}>
+      active.size && !busy
+        ? <HoldButton onConfirm={() => run("weather.stop", {}, "stop")}><CloudOff size={16} aria-hidden="true" />Hold: clear all</HoldButton>
+        : <Btn size="sm" disabled><CloudOff size={16} aria-hidden="true" />Clear all</Btn>}>
       <p class="text-ink-2 mb-3">Tap a preset to start or stop it on the scene you're viewing. Several can run at once.</p>
       {!w ? <p class="text-ink-2 inline-flex items-center gap-2"><Loader2 size={16} class="animate-spin" aria-hidden="true" />Loading presets…</p>
         : !w.presets.length ? <Empty icon={Cloud}>FXMaster reports no presets.</Empty> : (

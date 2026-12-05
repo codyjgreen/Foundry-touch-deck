@@ -105,7 +105,7 @@ export function Appearance({ onClose }) {
           </label>
           {differs && (
             <div class="flex flex-wrap items-center gap-2">
-              <Btn tone="amber" onClick={makeDefault}><Monitor size={16} aria-hidden="true" />Make {packById(look.pack).name} the deck default</Btn>
+              <Btn tone="red" onClick={makeDefault}><Monitor size={16} aria-hidden="true" />Make {packById(look.pack).name} the deck default</Btn>
               <span class="text-sm text-ink-2">Every device that follows the default switches to it.</span>
             </div>
           )}

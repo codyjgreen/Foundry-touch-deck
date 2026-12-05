@@ -17,6 +17,7 @@ for (const pack of PACKS.filter((p) => p.id !== "gm")) {
     test(`${pack.name} (${mode}) meets AA`, () => {
       const t = tokensFor(pack.id, mode);
       for (const [fg, bg, min] of PAIRS) assert.ok(contrast(t[fg], t[bg]) >= min, `${fg} on ${bg}: ${contrast(t[fg], t[bg]).toFixed(2)} < ${min} (${t[fg]} on ${t[bg]})`);
+      if (t["--band"]) assert.ok(contrast(t["--band-ink"], t["--band"]) >= 7, `band ink on band: ${contrast(t["--band-ink"], t["--band"]).toFixed(2)}`);
       for (const k of WHITE_ON) assert.ok(contrast("#ffffff", t[k]) >= 4.5, `white on ${k}: ${contrast("#ffffff", t[k]).toFixed(2)}`);
     });
   }
@@ -35,4 +36,13 @@ test("built-in GM Screen sets nothing (styles.css stays the source); previews ex
   assert.deepEqual(fontVars(PACKS[0]), {});
   assert.match(fontVars(PACKS.find((p) => p.id === "neon"))["--font-num"], /JetBrains Mono/);
   assert.match(fontVars(PACKS.find((p) => p.id === "gothic"))["--font-num"], /Barlow Condensed/, "decorative display fonts don't carry numbers");
+});
+
+test("Neon keeps dark section bands; Gothic labels use a plainer face; wide faces get tighter tracking", () => {
+  assert.ok(tokensFor("neon", "dark")["--band"]);
+  assert.equal(tokensFor("gm", "dark")["--band"], undefined);
+  const g = fontVars(PACKS.find((p) => p.id === "gothic"));
+  assert.match(g["--font-caps"], /Barlow Condensed/);
+  assert.equal(g["--cap-weight"], "700");
+  assert.equal(fontVars(PACKS.find((p) => p.id === "parchment"))["--cap-tracking"], "0.02em");
 });

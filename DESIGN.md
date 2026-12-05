@@ -155,6 +155,13 @@ scales are remapped onto these variables, so no view hard-codes a hue.
 Display name 2.5rem `.cap` → bar 1rem `.cap` on ink → body 1rem → label/secondary 0.875rem
 `--ink-2` → tags 0.75rem `.cap` in a 3px-cornered box.
 
+In-between steps are deliberate, not drift: 13px for dense table meta (initiative rows,
+roll breakdowns), 15px for key labels in compact keys and chips, 17px for the large numbers
+in rows (HP, totals), and 1.75rem for the compact token name on phones. Journal prose
+(`.prose-fvtt`) keeps Foundry's own heading steps (1.75 / 1.4 / 1.15 / 1.0625rem). Keys
+scale their label fluidly from 15px to 20px with the key's width. The 10–11px sizes appear
+only inside the miniature pack previews in Appearance, never in the working UI.
+
 ## Layout
 
 - App frame: oxblood band (world, scene, roll mode, who-sees-rolls, theme) → tab strip whose
@@ -201,6 +208,29 @@ Square key (`DeckButton`) with a 40px Lucide icon (or the user's image/emoji) an
 state: brass ring + "On"; the current combatant: "Turn"; off: 55% opacity; missing target: dashed
 border and "Missing"; destructive: "Hold" corner mark with a fill-on-hold. In edit mode a grip in
 the top-left drags the key; tapping opens the form editor.
+
+## Theme packs
+
+The GM Screen is the reference world; packs re-ink it without changing its structure (leaves, reversed section bars, ruled tables, the accent on the one primary action and on whose turn it is, the live colour for "on now"). Defined in `web/src/lib/themes.js`, applied by `web/src/lib/look.js`, chosen in **Appearance** (header, top right).
+
+| Pack | Stock / ink | Accent (second ink) | Live | Heading face |
+|---|---|---|---|---|
+| GM Screen (default) | charcoal-plum / bone; pale grey / charcoal | oxblood | brass | Barlow Condensed |
+| Parchment & Ink | dark leather / parchment; parchment / sepia | sealing-wax red | gilt | Cinzel (body Alegreya Sans) |
+| Arcane Night | deep indigo / silver | violet | teal | Marcellus SC |
+| Neon Terminal | black glass / ice | magenta | cyan | Chakra Petch (numbers JetBrains Mono); section bands stay dark with a cyan rule |
+| Verdant Grove | moss / birch | forest green | gold | Alegreya SC |
+| Gothic Horror | grave-ash grey / bone | fresh blood | candle flame | IM Fell English SC for headings, Barlow Condensed for labels |
+| Frostbound | night ice / snow | glacier blue | lantern amber (warm, so "on" never reads as the accent) | Josefin Sans |
+| High contrast | black / white | yellow (dark), blue (light) | cyan / yellow | Barlow, text 110% |
+
+Pack levers besides colour: `--band` / `--band-ink` / `--band-rule` (section bars that stay dark instead of inverting), `--font-caps` (a plainer face for small-caps labels when the display face is thin), and `--cap-tracking` / `--bar-tracking` (tighter spacing for wide display faces so tab labels fit). The live colour must sit at a clearly different hue from the accent.
+
+Rules:
+- A pack gives only base colours per mode (ground, leaf, ink, accent, live, optional status tints). Everything else is derived and nudged to WCAG AA by `tokensFor()`; `test/themes.test.mjs` checks every pack, both modes, and any custom accent.
+- Numbers (`.num`) use `--font-num`: a decorative heading face never carries HP, AC or initiative. Single-weight faces set `--cap-weight` instead of faking bold.
+- Status colours (ok / warn / bad / magic / info) keep their meaning in every pack.
+- The deck stores a default (`deck.theme = { pack, accent }`); each device follows it or keeps its own (localStorage `ftd.look`). Light/dark and text size are per device.
 
 ## Do's and Don'ts
 

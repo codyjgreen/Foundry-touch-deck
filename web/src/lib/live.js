@@ -44,7 +44,7 @@ export function liveStatus(b) {
       return { on: null, badge: `R${c.round}`, sub: b.action === "combat.next" ? `→ ${next?.name ?? ""}` : null };
     }
     // State in words, not "On": a lit Start Combat key read like an instruction.
-    case "combat.start": return s.combat?.started ? { on: true, tag: `In combat · R${s.combat.round}` } : { on: null, sub: s.combat ? "Not started yet" : null };
+    case "combat.start": return s.combat?.started ? { on: true, tag: `In combat · R${s.combat.round}` } : { on: null, sub: s.combat ? "Not started yet" : "No encounter yet" };
     case "actor.condition": {
       const t = s.selected[0];
       if (!t) return { on: null };

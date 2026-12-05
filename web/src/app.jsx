@@ -2,7 +2,7 @@ import { useState } from "preact/hooks";
 import { conn, bridge, state, tab, setTab, loginError, rollPrefs, setRollPrefs, deck, pairs, act, partyResults, queued, activity, activityTick } from "./store.js";
 import { login, connect } from "./net/socket.js";
 import { Toasts, Segmented, Btn, Img, Drawer, useEdgeFade } from "./components/ui.jsx";
-import { LayoutGrid, Swords, Users, Dices, Map as MapIcon, BookOpen, Sun, Moon, SunMoon, Lock, RotateCcw, ChevronUp, ChevronDown, Zap, Link2, Share, Delete, ArrowRight } from "lucide-preact";
+import { LayoutGrid, Swords, Users, Dices, Map as MapIcon, BookOpen, Lock, RotateCcw, ChevronUp, ChevronDown, Zap, Link2, Share, Delete, ArrowRight, Palette } from "lucide-preact";
 import { themePref } from "./lib/theme.js";
 import { DeckButton } from "./components/DeckButton.jsx";
 import { DeckView } from "./views/DeckView.jsx";
@@ -103,7 +103,7 @@ function TabStrip() {
               class={`press relative flex items-center gap-2 px-3 sm:px-4 min-h-12 rounded-t cap text-[17px] whitespace-nowrap ${on ? "bg-ink text-leaf" : "text-ink-2 hover:text-ink hover:bg-leaf-2"}`}
             >
               <Icon size={20} strokeWidth={2} aria-hidden="true" />
-              <span class="hidden sm:inline">{t.label}</span>
+              <span class="max-sm:text-[0.75rem] max-sm:leading-none max-sm:tracking-[.02em]">{t.label}</span>
               {t.id === "rolls" && unread > 0 && !on && (
                 <span class="num text-sm leading-none rounded-[3px] bg-brass text-brass-ink px-1.5 py-0.5" aria-label={`${unread} new`}>{Math.min(9, unread)}{unread > 9 ? "+" : ""}</span>
               )}
@@ -136,11 +136,13 @@ function LastRoll() {
   if (!seenRoll.id && m) markRollsSeen(); // first run: don't flag the whole history as unread
   if (!m) return null;
   const unread = unreadRolls() > 0;
-  const total = m.rolls.map((r) => r.total).join(" + ");
+  // A table draw: show what came up ("Dancer"), not just the die.
+  const drawn = m.drawn?.length ? m.drawn.map((d) => d.text ?? d.name ?? d).filter((x) => typeof x === "string").join(", ") : null;
+  const total = drawn ? drawn.slice(0, 24) : m.rolls.map((r) => r.total).join(" + ");
   const crit = m.rolls[0]?.crit, fumble = m.rolls[0]?.fumble;
   return (
     <button type="button" onClick={() => setTab("rolls")} title="Latest roll · open Rolls"
-      class="press ml-auto mb-1 hidden md:flex items-center gap-2.5 min-w-0 max-w-[26rem] min-h-10 pl-3 pr-1 rounded border border-rule bg-leaf text-left">
+      class="press ml-auto mb-1 hidden xl:flex items-center gap-2.5 min-w-0 max-w-[26rem] min-h-11 pl-3 pr-1 rounded border border-rule bg-leaf text-left">
       <Dices size={16} class={unread ? "text-brass-text" : "text-ink-3"} aria-hidden="true" />
       <span class="truncate text-sm"><b class="font-semibold">{m.alias || m.author}</b>{m.flavor ? <span class="text-ink-2"> · {m.flavor}</span> : null}</span>
       <span class={`num text-xl leading-none px-2 py-1 rounded-[3px] ${crit ? "bg-brass text-brass-ink" : fumble ? "bg-bad-fill text-white" : "bg-leaf-2"}`}>{total}</span>
@@ -148,7 +150,6 @@ function LastRoll() {
   );
 }
 
-const THEME_ICON = { auto: SunMoon, dark: Moon, light: Sun };
 const THEME_LABEL = { auto: "Theme: follows device", dark: "Theme: dark", light: "Theme: light" };
 
 const MODE_LABEL = { dis: "Disadv.", normal: "Normal", adv: "Adv." };
@@ -160,7 +161,6 @@ function Header() {
   const status = conn.value !== "online" ? ["bg-bad", conn.value === "connecting" ? "Connecting to the relay…" : "Relay offline"]
     : !b.online ? ["bg-warn", "Waiting for Foundry: log in as GM with the module on"] : ["bg-ok", s.world?.title ?? b.world ?? "Connected"];
   const p = rollPrefs.value;
-  const ThemeIcon = THEME_ICON[themePref.value] ?? SunMoon;
   const [statusOpen, setStatusOpen] = useState(false);
   activityTick.value;
   // A small marker on the dot: taps waiting, or something went wrong in the last 10 minutes.
@@ -223,7 +223,7 @@ function Header() {
         />
         <button type="button" onClick={() => setLookOpen(true)} title="Appearance: theme, light or dark, accent, text size" aria-label={`Appearance (${THEME_LABEL[themePref.value]})`}
           class="press inline-flex items-center justify-center rounded min-h-10 w-10 border border-ox-ink/35 text-ox-ink/90">
-          <ThemeIcon size={18} aria-hidden="true" />
+          <Palette size={18} aria-hidden="true" />
         </button>
         </div>
       </div>
@@ -308,11 +308,11 @@ function FoundryHotbar({ macros, page, turn }) {
   const slots = Array.from({ length: 10 }, (_, i) => (page - 1) * 10 + i + 1);
   return (
     <>
-      <div class="shrink-0 flex flex-col items-center justify-center w-10 text-ink-2">
-        <button type="button" class="press w-10 h-5 grid place-items-center" onClick={() => turn(-1)} aria-label="Previous macro page"><ChevronUp size={18} /></button>
-        <span class="num text-base leading-none">{page}</span>
-        <button type="button" class="press w-10 h-5 grid place-items-center" onClick={() => turn(1)} aria-label="Next macro page"><ChevronDown size={18} /></button>
-      </div>
+      <button type="button" class="press shrink-0 w-11 min-h-14 rounded border border-rule flex flex-col items-center justify-center text-ink-2" onClick={() => turn(1)}
+        aria-label={`Macro page ${page} of 5. Tap for the next page`} title="Next macro page">
+        <span class="text-xs leading-none">Page</span>
+        <span class="num text-xl leading-none text-ink">{page}</span>
+      </button>
       {slots.map((slot) => {
         const m = bySlot.get(slot);
         const key = slot % 10;

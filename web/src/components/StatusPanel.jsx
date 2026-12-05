@@ -67,7 +67,7 @@ export function StatusPanel({ onClose }) {
   return (
     <Drawer open onClose={onClose} title="Status">
       <section class="leaf mb-4" aria-label="Connection">
-        <div class="bar flex items-center">Connection<Btn size="sm" class="ml-auto !min-h-8" onClick={load} aria-label="Check again"><RefreshCw size={14} aria-hidden="true" /></Btn></div>
+        <div class="bar flex items-center">Connection<Btn size="sm" class="ml-auto" onClick={load} aria-label="Check again"><RefreshCw size={14} aria-hidden="true" /></Btn></div>
         <div class="ruled">
           <Row ok={conn.value === "online"} label="Deck → relay" value={conn.value === "online" ? (info?.ms != null ? `Connected · ${info.ms} ms` : "Connected") : conn.value === "connecting" ? "Connecting…" : "Offline"} />
           <Row ok={!!b.online} label="Relay → Foundry" value={b.online ? `${b.user ?? "GM"} in ${b.world ?? s.world?.title ?? "the world"}` : "Waiting for the GM to log in with the module on"} />
@@ -117,7 +117,7 @@ export function StatusPanel({ onClose }) {
       <section class="leaf" aria-label="Activity">
         <div class="bar flex items-center gap-2">Activity<span class="bar-note">{activity.errors ? `${activity.errors} problem${activity.errors === 1 ? "" : "s"}` : "No problems"}</span></div>
         <div class="p-3 flex flex-wrap items-center gap-2 border-b border-rule">
-          <Btn size="sm" tone="amber" disabled={busy} onClick={copyReport}><Copy size={15} aria-hidden="true" />Copy report</Btn>
+          <Btn size="sm" disabled={busy} onClick={copyReport}><Copy size={15} aria-hidden="true" />Copy report</Btn>
           <Btn size="sm" disabled={busy} onClick={downloadReport}><Download size={15} aria-hidden="true" />Download report</Btn>
           <Segmented label="Show" value={onlyProblems ? "p" : "all"} onChange={(v) => setOnlyProblems(v === "p")} options={[{ value: "all", label: "All" }, { value: "p", label: "Problems" }]} />
           <Btn size="sm" class="ml-auto" onClick={() => activity.clear()} aria-label="Clear the activity log"><Trash2 size={15} aria-hidden="true" /></Btn>

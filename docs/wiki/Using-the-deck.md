@@ -12,7 +12,7 @@ The bar at the top is always there.
 - **Roll mode:** **Disadv.**, **Normal** or **Adv.** for rolls you make from the deck.
 - **Once / Keep:** with **Once**, Adv. and Disadv. go back to Normal after each roll. Switch it to **Keep** to leave them on.
 - **Who sees rolls:** **Public**, **GM**, **Blind** or **Self**.
-- **Theme button** (top right): switches between dark, light and auto (follows your device).
+- **Appearance** (the sun/moon button, top right): light, dark or match the device; a **theme** (GM Screen, Parchment & Ink, Arcane Night, Neon Terminal, Verdant Grove, Gothic Horror, Frostbound, High contrast), each with a live preview; an **accent** colour (any colour, and text on it stays readable); and **text size** (Normal, Large, Larger). Picking a theme changes this device only; **Make … the deck default** changes every device that has **This device follows the deck default** ticked. Light/dark and text size are always per device.
 
 On a phone, the roll settings fold into one button to save room. Tap it to open them.
 

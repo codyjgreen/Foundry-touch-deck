@@ -66,6 +66,19 @@ export function SetupWizard({ open, onClose, firstRun = false }) {
   if (!open) return null;
 
   const chosen = items.filter((x) => x.checked);
+  const fresh = items.filter((x) => !x.have), owned = items.filter((x) => x.have);
+  const row = (x) => (
+    <label key={x.id} class="flex items-start gap-3 px-3 py-2.5 cursor-pointer">
+      <input type="checkbox" class="w-6 h-6 mt-0.5 accent-[var(--ox)] shrink-0" checked={x.checked} onChange={(e) => set(x.id, { checked: e.currentTarget.checked })} />
+      <span class="flex-1 min-w-0">
+        <span class="font-semibold inline-flex items-center gap-1.5">
+          {x.page.scenes?.length ? <MapPin size={15} aria-label="Linked to a scene" /> : null}{x.name}
+          <span class="text-sm text-ink-2 font-normal">· {x.page.buttons.length} key{x.page.buttons.length === 1 ? "" : "s"}</span>
+        </span>
+        <span class="block text-sm text-ink-2">{x.reason}</span>
+      </span>
+    </label>
+  );
   const set = (id, patch) => setItems(items.map((x) => (x.id === id ? { ...x, ...patch } : x)));
   const make = async () => {
     if (!chosen.length) return;
@@ -133,7 +146,7 @@ export function SetupWizard({ open, onClose, firstRun = false }) {
           </section>
         )}
         <div class="flex flex-wrap gap-2 border-t border-rule pt-4">
-          <Btn tone="amber" size="lg" onClick={() => setPhase("party")}>Next: the party<ChevronRight size={18} aria-hidden="true" /></Btn>
+          <Btn tone="red" size="lg" onClick={() => setPhase("party")}>Next: the party<ChevronRight size={18} aria-hidden="true" /></Btn>
           <Btn onClick={skip}>Skip setup</Btn>
         </div>
       </>}
@@ -157,7 +170,7 @@ export function SetupWizard({ open, onClose, firstRun = false }) {
           </div>
         ) : <Empty icon={Users}>This world has no player characters yet. You can choose the party later from this wizard.</Empty>}
         <div class="flex flex-wrap gap-2 border-t border-rule pt-4">
-          <Btn tone="amber" size="lg" disabled={busy} onClick={saveParty}>Next: pages ({partyPick?.size ?? 0} in the party)<ChevronRight size={18} aria-hidden="true" /></Btn>
+          <Btn tone="red" size="lg" disabled={busy} onClick={saveParty}>Next: pages ({partyPick?.size ?? 0} in the party)<ChevronRight size={18} aria-hidden="true" /></Btn>
           <Btn onClick={() => setPhase("welcome")}><ChevronLeft size={16} aria-hidden="true" />Back</Btn>
         </div>
       </>}
@@ -167,27 +180,19 @@ export function SetupWizard({ open, onClose, firstRun = false }) {
           {sys?.id ? <>System: <span class="font-semibold text-ink">{sys.title ?? sys.id}{sys.version ? ` ${sys.version}` : ""}</span>. </> : null}
           Modules the deck uses: <span class="font-semibold text-ink">{summary.active.length ? summary.active.map((m) => m.name).join(", ") : mods.length ? mods.join(", ") : "none active"}</span>.
         </p>}
-        <p class="text-ink-2 mb-3">Tick the pages you want. You can rename them on the next step, and change any key later.
-          {!firstRun && inspect?.characters && <> <button type="button" class="underline text-ink" onClick={() => setPhase("party")}>Choose the party…</button></>}</p>
-        {items.length ? (
-          <div class="leaf ruled mb-4">
-            {items.map((x) => (
-              <label key={x.id} class="flex items-start gap-3 px-3 py-2.5 cursor-pointer">
-                <input type="checkbox" class="w-6 h-6 mt-0.5 accent-[var(--ox)] shrink-0" checked={x.checked} onChange={(e) => set(x.id, { checked: e.currentTarget.checked })} />
-                <span class="flex-1 min-w-0">
-                  <span class="font-semibold inline-flex items-center gap-1.5">
-                    {x.page.scenes?.length ? <MapPin size={15} aria-label="Linked to a scene" /> : null}{x.name}
-                    <span class="text-sm text-ink-2 font-normal">· {x.page.buttons.length} key{x.page.buttons.length === 1 ? "" : "s"}</span>
-                    {x.have && <span class="cap text-xs rounded-[3px] px-1.5 py-0.5 bg-leaf-3 text-ink-2">Have it</span>}
-                  </span>
-                  <span class="block text-sm text-ink-2">{x.reason}</span>
-                </span>
-              </label>
-            ))}
-          </div>
-        ) : <Empty icon={LayoutGrid}>Nothing to suggest yet. Add playlists, macros or roll tables in Foundry, then try again.</Empty>}
+        <p class="text-ink-2 mb-3">Tick the pages you want. You can rename them on the next step, and change any key later.</p>
+        {!firstRun && inspect?.characters && <div class="mb-3"><Btn size="sm" onClick={() => setPhase("party")}><Users size={15} aria-hidden="true" />Choose the party…</Btn></div>}
+        {items.length ? (<>
+          {fresh.length ? <div class="leaf ruled mb-4">{fresh.map(row)}</div> : <p class="text-ink-2 mb-3">You already have every suggested page.</p>}
+          {owned.length ? (
+            <details class="mb-4">
+              <summary class="cursor-pointer min-h-11 flex items-center text-ink-2 font-semibold">Pages you already have ({owned.length})</summary>
+              <div class="leaf ruled mt-2">{owned.map(row)}</div>
+            </details>
+          ) : null}
+        </>) : <Empty icon={LayoutGrid}>Nothing to suggest yet. Add playlists, macros or roll tables in Foundry, then try again.</Empty>}
         <div class="flex flex-wrap gap-2 border-t border-rule pt-4">
-          <Btn tone="amber" size="lg" disabled={!chosen.length} onClick={() => setPhase("preview")}>Next: check {chosen.length} page{chosen.length === 1 ? "" : "s"}<ChevronRight size={18} aria-hidden="true" /></Btn>
+          <Btn tone="red" size="lg" disabled={!chosen.length} onClick={() => setPhase("preview")}>Next: check {chosen.length} page{chosen.length === 1 ? "" : "s"}<ChevronRight size={18} aria-hidden="true" /></Btn>
           {firstRun ? <Btn onClick={() => setPhase("party")}><ChevronLeft size={16} aria-hidden="true" />Back</Btn> : <Btn onClick={onClose}>Cancel</Btn>}
         </div>
       </>}
@@ -211,7 +216,7 @@ export function SetupWizard({ open, onClose, firstRun = false }) {
           </section>
         ))}
         <div class="flex flex-wrap gap-2 border-t border-rule pt-4">
-          <Btn tone="amber" size="lg" disabled={busy || !chosen.length} onClick={make}><Check size={18} aria-hidden="true" />Make {chosen.length} page{chosen.length === 1 ? "" : "s"}</Btn>
+          <Btn tone="red" size="lg" disabled={busy || !chosen.length} onClick={make}><Check size={18} aria-hidden="true" />Make {chosen.length} page{chosen.length === 1 ? "" : "s"}</Btn>
           <Btn onClick={() => setPhase("pick")}><ChevronLeft size={16} aria-hidden="true" />Back</Btn>
         </div>
       </>}

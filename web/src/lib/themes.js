@@ -33,36 +33,36 @@ export const inkOn = (bg, dark = "#111111") => (contrast("#ffffff", bg) >= contr
 /** Status colours keep their meaning in every pack; a pack may tint them. */
 const STATUS = {
   dark: { ok: "#5fbf8a", okFill: "#2f7d55", warn: "#e8ac45", bad: "#ef7067", badFill: "#b23a31", magic: "#a88bea", magicFill: "#6c4fc4", info: "#7fb0ee", infoFill: "#2f62b0" },
-  light: { ok: "#1f7346", okFill: "#2a8a57", warn: "#8a5600", bad: "#b3261e", badFill: "#b3261e", magic: "#5a3fb0", magicFill: "#6c4fc4", info: "#1f5aa8", infoFill: "#2f62b0" },
+  light: { ok: "#1f7346", okFill: "#237a4c", warn: "#8a5600", bad: "#b3261e", badFill: "#b3261e", magic: "#5a3fb0", magicFill: "#6c4fc4", info: "#1f5aa8", infoFill: "#2f62b0" },
 };
 
 export const PACKS = [
   { id: "gm", name: "GM Screen", blurb: "The original: charcoal-plum card stock, bone ink, oxblood and brass.", fonts: null,
     preview: { dark: { ground: "#121014", leaf: "#1d1a1f", ink: "#eceae6", accent: "#8c2433", live: "#d4ad3a" }, light: { ground: "#d6d4d1", leaf: "#f3f2f1", ink: "#1d1a1f", accent: "#8c2433", live: "#d3a32a" } } },
   { id: "parchment", name: "Parchment & Ink", blurb: "Classic fantasy: aged paper, sepia ink, sealing-wax red and gilt.",
-    fonts: { display: "Cinzel", body: "Alegreya Sans" },
+    fonts: { display: "Cinzel", body: "Alegreya Sans", tracking: 0.02 },
     dark: { ground: "#15100a", leaf: "#221a11", ink: "#efe3c8", accent: "#9b2f1f", live: "#c9a14a" },
     light: { ground: "#d8c9a6", leaf: "#f4ead2", ink: "#2a1f14", accent: "#8e2a1a", live: "#b38a2e" } },
   { id: "arcane", name: "Arcane Night", blurb: "Spellbooks by starlight: deep indigo, silver ink, violet and teal.",
-    fonts: { display: "Marcellus SC", capWeight: 400 },
+    fonts: { display: "Marcellus SC", capWeight: 400, tracking: 0.03 },
     dark: { ground: "#0a0a18", leaf: "#14142a", ink: "#e6e4f5", accent: "#5a4bd6", live: "#4fc8bd", magic: "#c5a8ff" },
     light: { ground: "#d8d8ec", leaf: "#f2f2fa", ink: "#1a1838", accent: "#4b3cc4", live: "#5fc2b8" } },
   { id: "neon", name: "Neon Terminal", blurb: "Sci-fi and cyberpunk: black glass, cyan and magenta, monospaced numbers.",
-    fonts: { display: "Chakra Petch", num: "JetBrains Mono" },
-    dark: { ground: "#04060a", leaf: "#0c1117", ink: "#e6fbff", accent: "#c81f94", live: "#22d3ee", ok: "#3ee08f", bad: "#ff5c7a", info: "#5cc8ff" },
+    fonts: { display: "Chakra Petch", num: "JetBrains Mono", tracking: 0.02 },
+    dark: { ground: "#04060a", leaf: "#0c1117", ink: "#e6fbff", accent: "#c81f94", live: "#22d3ee", band: "deep", ok: "#3ee08f", bad: "#ff5c7a", info: "#5cc8ff" },
     light: { ground: "#dce5ea", leaf: "#f5f9fb", ink: "#0b1220", accent: "#ad167c", live: "#2cc4dc" } },
   { id: "verdant", name: "Verdant Grove", blurb: "Woodland and wilds: deep moss, birch-white ink, forest green and gold.",
     fonts: { display: "Alegreya SC" },
     dark: { ground: "#0b130e", leaf: "#142019", ink: "#e8efe4", accent: "#2f6f4a", live: "#d9b44a" },
     light: { ground: "#d2dbcd", leaf: "#f1f5ee", ink: "#172119", accent: "#2b6342", live: "#c9a43a" } },
-  { id: "gothic", name: "Gothic Horror", blurb: "Candlelit dread: near-black, bone ink, blood red and tarnished brass.",
-    fonts: { display: "IM Fell English SC", capWeight: 400 },
-    dark: { ground: "#060505", leaf: "#100d0d", ink: "#ece4d8", accent: "#8a0f14", live: "#b9a37a" },
-    light: { ground: "#cec7be", leaf: "#efe9e1", ink: "#1a1212", accent: "#7d0d12", live: "#b8985a" } },
-  { id: "frost", name: "Frostbound", blurb: "Winter adventures: night ice, snow-white ink, glacier blue and frost.",
+  { id: "gothic", name: "Gothic Horror", blurb: "Candlelit dread: grave-ash grey, bone ink, fresh blood and candle flame.",
+    fonts: { display: "IM Fell English SC", capWeight: 400, caps: "Barlow Condensed" },
+    dark: { ground: "#090a09", leaf: "#141614", ink: "#e6e2d4", accent: "#a3121a", live: "#e08a3a" },
+    light: { ground: "#c8c8c0", leaf: "#ecebe5", ink: "#151714", accent: "#8f0f16", live: "#d9822e" } },
+  { id: "frost", name: "Frostbound", blurb: "Winter adventures: night ice, snow-white ink, glacier blue and lantern light.",
     fonts: { display: "Josefin Sans" },
-    dark: { ground: "#09111a", leaf: "#111c27", ink: "#e8f3fb", accent: "#2f78b7", live: "#9fd8f0" },
-    light: { ground: "#d4e2ed", leaf: "#f4f9fc", ink: "#0f2233", accent: "#1f5f99", live: "#79c0e0" } },
+    dark: { ground: "#09111a", leaf: "#111c27", ink: "#e8f3fb", accent: "#2f78b7", live: "#f0bf5a" },
+    light: { ground: "#d4e2ed", leaf: "#f4f9fc", ink: "#0f2233", accent: "#1f5f99", live: "#e0a838" } },
   { id: "contrast", name: "High contrast", blurb: "Easiest to read: pure black and white, strong rules, a bright accent.", textScale: 1.1,
     fonts: null,
     dark: { ground: "#000000", leaf: "#000000", ink: "#ffffff", accent: "#ffd400", live: "#00e5ff", ruleMix: 0.55, ok: "#4dff9a", bad: "#ff6b6b", warn: "#ffd400", info: "#7cc4ff", magic: "#d4b3ff" },
@@ -79,7 +79,12 @@ export function fontVars(pack) {
   if (f.body) out["--font-sans"] = `"${f.body}", Barlow, ui-sans-serif, -apple-system, "Segoe UI", Roboto, sans-serif`;
   out["--font-num"] = f.num ? `"${f.num}", ui-monospace, monospace` : `"Barlow Condensed", Barlow, ui-sans-serif, sans-serif`;
   // Faces that only come in one weight get it, rather than a faked bold.
-  out["--cap-weight"] = String(f.capWeight ?? 700);
+  // Small-caps labels can use a plainer face than the headings (a thin display face fails at label size).
+  if (f.caps) out["--font-caps"] = `"${f.caps}", Barlow, ui-sans-serif, sans-serif`;
+  out["--cap-weight"] = String(f.caps ? 700 : f.capWeight ?? 700);
+  out["--display-weight"] = String(f.capWeight ?? 700);
+  // Wide display faces get less letter spacing so tab and button labels still fit.
+  if (f.tracking != null) { out["--cap-tracking"] = `${f.tracking}em`; out["--bar-tracking"] = `${f.tracking + 0.02}em`; }
   return out;
 }
 
@@ -117,6 +122,8 @@ export function tokensFor(packId, mode, accent = null) {
     ...accentVars(accent && isHex(accent) ? accent : b.accent, leaf, mode),
     "--brass": fillFor(live, liveInk, 4.5), "--brass-ink": liveInk,
     "--brass-text": ensure(live, leaf, 4.5), "--brass-soft": mix(leaf, live, mode === "dark" ? 0.22 : 0.25),
+    // Section bands: ink-on-leaf inverted by default; "deep" packs keep them dark with an accent rule (no glare).
+    ...(b.band === "deep" ? bandVars(ground, live) : {}),
     "--shadow": mode === "dark" ? "0 6px 18px rgb(0 0 0 / .45)" : "0 6px 18px rgb(20 20 30 / .18)",
   };
   for (const k of ["ok", "bad", "magic", "info"]) {
@@ -127,6 +134,10 @@ export function tokensFor(packId, mode, accent = null) {
   }
   t["--warn"] = ensure(st.warn, leaf2, 4.5);
   return t;
+}
+function bandVars(ground, live) {
+  const band = mix(ground, live, 0.1);
+  return { "--band": band, "--band-ink": ensure(live, band, 7), "--band-rule": live };
 }
 const pick = (o, keys) => Object.fromEntries(keys.filter((k) => o[k]).map((k) => [k, o[k]]));
 

@@ -24,7 +24,7 @@ export function TokenView() {
   const [focusId, setFocusId] = useState(null);
   const t = s.selected.find((x) => x.tokenId === focusId) ?? s.selected[0];
   return (
-    <div class="p-3 grid gap-3 items-start lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_320px]">
+    <div class="p-3 grid gap-3 items-start lg:grid-cols-[minmax(17rem,19rem)_minmax(0,1fr)_minmax(15rem,17rem)] xl:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)_minmax(17rem,20rem)]">
       <CombatPanel />
       <div class="min-w-0">
         {s.selected.length > 1 && (
@@ -233,7 +233,7 @@ function TargetHp() {
   return (
     <div class="flex items-center gap-2 p-3 border-b border-rule bg-leaf-2">
       <span class="text-sm text-ink-2 flex-1">{v ? "HP to every target" : "Type an amount for every target"}</span>
-      <Btn size="sm" tone="red" disabled={!v} onClick={() => go(false)} title="Damage targets" aria-label="Damage targets"><Minus size={16} aria-hidden="true" />Dmg</Btn>
+      <Btn size="sm" tone="damage" disabled={!v} onClick={() => go(false)} title="Damage targets" aria-label="Damage targets"><Minus size={16} aria-hidden="true" />Dmg</Btn>
       <input class="inp !w-16 !min-h-10 !py-1 text-center num !text-lg" inputMode="numeric" placeholder="0" aria-label="HP amount for targets" value={n} onInput={(e) => setN(e.currentTarget.value.replace(/[^\d]/g, ""))} />
       <Btn size="sm" tone="emerald" disabled={!v} onClick={() => go(true)} title="Heal targets" aria-label="Heal targets"><Plus size={16} aria-hidden="true" />Heal</Btn>
       <Btn size="sm" disabled={!v || !targets.length} onClick={saves} title="Roll each target's save, then apply" aria-label="Damage targets with saving throws">Saves…</Btn>
@@ -291,7 +291,7 @@ function RollResult({ r, onDamage, onClose }) {
             <div class="mt-3">
               <div class="text-sm text-ink-2 mb-1.5">Apply to {targets.map((x) => x.name).join(", ")}</div>
               <div class="grid grid-cols-4 gap-2">
-                <Btn tone="red" onClick={() => apply(1)}>−{r.total}</Btn>
+                <Btn tone="damage" onClick={() => apply(1)}>−{r.total}</Btn>
                 <Btn onClick={() => apply(0.5)}>Half −{Math.floor(r.total / 2)}</Btn>
                 <Btn onClick={() => apply(2)}>Double −{r.total * 2}</Btn>
                 <Btn tone="emerald" onClick={() => apply(1, true)}>Heal +{r.total}</Btn>
@@ -381,7 +381,7 @@ function TokenPanel({ t }) {
           <Img src={t.img} size={104} class="w-[6.5rem] h-[6.5rem] rounded border border-rule shrink-0" />
           <div class="flex-1 min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
-              <h2 class="cap text-[2.5rem] leading-none truncate">{t.name}</h2>
+              <h2 class="cap text-[clamp(1.75rem,6vw,2.5rem)] leading-none [overflow-wrap:anywhere] line-clamp-2">{t.name}</h2>
               {t.hidden && <span class="cap text-sm bg-magic-fill text-white rounded-[3px] px-1.5 py-0.5 inline-flex items-center gap-1"><EyeOff size={14} aria-hidden="true" />Hidden</span>}
             </div>
             {t.hp && !pile && <HpLine hp={t.hp} />}
@@ -752,12 +752,12 @@ function HpAdjust({ t }) {
     act("actor.hp", { tokenId: t.tokenId, delta: sign * Math.abs(n) }).then((d) => {
       if (!d) return;
       const text = `${t.name} ${sign < 0 ? "−" : "+"}${Math.abs(n)} HP${d.value != null && d.max != null ? ` → ${d.value}/${d.max}` : ""}`;
-      toast(text, "ok", 2400, d.undoId ? { label: "Undo", run: () => undoDamage(d.undoId) } : null);
+      toast(text, "ok", 8000, d.undoId ? { label: "Undo", run: () => undoDamage(d.undoId) } : null);
     });
   };
   return (
     <div class="flex items-center gap-1.5 ml-auto">
-      <Btn tone="red" disabled={!n} onClick={() => apply(-1)} title="Damage selected token" aria-label="Damage selected token"><Minus {...I} />Dmg</Btn>
+      <Btn tone="damage" disabled={!n} onClick={() => apply(-1)} title="Damage selected token" aria-label="Damage selected token"><Minus {...I} />Dmg</Btn>
       <input class="inp !w-20 text-center num !text-xl" inputMode="numeric" placeholder="0" aria-label="HP amount for selected token" value={amount} onInput={(e) => setAmount(e.currentTarget.value.replace(/[^\d]/g, ""))} />
       <Btn tone="emerald" disabled={!n} onClick={() => apply(1)} title="Heal selected token" aria-label="Heal selected token"><Plus {...I} />Heal</Btn>
     </div>
@@ -842,8 +842,8 @@ function CombatPanel() {
         )}
         <div class="flex flex-wrap gap-2">
           {hasSelection && <Btn size="sm" onClick={() => act("combat.add", {}, { success: (d) => (d?.added ? `Added ${d.added}` : "Already in combat") })}><Plus size={16} aria-hidden="true" />Add selected</Btn>}
-          {c && <Btn size="sm" onClick={() => act("combat.rollNPC")} title="Roll initiative for NPCs only"><Dices size={16} aria-hidden="true" />NPCs</Btn>}
-          {c && <Btn size="sm" onClick={() => act("combat.rollAll", {}, { success: (d) => `Rolled ${d?.rolled ?? 0}` })} title="Roll initiative for everyone who hasn't rolled"><Dices size={16} aria-hidden="true" />All</Btn>}
+          {c && <Btn size="sm" onClick={() => act("combat.rollNPC")} title="Roll initiative for NPCs only"><Dices size={16} aria-hidden="true" />Roll NPCs</Btn>}
+          {c && <Btn size="sm" onClick={() => act("combat.rollAll", {}, { success: (d) => `Rolled ${d?.rolled ?? 0}` })} title="Roll initiative for everyone who hasn't rolled"><Dices size={16} aria-hidden="true" />Roll all</Btn>}
           {c && <HoldButton tone="slate" onConfirm={() => act("combat.reset", {}, { success: "Initiative cleared" })}>Hold: reset</HoldButton>}
           {c && <HoldButton tone="slate" onConfirm={() => act("combat.end", {}, { success: "Combat ended" })}>Hold: end</HoldButton>}
         </div>
@@ -883,7 +883,7 @@ function CombatantButton({ x, now, next }) {
       </span>
       {(x.defeated || x.down) && <span class={`cap text-xs rounded-[3px] px-1.5 py-0.5 shrink-0 ${now ? "border border-ox-ink/70" : "border border-bad text-bad"}`}>{x.defeated ? "Defeated" : "Down"}</span>}
       {now && <span class="cap text-xs bg-ox-ink text-ox rounded-[3px] px-1.5 py-0.5 shrink-0">Turn</span>}
-      {next && <span class="cap text-xs border border-ox text-ox-hi rounded-[3px] px-1.5 py-0.5 shrink-0">Next</span>}
+      {next && <span class="cap text-xs border border-ox bg-ox-soft text-ink rounded-[3px] px-1.5 py-0.5 shrink-0">Next</span>}
     </button>
   );
 }
@@ -921,7 +921,7 @@ function LegendaryChip({ x, now }) {
     <button type="button" disabled={!left} onClick={() => act("combat.legendary", { combatantId: x.id, delta: -1 }, { success: `${x.name}: ${left - 1} legendary left` })}
       aria-label={`${x.name}: ${left} of ${max} legendary actions left. Tap to spend one`}
       class={`press shrink-0 self-center mx-1 rounded-[3px] border px-2 min-h-11 flex flex-col items-center justify-center leading-none disabled:opacity-50 ${now ? "border-ox-ink/70" : "border-rule-strong"}`}>
-      <span class="cap text-[11px]">Legend</span>
+      <span class="cap text-xs">Legend</span>
       <span class="num text-lg">{left}/{max}</span>
     </button>
   );

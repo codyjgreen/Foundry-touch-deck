@@ -28,7 +28,7 @@ export async function applyWithUndo(params) {
   if (!d) return d;
   const text = d.applied.map((a) => `${a.name}: ${params.heal ? "+" : "−"}${d.total}${a.hp ? ` → ${a.hp.value}/${a.hp.max}` : ""}`).join(" · ");
   if (d.undoId) lastDamageUndo.value = { undoId: d.undoId, label: text, at: Date.now() };
-  toast(text, "ok", 2400, d.undoId ? { label: "Undo", run: () => undoDamage(d.undoId) } : null);
+  toast(text, "ok", 8000, d.undoId ? { label: "Undo", run: () => undoDamage(d.undoId) } : null);
   return d;
 }
 

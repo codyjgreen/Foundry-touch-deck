@@ -56,6 +56,8 @@
   --magic-fill: #6c4fc4;
   --info: #7fb0ee;
   --info-fill: #2f62b0;
+  --indigo-fill: #3d3f97;
+  --pink-fill: #9c3369;
   --shadow: 0 6px 18px rgb(0 0 0 / .35);
 }
 :root[data-theme="light"] {
@@ -78,7 +80,7 @@
   --brass-ink: #1d1a1f;
   --brass-soft: #f3e7c4;
   --ok: #1f7346;
-  --ok-fill: #2a8a57;
+  --ok-fill: #237a4c; /* white text 5.2:1 (was #2a8a57, 4.3:1) */
   --ok-soft: #d7ecdf;
   --warn: #8a5600;
   --bad: #b3261e;
@@ -88,6 +90,8 @@
   --magic-fill: #6c4fc4;
   --info: #1f5aa8;
   --info-fill: #2f62b0;
+  --indigo-fill: #3d3f97;
+  --pink-fill: #9c3369;
   --shadow: 0 6px 18px rgb(40 30 35 / .18);
 }
 
@@ -124,6 +128,8 @@
   --color-magic-fill: var(--magic-fill);
   --color-info: var(--info);
   --color-info-fill: var(--info-fill);
+  --color-indigo-fill: var(--indigo-fill);
+  --color-pink-fill: var(--pink-fill);
 
   /* Older screens used Tailwind's stock palette; route it through the theme so nothing stays
      hard-coded dark. New code uses the names above. */
@@ -164,13 +170,15 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 .edge-fade[data-fade="lr"] { mask-image: linear-gradient(to right, transparent, #000 2rem, #000 calc(100% - 2rem), transparent); }
 
 /* Condensed caps: section bars, tab labels, big numbers. */
-.cap { font-family: var(--font-cond); font-weight: var(--cap-weight, 700); text-transform: uppercase; letter-spacing: .06em; }
+.cap { font-family: var(--font-caps, var(--font-cond)); font-weight: var(--cap-weight, 700); text-transform: uppercase; letter-spacing: var(--cap-tracking, .06em); }
+/* Headings keep the pack's display face even when small labels use a plainer one. */
+h2.cap { font-family: var(--font-cond); font-weight: var(--display-weight, var(--cap-weight, 700)); }
 .num { font-family: var(--font-num, var(--font-cond)); font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* The leaf: one panel of the GM screen, opened by a reversed bar. */
 .leaf { background: var(--leaf); border: 1px solid var(--rule); border-radius: 4px; }
-.bar { background: var(--ink); color: var(--leaf); min-height: 2.25rem; padding: .35rem .5rem .35rem .875rem; display: flex; align-items: center; gap: .5rem;
-  font-family: var(--font-cond); font-weight: var(--cap-weight, 700); text-transform: uppercase; letter-spacing: .08em; font-size: 1rem; border-radius: 3px 3px 0 0; }
+.bar { background: var(--band, var(--ink)); color: var(--band-ink, var(--leaf)); box-shadow: inset 0 -2px 0 var(--band-rule, transparent); min-height: 2.25rem; padding: .35rem .5rem .35rem .875rem; display: flex; align-items: center; gap: .5rem;
+  font-family: var(--font-caps, var(--font-cond)); font-weight: var(--cap-weight, 700); text-transform: uppercase; letter-spacing: var(--bar-tracking, .08em); font-size: 1rem; border-radius: 3px 3px 0 0; }
 .bar .bar-note { margin-left: auto; font-weight: 600; letter-spacing: .04em; font-size: .875rem; opacity: .75; text-transform: none; font-family: var(--font-sans); }
 .ruled > * + * { border-top: 1px solid var(--rule); }
 
@@ -188,7 +196,7 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 .prose-fvtt ul, .prose-fvtt ol { padding-left: 1.4em; margin: .5em 0; } .prose-fvtt ul { list-style: disc; } .prose-fvtt ol { list-style: decimal; }
 .prose-fvtt table { width: 100%; border-collapse: collapse; margin: .75em 0; font-family: var(--font-sans); font-size: .95rem; }
 .prose-fvtt th, .prose-fvtt td { border-bottom: 1px solid var(--rule); padding: .4em .6em; text-align: left; }
-.prose-fvtt th { background: var(--ink); color: var(--leaf); font-family: var(--font-cond); text-transform: uppercase; letter-spacing: .06em; }
+.prose-fvtt th { background: var(--band, var(--ink)); color: var(--band-ink, var(--leaf)); font-family: var(--font-cond); text-transform: uppercase; letter-spacing: .06em; }
 .prose-fvtt img { max-width: 100%; height: auto; border-radius: 4px; }
 .prose-fvtt blockquote, .prose-fvtt aside, .prose-fvtt .secret { border: 1px solid var(--rule); background: var(--leaf-2); padding: .5em .9em; margin: .75em 0; border-radius: 4px; }
 .prose-fvtt .secret { border-color: var(--magic); }
