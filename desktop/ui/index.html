@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:;" />
+  <title>Foundry Touch Deck</title>
+  <link rel="stylesheet" href="ui.css" />
+</head>
+<body>
+  <header>
+    <span id="dot" class="dot" aria-hidden="true"></span>
+    <div class="grow">
+      <h1 id="headline">Starting…</h1>
+      <p id="subline"></p>
+    </div>
+  </header>
+  <main>
+    <section id="problem" class="card problem" hidden role="alert">
+      <h2>The relay isn't running</h2>
+      <p id="problemText"></p>
+      <div class="row"><button id="retry" class="primary">Try again</button><button id="folder2">Open settings folder</button></div>
+    </section>
+
+    <section id="connect" class="card" hidden>
+      <h2>Connect the iPad</h2>
+      <div class="connect">
+        <img id="qr" alt="QR code for the deck address" width="168" height="168" />
+        <div class="grow">
+          <p class="label">Scan with the iPad camera, or type</p>
+          <p id="url" class="big mono"></p>
+          <p id="byName" class="small"></p>
+          <p class="label gap">Deck PIN</p>
+          <p id="pin" class="pin mono"></p>
+        </div>
+      </div>
+      <div class="row"><button id="copy">Copy address</button><button id="open">Open the deck here</button></div>
+    </section>
+
+    <section id="foundry" class="card" hidden>
+      <h2>Foundry</h2>
+      <p id="foundryText"></p>
+      <p class="small">In Foundry's module settings, leave the Relay URL at <span class="mono" id="relayUrl"></span>.</p>
+    </section>
+
+    <section class="card">
+      <h2>Updates</h2>
+      <p id="updateText"></p>
+      <p id="notes" class="small" hidden></p>
+      <div class="row"><button id="install" class="primary" hidden>Restart and update</button><button id="check">Check now</button><button id="releases">What's new</button></div>
+      <label class="check"><input type="checkbox" id="beta" /> Get beta versions early</label>
+    </section>
+
+    <section class="card">
+      <h2>This computer</h2>
+      <label class="check"><input type="checkbox" id="login" /> <span id="loginLabel">Start with Windows</span> (stays in the tray)</label>
+      <p class="small">Settings, PIN and layouts: <span id="dataDir" class="mono"></span>. The portable version uses the same folder.</p>
+      <div class="row"><button id="restart">Restart relay</button><button id="folder">Open settings folder</button><button id="quit" class="quiet">Quit</button></div>
+    </section>
+    <p id="version" class="small center"></p>
+  </main>
+  <script src="ui.js"></script>
+</body>
+</html>

@@ -1,0 +1,48 @@
+# Installed edition. Windows: one-click per-user installer (no admin), Linux: AppImage. Both update from GitHub releases.
+appId: com.foundrytouchdeck.app
+productName: Foundry Touch Deck
+copyright: Foundry Touch Deck contributors
+directories:
+  output: ../dist/desktop
+  buildResources: build
+files:
+  - main.mjs
+  - package.json
+  - ui/**
+  - build/icon.png
+  - from: ../relay/src
+    to: relay/src
+  - from: ../relay/public
+    to: relay/public
+  - from: ../module
+    to: module
+    filter: ["**/*", "!**/.*"]
+# sharp's native image library can't load from inside the asar archive.
+asarUnpack:
+  - node_modules/sharp/**
+  - node_modules/@img/**
+publish:
+  provider: github
+  owner: codyjgreen
+  repo: Foundry-touch-deck
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  artifactName: foundry-touch-deck-setup-${version}.${ext}
+  # Unsigned for now. To sign later, add azureSignOptions (Microsoft Trusted Signing) or a certificate here; nothing else changes.
+nsis:
+  oneClick: true
+  perMachine: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Foundry Touch Deck
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+linux:
+  target:
+    - target: AppImage
+      arch: [x64]
+  artifactName: foundry-touch-deck-${version}-x86_64.${ext}
+  category: Game
+  synopsis: Touch control deck for Foundry VTT

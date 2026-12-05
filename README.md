@@ -19,7 +19,21 @@ There are three pieces: a **relay** (a small program on the GM's computer), a **
 
 Run it on the computer where you'll be logged in to Foundry as GM.
 
-**Easiest: portable version (nothing to install)**
+There are two ways. Both run the same relay and keep your PIN, pairing and layouts in the same folder, so you can switch between them any time (just don't run both at once).
+
+**Installed version (Windows and Linux): updates itself**
+
+1. From the [latest release](https://github.com/codyjgreen/Foundry-touch-deck/releases/latest), download `foundry-touch-deck-setup-<version>.exe` (Windows) or `foundry-touch-deck-<version>-x86_64.AppImage` (Linux).
+2. **Windows:** run the installer. It installs for your user only (no admin password) and starts the app. Windows may say *"Windows protected your PC"* because the installer isn't code-signed yet: click **More info → Run anyway**. If the firewall asks, allow **Private networks**.
+   **Linux:** make the AppImage executable (`chmod +x`, or Properties → Allow executing) and run it.
+3. A window shows the deck address, the **PIN** and a **QR code**. Close it and the relay keeps running: the **tray icon** (next to the clock) opens it again, opens the deck, copies the address, restarts the relay or quits.
+
+- **Start with Windows** (or **Start when I log in** on Linux) in the window or tray menu starts the relay in the tray when you log in.
+- **Updates:** it checks GitHub shortly after starting and every 6 hours, and downloads new versions in the background. It never installs by itself: when one is ready, the window and the tray offer **Restart and update** (a few seconds; the deck and Foundry reconnect on their own). Tick **Get beta versions early** to receive test releases first.
+- On Linux the tray icon needs a desktop with tray support (GNOME needs the AppIndicator extension). Without one, run the app again to bring its window back.
+- To uninstall on Windows: Settings → Apps → Foundry Touch Deck. Your settings folder is kept.
+
+**Portable version (Windows, Mac, Linux): nothing to install**
 
 1. From the [latest release](https://github.com/codyjgreen/Foundry-touch-deck/releases/latest), download the ZIP for your GM computer: `foundry-touch-deck-win-x64.zip`, `-mac-arm64` (Apple Silicon), `-mac-x64` (Intel Mac) or `-linux-x64`.
 2. Extract it anywhere (Desktop, a USB stick…).
@@ -158,10 +172,21 @@ Open `http://<relay>:30500/preview.html` to see the deck at iPad landscape, iPad
 
 Layout: `module/` (Foundry module), `relay/` (Express + ws), `web/` (Preact + Tailwind; builds into `relay/public`), `test/` (fake Foundry + end-to-end tests), `docs/PROTOCOL.md`.
 
-### Releasing the module
-1. Bump `version` in `module/module.json` and commit.
-2. Tag and push: `git tag v<version> && git push origin v<version>`.
+### The installed (desktop) app
+`desktop/` is an Electron tray app that runs `relay/src/start.js` in-process (the portable launcher `relay/src/server.js` runs the same function). It's not an npm workspace, so Electron isn't downloaded for everyday work:
+```
+npm run build                      # deck web app into relay/public (the app packs it)
+cd desktop && npm install
+npm start                          # run from source (uses port 30500 and your normal settings folder)
+npm run dist:win                   # dist/desktop/foundry-touch-deck-setup-<version>.exe (+ latest.yml)
+npm run dist:linux                 # dist/desktop/foundry-touch-deck-<version>-x86_64.AppImage (+ latest-linux.yml)
+```
+`npm run sync` (part of each script) copies the version from `module/module.json` and the relay's dependencies into `desktop/package.json`; a test fails if they drift. Updates come from GitHub releases via `electron-updater` (`autoInstallOnAppQuit` is off: installing always waits for the user). The installer is unsigned; to sign it, add `azureSignOptions` (Microsoft Trusted Signing) or certificate settings under `win:` in `desktop/electron-builder.yml`.
 
-GitHub Actions (`.github/workflows/release.yml`) checks the tag matches the version, runs the tests, builds `module.zip`, and publishes a release. Foundry, The Forge and AMP install and update from:
+### Releasing
+1. Bump `version` in `module/module.json`, run `npm run sync` in `desktop/`, and commit.
+2. Tag and push: `git tag v<version> && git push origin v<version>`. A tag with a dash (`v0.11.0-beta.1`) is published as a pre-release: only installed copies with **Get beta versions early** pick it up, and Foundry's `latest` manifest link ignores it.
+
+GitHub Actions (`.github/workflows/release.yml`) checks the tag matches the version, runs the tests, builds `module.zip`, the portable zips, the Windows installer and the Linux AppImage (each on its own OS), and publishes them in one release with `SHA256SUMS.txt`. Foundry, The Forge and AMP install and update from:
 
 `https://github.com/codyjgreen/Foundry-touch-deck/releases/latest/download/module.json`
