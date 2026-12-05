@@ -878,7 +878,7 @@ test("party.rest: every PC rests with no dialog; a failure is reported per chara
   try {
     const t0 = game.time.worldTime;
     const r = await call("party.rest", { kind: "long", advance: true });
-    assert.deepEqual(r.results, [{ actorId: "pc1", name: "Seraphine", ok: true, hp: [38, 38] }]);
+    assert.deepEqual(r.results, [{ actorId: "pc1", name: "Seraphine", ok: true, hp: [38, 38], changes: ["HP 30 → 38"] }]);
     assert.deepEqual(calls[0], ["long", { dialog: false, chat: true, newDay: true, advanceTime: false }]);
     assert.equal(game.time.worldTime - t0, 8 * 3600);
     assert.ok(r.time.label);
@@ -986,4 +986,33 @@ test("a faded darkness change is read again when the fade ends, so the deck isn'
   const patch = await waitFor((m) => m.kind === "evt" && m.topic === "state.patch" && m.data.scene?.darkness === 0.9, 2000);
   assert.equal(patch.data.scene.darkness, 0.9);
   scene.environment.darknessLevel = 0.2;
+});
+
+test("party.restPreview says what each PC should get back; party.rest reports what actually changed", async () => {
+  const { pc } = fake;
+  const sys = pc.system;
+  const saved = structuredClone({ hp: sys.attributes.hp, hd: sys.attributes.hd, ex: sys.attributes.exhaustion, spells: sys.spells });
+  const savedItems = pc.items;
+  Object.assign(sys.attributes.hp, { value: 20, max: 38 });
+  sys.attributes.hd = { value: 2, max: 5 };
+  sys.attributes.exhaustion = 1;
+  sys.spells = { spell1: { value: 1, max: 3 }, spell2: { value: 2, max: 2 }, pact: { value: 0, max: 1 } };
+  pc.items = new Map([["it1", { id: "it1", name: "Channel Divinity", system: { uses: { value: 0, max: 2, recovery: [{ period: "sr" }] } } }],
+    ["it2", { id: "it2", name: "Lucky", system: { uses: { value: 1, max: 3, recovery: [{ period: "lr" }] } } }],
+    ["it3", { id: "it3", name: "Wand", system: { uses: { value: 3, max: 7, recovery: [{ period: "dawn" }] } } }]]);
+  pc.longRest = async () => { Object.assign(sys.attributes.hp, { value: 38 }); sys.attributes.hd.value = 4; sys.attributes.exhaustion = 0; sys.spells.spell1.value = 3; sys.spells.pact.value = 1; pc.items.get("it1").system.uses.value = 2; pc.items.get("it2").system.uses.value = 3; return {}; };
+  pc.shortRest = async () => ({});
+  try {
+    const long = await call("party.restPreview", { kind: "long" });
+    assert.deepEqual(long.actors[0].gains, ["HP 20 → 38", "up to 2 hit dice", "3 spell slots", "Channel Divinity, Lucky recharge", "exhaustion 1 → 0"]);
+    const short = await call("party.restPreview", { kind: "short" });
+    assert.deepEqual(short.actors[0].gains, ["HP 20/38 (players spend hit dice)", "1 spell slot", "Channel Divinity recharge"], "short: pact slots and short-rest uses only");
+    const r = await call("party.rest", { kind: "long" });
+    assert.deepEqual(r.results[0].changes, ["HP 20 → 38", "2 hit dice back", "3 spell slots back", "exhaustion 1 → 0", "Channel Divinity, Lucky recharged"]);
+    const s = await call("party.rest", { kind: "short" });
+    assert.deepEqual(s.results[0].changes, []);
+  } finally {
+    Object.assign(sys.attributes.hp, saved.hp); sys.attributes.hd = saved.hd; sys.attributes.exhaustion = saved.ex; sys.spells = saved.spells; pc.items = savedItems;
+    delete pc.longRest; delete pc.shortRest;
+  }
 });

@@ -29,6 +29,7 @@ export function DeckView() {
   const setEditing = (v) => { deckEditing.value = v; };
   useEffect(() => () => { deckEditing.value = false; }, []); // leaving the tab ends editing, so following resumes
   const [wizard, setWizard] = useState(false);
+  const [linksOpen, setLinksOpen] = useState(false); // Follow scene + this page's scene links, folded away by default
   const [linkOfferOff, setLinkOfferOff] = useState(() => localStorage.getItem("ftd.linkOffer") === "off");
   const [edit, setEdit] = useState(null); // { where: "page"|"hotbar", button }
   const [naming, setNaming] = useState(null); // null | "new" | "rename"
@@ -211,18 +212,13 @@ export function DeckView() {
               <Btn size="sm" onClick={() => setImporting(null)}><X size={16} aria-hidden="true" />Cancel</Btn>
             </div>
           )}
-          {!naming && (
-            <div class="px-2.5 py-2 border-t border-rule flex flex-wrap items-center gap-2">
-              <span class="cap text-ink-2 mr-1">Follow scene</span>
-              <Segmented label="Linked pages follow" value={mode} onChange={setFollow}
-                options={[{ value: "viewed", label: "Viewed" }, { value: "active", label: "Active" }, { value: "off", label: "Off" }]} />
-              <span class="text-sm text-ink-2">{mode === "viewed" ? "Opens a page linked to the scene you view in Foundry." : mode === "active" ? "Opens a page linked to the scene your players are on." : "Pages never switch by themselves."} This iPad only.</span>
-            </div>
-          )}
           {page && !naming && (
             <div class="px-2.5 py-2 border-t border-rule flex flex-wrap items-center gap-2">
               <span class="cap text-ink-2 mr-1">This page</span>
               <Btn size="sm" onClick={() => setNaming("rename")}><Pencil size={15} aria-hidden="true" />Rename</Btn>
+              <Btn size="sm" active={linksOpen} aria-expanded={linksOpen} aria-controls="ftd-scene-links" onClick={() => setLinksOpen(!linksOpen)}>
+                <MapPin size={15} aria-hidden="true" />Scene links{isLinked(page) ? ` · ${page.scenes.length}` : ""}{mode !== "viewed" ? ` · follow ${mode}` : ""}
+              </Btn>
               {doc.pages.length > 1 && (
                 <span class="inline-flex gap-1" role="group" aria-label="Page order">
                   <Btn size="sm" disabled={pageIndex <= 0} onClick={() => movePage(-1)} aria-label="Move page left"><ChevronLeft size={16} aria-hidden="true" />Move left</Btn>
@@ -233,6 +229,15 @@ export function DeckView() {
                 options={[3, 4, 5, 6, 8].map((n) => ({ value: n, label: `${n} across` }))} />
               {page.source?.kind === "scene" && <Btn size="sm" onClick={refreshPage}><RefreshCw size={15} aria-hidden="true" />Rebuild from this scene</Btn>}
               {doc.pages.length > 1 && <HoldButton onConfirm={() => { mutate((d) => { d.pages = d.pages.filter((p) => p.id !== page.id); }); toast("Page deleted. Undo is in the toolbar.", "info"); }}>Hold: delete page</HoldButton>}
+            </div>
+          )}
+          {linksOpen && <div id="ftd-scene-links" class="bg-leaf-2/40">
+          {!naming && (
+            <div class="px-2.5 py-2 border-t border-rule flex flex-wrap items-center gap-2">
+              <span class="cap text-ink-2 mr-1">Follow scene</span>
+              <Segmented label="Linked pages follow" value={mode} onChange={setFollow}
+                options={[{ value: "viewed", label: "Viewed" }, { value: "active", label: "Active" }, { value: "off", label: "Off" }]} />
+              <span class="text-sm text-ink-2">{mode === "viewed" ? "Opens a page linked to the scene you view in Foundry." : mode === "active" ? "Opens a page linked to the scene your players are on." : "Pages never switch by themselves."} This iPad only.</span>
             </div>
           )}
           {page && !naming && (
@@ -255,6 +260,7 @@ export function DeckView() {
               )}
             </div>
           )}
+          </div>}
         </div>
       )}
 

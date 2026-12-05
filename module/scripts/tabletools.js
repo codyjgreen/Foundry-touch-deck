@@ -30,6 +30,23 @@ export const TABLE_ACTIONS = {
 
   // ---- rests --------------------------------------------------------------------------------------
   /** Short or long rest for the party (or the actors given), no dialogs. Optionally moves time on. */
+  /** What a short or long rest would give each character, before anyone rests. Estimates from the sheets. */
+  "party.restPreview": async ({ kind, actorIds }) => {
+    if (kind !== "short" && kind !== "long") throw new ActionError("BAD_PARAMS", 'kind must be "short" or "long"');
+    const adapter = getAdapter();
+    if (!adapter.canRest()) throw new ActionError("NOT_SUPPORTED", "Rests aren't supported for this game system");
+    const actors = (Array.isArray(actorIds) && actorIds.length ? actorIds.map((id) => game.actors.get(id)).filter(Boolean) : partyActors()).slice(0, 16);
+    return {
+      kind,
+      actors: actors.map((a) => {
+        let gains = [];
+        try { gains = adapter.restPreview(a, kind) ?? []; } catch (e) { console.warn("Touch Deck | rest preview", e); }
+        const hp = adapter.hp(a, null);
+        return { actorId: a.id, name: a.name, img: a.img, hp: hp ? [hp.value, hp.max] : null, gains };
+      }),
+    };
+  },
+
   "party.rest": async ({ kind, actorIds, advance = false }) => {
     if (kind !== "short" && kind !== "long") throw new ActionError("BAD_PARAMS", 'kind must be "short" or "long"');
     const adapter = getAdapter();
@@ -39,9 +56,13 @@ export const TABLE_ACTIONS = {
     const results = [];
     for (const actor of actors) {
       try {
+        const before = adapter.restSnapshot(actor, null);
         await adapter.rest(actor, kind);
+        const after = adapter.restSnapshot(actor, null);
         const hp = adapter.hp(actor, null);
-        results.push({ actorId: actor.id, name: actor.name, ok: true, hp: hp ? [hp.value, hp.max] : null });
+        let changes = [];
+        try { changes = adapter.restChanges(before, after); } catch { changes = []; }
+        results.push({ actorId: actor.id, name: actor.name, ok: true, hp: hp ? [hp.value, hp.max] : null, changes });
       } catch (e) { results.push({ actorId: actor.id, name: actor.name, ok: false, error: e.message ?? String(e) }); }
     }
     let time = null;

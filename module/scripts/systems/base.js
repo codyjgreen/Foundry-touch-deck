@@ -131,6 +131,16 @@ export class BaseAdapter {
   /** Short or long rest without dialogs. Returns true when it ran. Generic systems can't rest. */
   async rest() { throw Object.assign(new Error("Rests aren't supported for this game system"), { code: "NOT_SUPPORTED" }); }
   canRest() { return false; }
+  /** What a rest would give this actor, as short phrases ("HP 17 → 35", "2 spell slots"). Estimates. */
+  restPreview() { return []; }
+  /** Numbers a rest changes, read before and after so the deck can say what actually happened. */
+  restSnapshot(actor, token) { const hp = this.hp(actor, token); return hp ? { hp: hp.value } : {}; }
+  /** Phrases for what changed between two snapshots. */
+  restChanges(before, after) {
+    const out = [];
+    if (before?.hp != null && after?.hp != null && after.hp !== before.hp) out.push(`HP ${before.hp} → ${after.hp}`);
+    return out;
+  }
 
   /** Apply rolled damage (or healing) to an actor. Generic systems: just the total through adjustHp. */
   async applyDamage(actor, token, { total, multiplier = 1, heal = false }) {

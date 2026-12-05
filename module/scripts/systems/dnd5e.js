@@ -4,6 +4,8 @@ import { absUrl, enrich, systemRollMode, isActive } from "../compat.js";
 import { MODULE_ID, warn } from "../constants.js";
 
 const C = () => CONFIG.DND5E;
+/** An actor's items as an array (Foundry collections, plain Maps or arrays). */
+const itemList = (actor) => actor?.items?.contents ?? (typeof actor?.items?.values === "function" ? [...actor.items.values()] : Array.isArray(actor?.items) ? actor.items : []);
 const abilityLabel = (k, short = true) => {
   const a = C().abilities[k];
   return loc(short ? a?.abbreviation ?? k : a?.label ?? k).toUpperCase?.() ?? k;
@@ -245,6 +247,55 @@ export class Dnd5eAdapter extends BaseAdapter {
   }
 
   canRest() { return true; }
+
+  /** The numbers a rest touches: HP, hit dice left, spell slots left, exhaustion, item uses left. */
+  restSnapshot(actor) {
+    const s = actor.system ?? {};
+    const slots = Object.values(s.spells ?? {}).reduce((n, v) => n + (v?.max ? Number(v.value) || 0 : 0), 0);
+    const uses = {};
+    for (const i of itemList(actor)) if (i.system?.uses?.max) uses[i.id] = { name: i.name, value: Number(i.system.uses.value) || 0 };
+    return { hp: num(s.attributes?.hp?.value), hd: num(s.attributes?.hd?.value), slots, exhaustion: num(s.attributes?.exhaustion) ?? 0, uses };
+  }
+
+  restChanges(before, after) {
+    const out = [];
+    const plural = (n, w) => `${n} ${w}${n === 1 ? "" : "s"}`;
+    if (after.hp !== before.hp) out.push(`HP ${before.hp} → ${after.hp}`);
+    if (after.hd > before.hd) out.push(`${plural(after.hd - before.hd, "hit die")} back`.replace("hit dies", "hit dice"));
+    if (after.slots > before.slots) out.push(`${plural(after.slots - before.slots, "spell slot")} back`);
+    if (after.exhaustion < before.exhaustion) out.push(`exhaustion ${before.exhaustion} → ${after.exhaustion}`);
+    const back = Object.entries(after.uses ?? {}).filter(([id, u]) => u.value > (before.uses?.[id]?.value ?? u.value)).map(([, u]) => u.name);
+    if (back.length) out.push(`${back.length > 3 ? `${back.slice(0, 3).join(", ")} and ${back.length - 3} more` : back.join(", ")} recharged`);
+    return out;
+  }
+
+  /** What a rest should give, from the sheet and the rest rules (dnd5e's own rest does the real work). */
+  restPreview(actor, kind) {
+    const s = actor.system ?? {};
+    const cfg = C().restTypes?.[kind] ?? {};
+    const out = [];
+    const hp = s.attributes?.hp;
+    if (kind === "long" && hp && (cfg.recoverHitPoints ?? true) && hp.value < hp.max) out.push(`HP ${hp.value} → ${hp.max}`);
+    if (kind === "short" && hp && hp.value < hp.max) out.push(`HP ${hp.value}/${hp.max} (players spend hit dice)`);
+    const hd = s.attributes?.hd;
+    if (kind === "long" && hd?.max && hd.value < hd.max && (cfg.recoverHitDice ?? true)) {
+      const back = Math.min(hd.max - hd.value, Math.max(1, Math.floor(hd.max / 2)));
+      out.push(`up to ${back} hit ${back === 1 ? "die" : "dice"}`);
+    }
+    const spells = Object.entries(s.spells ?? {}).filter(([k, v]) => v?.max && v.value < v.max && (kind === "long" || k === "pact"));
+    const slotCount = spells.reduce((n, [, v]) => n + (v.max - v.value), 0);
+    if (slotCount) out.push(`${slotCount} spell slot${slotCount === 1 ? "" : "s"}`);
+    const periods = cfg.recoverPeriods ?? (kind === "long" ? ["lr", "sr"] : ["sr"]);
+    const items = itemList(actor).filter((i) => {
+      const u = i.system?.uses;
+      if (!u?.max || (Number(u.value) || 0) >= Number(u.max)) return false;
+      return (u.recovery ?? []).some((r) => periods.includes(r.period) || (kind === "long" && r.period === "day"));
+    });
+    if (items.length) out.push(`${items.length > 3 ? `${items.slice(0, 3).map((i) => i.name).join(", ")} and ${items.length - 3} more` : items.map((i) => i.name).join(", ")} recharge`);
+    const ex = Number(s.attributes?.exhaustion) || 0;
+    if (kind === "long" && ex > 0 && (cfg.exhaustionDelta ?? -1) < 0) out.push(`exhaustion ${ex} → ${Math.max(0, ex + (cfg.exhaustionDelta ?? -1))}`);
+    return out;
+  }
   /** dnd5e rests with no dialog, posting the usual chat card. Short rests spend no hit dice (the players do that). */
   async rest(actor, kind) {
     const fn = kind === "long" ? actor.longRest : actor.shortRest;

@@ -1,5 +1,5 @@
 // Party = the GM screen: every PC at a glance, secret group rolls, roll tables, pause.
-import { useMemo, useState } from "preact/hooks";
+import { useEffect, useMemo, useState } from "preact/hooks";
 import { state, act, rollPrefs, toast } from "../store.js";
 import { request } from "../net/socket.js";
 import { Btn, Drawer, Empty, Section, Segmented, Img } from "../components/ui.jsx";
@@ -32,6 +32,7 @@ export function PartyView() {
       <div class="flex flex-wrap items-center gap-2 mb-3">
         <PauseKey />
         {s.capabilities?.breaktime && <BreakKey />}
+        <TimeStrip />
       </div>
 
       <Section title="Party" note={s.party.length ? `${s.party.length} character${s.party.length === 1 ? "" : "s"} · ${online} player${online === 1 ? "" : "s"} online` : null} pad={false}>
@@ -43,7 +44,6 @@ export function PartyView() {
       <div class="grid gap-3 lg:grid-cols-2 items-start">
         <div>
           <GroupRoll />
-          <TimeAndRest />
           {s.capabilities?.tokenbar && <AwardXp />}
         </div>
         <div>
@@ -59,45 +59,93 @@ export function PartyView() {
 
 const STEPS = [[6, "+1 round"], [60, "+1 min"], [600, "+10 min"], [3600, "+1 h"], [28800, "+8 h"]];
 
-/** World clock (formatted by the calendar module, if any) with time steps, and party short/long rests. */
-function TimeAndRest() {
+/** World clock (calendar-aware) with time steps and the Rest… button: a strip beside Pause, always in view. */
+function TimeStrip() {
   const s = state.value;
   const time = s.gm?.time;
-  const [advance, setAdvance] = useState(() => localStorage.getItem("ftd.restAdvance") !== "off");
-  const [res, setRes] = useState(null);
-  const step = (n) => act("time.advance", { seconds: n });
-  const rest = async (kind) => {
-    const d = await act("party.rest", { kind, advance });
-    if (!d) return;
-    setRes(d);
-    const bad = d.results.filter((r) => !r.ok);
-    toast(bad.length ? `${kind === "long" ? "Long" : "Short"} rest: ${bad.map((r) => `${r.name} (${r.error})`).join(", ")}` : `${kind === "long" ? "Long" : "Short"} rest done for ${d.results.length} character${d.results.length === 1 ? "" : "s"}`, bad.length ? "error" : "ok", bad.length ? 5000 : 2200);
-  };
+  const [rest, setRest] = useState(null); // "short" | "long" while the rest drawer is open
   if (!time) return null;
   return (
-    <Section title="Time and rest" note={time.source !== "core" ? time.source : null}>
-      <div class="flex items-center gap-3 mb-3">
-        <Clock size={22} class="text-ink-3 shrink-0" aria-hidden="true" />
-        <span class="num text-2xl leading-tight" aria-live="polite">{time.label}</span>
+    <div class="leaf flex flex-wrap items-center gap-2 px-3 py-2 min-h-14 flex-1 min-w-72">
+      <Clock size={20} class="text-ink-3 shrink-0" aria-hidden="true" />
+      <span class="num text-xl leading-tight mr-1" aria-live="polite" title={time.source !== "core" ? time.source : undefined}>{time.label}</span>
+      <div class="flex flex-wrap gap-1.5" role="group" aria-label="Move time on">
+        {STEPS.map(([n, label]) => <Btn key={n} size="sm" onClick={() => act("time.advance", { seconds: n })}>{label}</Btn>)}
       </div>
-      <div class="flex flex-wrap gap-2 mb-4" role="group" aria-label="Move time on">
-        {STEPS.map(([n, label]) => <Btn key={n} size="sm" onClick={() => step(n)}>{label}</Btn>)}
-      </div>
-      {s.gm?.canRest ? (
-        <>
-          <div class="flex flex-wrap items-center gap-2">
-            <Btn tone="slate" onClick={() => rest("short")}><Tent size={16} aria-hidden="true" />Short rest</Btn>
-            <HoldButton tone="slate" onConfirm={() => rest("long")}><Moon size={16} aria-hidden="true" />Hold: long rest</HoldButton>
-            <label class="inline-flex items-center gap-2 cursor-pointer min-h-10 ml-1">
+      {s.gm?.canRest && (
+        <div class="flex gap-1.5 ml-auto">
+          <Btn size="sm" onClick={() => setRest("short")}><Tent size={16} aria-hidden="true" />Short rest…</Btn>
+          <Btn size="sm" onClick={() => setRest("long")}><Moon size={16} aria-hidden="true" />Long rest…</Btn>
+        </div>
+      )}
+      {rest && <RestDrawer kind={rest} onClose={() => setRest(null)} />}
+    </div>
+  );
+}
+
+/** A rest for the chosen PCs: what each should get back, then what each actually got. */
+function RestDrawer({ kind, onClose }) {
+  const [prev, setPrev] = useState(null); // party.restPreview answer, or { error }
+  const [skip, setSkip] = useState(() => new Set()); // actorIds left out
+  const [advance, setAdvance] = useState(() => localStorage.getItem("ftd.restAdvance") !== "off");
+  const [res, setRes] = useState(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => { request("party.restPreview", { kind }).then(setPrev).catch((e) => setPrev({ error: e.message })); }, [kind]);
+  const long = kind === "long";
+  const chosen = (prev?.actors ?? []).filter((a) => !skip.has(a.actorId));
+  const go = async () => {
+    if (!chosen.length) return;
+    setBusy(true);
+    const d = await act("party.rest", { kind, advance, actorIds: chosen.map((a) => a.actorId) });
+    setBusy(false);
+    if (d) setRes(d);
+  };
+  const toggle = (id) => setSkip((s0) => { const n = new Set(s0); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  return (
+    <Drawer open onClose={onClose} title={long ? "Long rest" : "Short rest"}>
+      {!prev ? <p class="text-ink-2">Reading the character sheets…</p>
+        : prev.error ? <p class="text-bad" role="alert">{prev.error}</p>
+        : res ? (
+          <section class="leaf" aria-label="Rest results">
+            <div class="bar">{long ? "Long" : "Short"} rest done{res.time ? ` · ${res.time.label}` : ""}</div>
+            <div class="ruled">
+              {res.results.map((r) => (
+                <div key={r.actorId} class="px-3 py-2.5">
+                  <div class="font-semibold">{r.name}{!r.ok && <span class="text-bad font-normal"> · not rested: {r.error}</span>}</div>
+                  {r.ok && <div class="text-sm text-ink-2">{r.changes?.length ? r.changes.join(" · ") : "Nothing changed"}</div>}
+                </div>
+              ))}
+            </div>
+            <div class="p-3 border-t border-rule"><Btn tone="amber" onClick={onClose}>Done</Btn></div>
+          </section>
+        ) : (
+          <>
+            <p class="text-ink-2 mb-3">{long ? "Each character gets back about this. The system works out the exact amounts." : "Short rest resources recharge. Players spend their own hit dice on their sheets."} Untick anyone who isn't resting.</p>
+            <div class="leaf ruled mb-4">
+              {prev.actors.map((a) => (
+                <label key={a.actorId} class="flex items-start gap-3 px-3 py-2.5 cursor-pointer">
+                  <input type="checkbox" class="w-6 h-6 mt-0.5 accent-[var(--ox)] shrink-0" checked={!skip.has(a.actorId)} onChange={() => toggle(a.actorId)} />
+                  <span class="flex-1 min-w-0">
+                    <span class="font-semibold block">{a.name}</span>
+                    <span class="text-sm text-ink-2 block">{a.gains.length ? a.gains.join(" · ") : "Nothing to get back"}</span>
+                  </span>
+                </label>
+              ))}
+              {!prev.actors.length && <p class="px-3 py-3 text-ink-2">No player characters. Assign characters to players in Foundry.</p>}
+            </div>
+            <label class="inline-flex items-center gap-2 cursor-pointer min-h-10 mb-3">
               <input type="checkbox" class="w-5 h-5 accent-[var(--ox)]" checked={advance} onChange={(e) => { const v = e.currentTarget.checked; setAdvance(v); localStorage.setItem("ftd.restAdvance", v ? "on" : "off"); }} />
-              <span class="text-sm font-semibold">Move time on (1 h / 8 h)</span>
+              <span class="font-semibold">Move time on {long ? "8 hours" : "1 hour"}</span>
             </label>
-          </div>
-          <p class="text-sm text-ink-2 mt-2">Every player character rests with no dialog. Hit dice for a short rest are left to the players.</p>
-          {res && <p class="text-sm mt-2" role="status">{res.kind === "long" ? "Long" : "Short"} rest: {res.results.map((r) => `${r.name}${r.ok ? (r.hp ? ` ${r.hp[0]}/${r.hp[1]}` : "") : " (not rested)"}`).join(" · ")}</p>}
-        </>
-      ) : <p class="text-sm text-ink-2">Party rests aren't available for this game system.</p>}
-    </Section>
+            <div class="flex flex-wrap gap-2 border-t border-rule pt-3">
+              {long
+                ? <HoldButton tone="red" class="!min-h-12 !text-base" onConfirm={go}><Moon size={16} aria-hidden="true" />Hold: long rest for {chosen.length}</HoldButton>
+                : <Btn tone="red" disabled={busy || !chosen.length} onClick={go}><Tent size={16} aria-hidden="true" />Short rest for {chosen.length}</Btn>}
+              <Btn onClick={onClose}>Cancel</Btn>
+            </div>
+          </>
+        )}
+    </Drawer>
   );
 }
 
