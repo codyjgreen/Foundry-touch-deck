@@ -5,6 +5,7 @@ import { Btn, Empty, Section, Segmented } from "../components/ui.jsx";
 import { Dices, Minus, Plus, Eraser, EyeOff, MessageSquare } from "lucide-preact";
 import { applyDamage, applyRecipients, recipientsLabel } from "../lib/damage.js";
 import { openGroupDamage } from "../components/GroupDamage.jsx";
+import { MidiQueue } from "../components/Extras.jsx";
 
 const DICE = [4, 6, 8, 10, 12, 20, 100];
 
@@ -12,7 +13,7 @@ export function RollsView() {
   return (
     <div class="p-3 grid gap-3 lg:grid-cols-[360px_minmax(0,1fr)] items-start">
       <DiceTray />
-      <Feed />
+      <div class="grid gap-3 min-w-0"><MidiQueue /><Feed /></div>
     </div>
   );
 }

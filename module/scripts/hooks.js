@@ -103,9 +103,13 @@ export function registerStateHooks(bridge) {
   for (const verb of ["create", "update"]) Hooks.on(`${verb}Setting`, (s) => {
     const key = String(settingKey(s));
     if (key.startsWith("breaktime.")) mark("gm");
+    if (key.startsWith("monks-common-display.")) mark("gm"); // the table display's mode
     if (key === "core.combatTrackerConfig") mark("combat"); // "Skip Defeated" changes where Next lands
   });
   onDocs(["RollTable"], () => mark("gm"));
+  // Monk's Enhanced Journal keeps a slideshow's play state on its page; a per-scene display mode lives on the scene.
+  onDocs(["JournalEntryPage"], (doc, verb, changes) => { if (changes?.flags?.["monks-enhanced-journal"]?.playstate !== undefined || verb !== "update") mark("gm"); });
+  onDocs(["Scene"], (doc, verb, changes) => { if (changes?.flags?.["monks-common-display"]) mark("gm"); });
   onDocs(["Token"], (doc, verb, changes) => {
     if (!isViewed(doc)) return;
     if (verb !== "update" || ["name", "hidden", "texture", "disposition", "actorId"].some((k) => k in (changes ?? {}))) mark("tokens");

@@ -7,6 +7,7 @@ import {
 import { act, bridge, journalTarget, consumeRollPrefs, toast, state } from "../store.js";
 import { request } from "../net/socket.js";
 import { Btn, Empty, FoundryHtml, Img } from "../components/ui.jsx";
+import { Slideshows } from "../components/Extras.jsx";
 
 export function JournalView() {
   const [query, setQuery] = useState(localStorage.getItem("ftd.jq") ?? "");
@@ -62,6 +63,7 @@ export function JournalView() {
             </div>
           </div>
           <div class="scroll-y flex-1">
+            {!query && <Slideshows />}
             {!query && notes.length > 0 && (
               <>
                 <div class="px-3 pt-3 pb-1.5 cap text-sm text-ink-2 flex items-center gap-1.5"><MapPin size={15} aria-hidden="true" />On this scene</div>

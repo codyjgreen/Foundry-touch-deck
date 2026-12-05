@@ -56,6 +56,15 @@ export function liveStatus(b) {
       const n = (s.tokens ?? []).filter((t) => t.hidden && !t.pc).length;
       return { on: null, badge: n ? `${n} hidden` : null, sub: n ? null : "No one hidden" };
     }
+    case "slideshow.control": {
+      const x = (s.gm?.slideshows ?? []).find((y) => y.id === p.journalId);
+      if (!x) return { on: null, missing: true };
+      return p.op === "play" || p.op === "pause" ? { on: x.state === "playing", tag: x.state === "playing" ? "Playing" : undefined } : { on: null };
+    }
+    case "display.set": {
+      const d = s.gm?.display;
+      return d ? { on: d.screenOn && d.screen === p.screen } : { on: null };
+    }
     case "game.pause": return { on: !!s.gm?.paused, badge: s.gm?.paused ? "PAUSED" : null };
     case "token.control": {
       const t = s.tokens.find((x) => x.id === p.tokenId) ?? s.tokens.find((x) => x.name === p.name);

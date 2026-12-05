@@ -24,6 +24,7 @@ const PICKERS = {
   playlist: ({ state: s, params: p }) => (s.playlists ?? []).map((x) => ({ label: x.name, on: p.playlistId === x.id, params: { ...p, name: x.name, playlistId: x.id }, hint: { label: x.name } })),
   scene: ({ state: s, params: p }) => [{ label: "No scene change (card only)", on: !p.sceneId, params: { ...p, sceneId: "" }, hint: {} },
     ...(s.scenes ?? []).map((x) => ({ label: x.name, sub: x.active ? "Players are here" : null, on: p.sceneId === x.id, params: { ...p, sceneId: x.id }, hint: { label: x.name.slice(0, 40) } }))],
+  slideshow: ({ state: s, params: p }) => (s.gm?.slideshows ?? []).map((x) => ({ label: x.name, sub: x.slides ? `${x.slides} slides` : null, on: p.journalId === x.id, params: { ...p, journalId: x.id }, hint: { label: x.name.slice(0, 40), icon: "lucide:image" } })),
   tile: ({ state: s, params: p }) => (s.tiles ?? []).map((t) => ({ label: t.label, icon: t.img, on: p.tileId === t.id, params: { ...p, tileId: t.id }, hint: { label: t.label } })),
   table: ({ state: s, params: p }) => (s.gm?.tables ?? []).map((t) => ({ label: t.name, icon: t.img, on: p.tableId === t.id, params: { ...p, tableId: t.id }, hint: { label: t.name } })),
   token: ({ state: s, params: p }) => (s.tokens ?? []).map((t) => ({ label: t.name, icon: t.img, on: p.tokenId === t.id, params: { ...p, tokenId: t.id, name: t.name }, hint: { label: t.name, icon: "", forceIcon: true } })),

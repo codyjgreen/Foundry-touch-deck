@@ -1076,3 +1076,89 @@ test("legendary actions: spend, give back, refill; tracker carries boss info; re
     const c1 = combat.combatants.get("c1"); c1.initiative = 17; combat.turn = 0;
   }
 });
+
+// ---- Optional-module extras ----------------------------------------------------------------------
+test("Midi-QOL: damage waiting on a GM card is listed; apply exact, halve or skip; handled targets drop off", async () => {
+  game.modules.set("midi-qol", { active: true });
+  const gob = fake.tokenActor;
+  gob.system.attributes.hp.value = 21;
+  const card = new (fake.scene.constructor)("ChatMessage", { id: "midi1", timestamp: 20, speaker: { alias: "Gamemaster" }, flavor: "Fireball", content: "", rolls: [], whisper: ["gm1"],
+    system: { autoApplyDamage: "noCard" },
+    flags: { "midi-qol": { undoDamage: [
+      { targetUuid: "Scene.scene1.Token.tok1", actorUuid: "Actor.actor1", totalDamage: 14, damageDetail: [{ value: 14, type: "fire" }] },
+      { targetUuid: "Actor.pc1", actorUuid: "Actor.pc1", totalDamage: 9, damageDetail: [{ value: 9, type: "fire" }] },
+    ] } } });
+  game.messages.set("midi1", card);
+  const prevSync = globalThis.fromUuidSync;
+  globalThis.fromUuidSync = (u) => ({ "Scene.scene1.Token.tok1": Object.assign(fake.token.document, { documentName: "Token", object: fake.token, actor: gob }), "Actor.actor1": gob, "Actor.pc1": fake.pc })[u] ?? null;
+  try {
+    let s = await call("state.get");
+    assert.equal(s.capabilities.midi, true);
+    assert.deepEqual(s.chat.find((m) => m.id === "midi1").midi.map((r) => [r.name, r.amount]), [["Goblin Boss", 14], ["Seraphine", 9]]);
+    const a = await call("midi.apply", { messageId: "midi1", key: "Scene.scene1.Token.tok1", multiplier: 0.5 });
+    assert.equal(a.dealt, 7);
+    assert.equal(gob.system.attributes.hp.value, 14);
+    await call("midi.apply", { messageId: "midi1", key: "Actor.pc1", skip: true });
+    s = await call("state.get");
+    assert.equal(s.chat.find((m) => m.id === "midi1").midi, null, "both handled");
+    await assert.rejects(call("midi.apply", { messageId: "midi1", key: "Actor.pc1" }), /Already handled/);
+    await assert.rejects(call("midi.apply", { messageId: "nope", key: "x" }), /card is gone/);
+  } finally { game.messages.delete("midi1"); game.modules.delete("midi-qol"); globalThis.fromUuidSync = prevSync; gob.system.attributes.hp.value = 21; }
+});
+
+test("Syrinscape: search moods first, play a mood or an element, stop all; a refused play is explained", async () => {
+  const played = [];
+  const sounds = [{ id: "e:1", name: "Light rain", soundset: "Effects: Rain", type: "element" }, { id: "m:9", name: "Tavern night", soundset: "Taverns", type: "mood" }, { id: "e:2", name: "Thunder rain", soundset: "Storms", type: "element" }];
+  globalThis.syrinscapeControl = { storage: { soundData: new Map(sounds.map((x) => [x.id, x])) },
+    utils: { playMood: async (id) => played.push(["mood", id]) && true, playElement: async (id) => (id === "e:404" ? false : played.push(["el", id]) && true), stopAll: async () => played.push(["stop"]) } };
+  game.modules.set("syrinscape-control", { active: true });
+  try {
+    assert.equal((await call("state.get")).capabilities.syrinscape, true);
+    const r = await call("syrinscape.search", { query: "rain" });
+    assert.deepEqual(r.results.map((x) => x.id), ["e:1", "e:2"]);
+    assert.deepEqual((await call("syrinscape.search", { query: "" })).results.map((x) => x.id)[0], "m:9", "moods first");
+    await call("syrinscape.play", { id: "m:9" }); await call("syrinscape.play", { id: "e:2" }); await call("syrinscape.stopAll");
+    assert.deepEqual(played, [["mood", "m:9"], ["el", "e:2"], ["stop"]]);
+    await assert.rejects(call("syrinscape.play", { id: "e:404" }), /signed in/);
+  } finally { game.modules.delete("syrinscape-control"); delete globalThis.syrinscapeControl; }
+});
+
+test("Monk's Common Display: the table display's mode is read and set (global or per scene)", async () => {
+  const mcd = new Map([["screen", "gm"], ["focus", "gm"], ["screen-toggle", false], ["focus-toggle", false], ["per-scene", false]]);
+  const origGet = game.settings.get, origSet = game.settings.set;
+  game.settings.settings = new Map([["monks-common-display.screen", {}]]);
+  game.settings.get = (m, k) => (m === "monks-common-display" ? mcd.get(k) : origGet(m, k));
+  game.settings.set = async (m, k, v) => (m === "monks-common-display" ? mcd.set(k, v) : origSet(m, k, v));
+  game.modules.set("monks-common-display", { active: true });
+  fake.scene.setFlag = async (m, k, v) => { fake.scene.flags[m] = { ...(fake.scene.flags[m] ?? {}), [k]: v }; };
+  fake.scene.getFlag = (m, k) => fake.scene.flags?.[m]?.[k];
+  try {
+    assert.deepEqual((await call("state.get")).gm.display, { screen: "gm", focus: "gm", screenOn: false, focusOn: false, perScene: false });
+    assert.deepEqual(await call("display.set", { screen: "combat", screenOn: true }), { screen: "combat", focus: "gm", screenOn: true, focusOn: false, perScene: false });
+    mcd.set("per-scene", true);
+    await call("display.set", { focus: "controlled" });
+    assert.equal(fake.scene.flags["monks-common-display"].focus, "controlled", "per-scene mode writes the scene flag");
+    await assert.rejects(call("display.set", { screen: "everything" }), /must be gm, scene/);
+  } finally { game.settings.get = origGet; game.settings.set = origSet; delete game.settings.settings; game.modules.delete("monks-common-display"); delete fake.scene.flags["monks-common-display"]; delete fake.scene.setFlag; delete fake.scene.getFlag; }
+});
+
+test("Monk's Enhanced Journal: slideshows listed with their state; play, next and stop through the slideshow sheet", async () => {
+  const calls = [];
+  const page = { flags: { "monks-enhanced-journal": { playstate: "stopped", slides: [{}, {}, {}] } } };
+  page._getSheetClass = () => class { constructor({ document }) { this.doc = document; }
+    async playSlideshow() { calls.push("play"); page.flags["monks-enhanced-journal"].playstate = "playing"; }
+    async pauseSlideshow() { calls.push("pause"); } async stopSlideshow() { calls.push("stop"); page.flags["monks-enhanced-journal"].playstate = "stopped"; }
+    nextSlide() { calls.push("next"); } previousSlide() { calls.push("prev"); } };
+  const show = { id: "ss1", name: "Villain reveal", pages: { contents: [page] } };
+  game.journal.set("ss1", show);
+  game.MonksEnhancedJournal = { getMEJType: (j) => (j.id === "ss1" ? "slideshow" : "base"), fixType: () => {} };
+  game.modules.set("monks-enhanced-journal", { active: true });
+  try {
+    assert.deepEqual((await call("state.get")).gm.slideshows, [{ id: "ss1", name: "Villain reveal", state: "stopped", slides: 3 }]);
+    assert.deepEqual(await call("slideshow.control", { journalId: "ss1", op: "play" }), { name: "Villain reveal", state: "playing" });
+    await call("slideshow.control", { journalId: "ss1", op: "next" });
+    await call("slideshow.control", { journalId: "ss1", op: "stop" });
+    assert.deepEqual(calls, ["play", "next", "stop"]);
+    await assert.rejects(call("slideshow.control", { journalId: "ss1", op: "rewind" }), /op must be/);
+  } finally { game.journal.delete("ss1"); delete game.MonksEnhancedJournal; game.modules.delete("monks-enhanced-journal"); }
+});

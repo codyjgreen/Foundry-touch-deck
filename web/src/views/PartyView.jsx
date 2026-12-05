@@ -7,6 +7,7 @@ import { Statblock } from "./TokenView.jsx";
 import { actNow } from "../lib/optimistic.js";
 import { Pause, Play, Coffee, Star, LocateFixed, ScrollText, ArrowLeft, Dices, Award, Users, Minus, Plus, CircleDot, Clock, Moon, Tent, MapPinned, Megaphone } from "lucide-preact";
 import { HoldButton } from "../components/DeckButton.jsx";
+import { TableDisplay } from "../components/Extras.jsx";
 
 const CHECKS = {
   dnd5e: [
@@ -167,6 +168,7 @@ function PlayersView() {
       <p class="text-sm text-ink-2 mt-2">
         <b>Bring players here</b> moves every connected player to {s.scene ? `“${s.scene.name}”` : "the scene you're viewing"}{elsewhere ? "" : " (no players online right now)"}. <b>Look here</b> pings the selected token and moves their view to it.
       </p>
+      <TableDisplay />
     </Section>
   );
 }

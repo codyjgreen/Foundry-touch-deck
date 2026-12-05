@@ -10,6 +10,7 @@ import { Btn, Empty, Section, Slider, Segmented, Img, Drawer } from "../componen
 import { HoldButton } from "../components/DeckButton.jsx";
 import { Weather, Effects } from "./FxViews.jsx";
 import { MoodsView } from "./MoodsView.jsx";
+import { SyrinscapePanel } from "../components/Extras.jsx";
 
 const SUBTABS = [
   { value: "moods", label: "Moods" },
@@ -202,59 +203,62 @@ function Audio() {
   const [openId, setOpenId] = useState(null);
   const playing = s.playlists.filter((p) => p.playing).length;
   return (
+    <div class="grid gap-3">
     <div class="grid gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] items-start">
-      <Section title="Playlists" note={playing ? `${playing} playing` : "Silent"} pad={false}
-        right={<HoldButton tone="slate" onConfirm={() => actNow("audio.stopAll")}><span class="inline-flex items-center gap-1.5"><Square size={14} aria-hidden="true" />Hold: stop all</span></HoldButton>}>
-        {s.playlists.length === 0 ? <Empty icon={Music}>This world has no playlists.</Empty> : (
-          <div class="ruled">
-            {s.playlists.map((p) => (
-              <div key={p.id} class={p.playing ? "bg-brass-soft" : ""}>
-                <div class="flex items-center gap-2 px-3 py-2 min-h-14">
-                  <Btn size="sm" tone={p.playing ? "amber" : "slate"} aria-label={p.playing ? `Stop ${p.name}` : `Play ${p.name}`} onClick={() => actNow("audio.playlist", { playlistId: p.id, play: !p.playing })}>
-                    {p.playing ? <Square size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
-                  </Btn>
-                  <button type="button" class="press flex-1 min-w-0 flex items-center gap-2 text-left min-h-11" aria-expanded={openId === p.id} onClick={() => setOpenId(openId === p.id ? null : p.id)}>
-                    <span class="font-semibold truncate">{p.name}</span>
-                    <span class="text-sm text-ink-2 shrink-0">{p.sounds.length} tracks</span>
-                    {openId === p.id ? <ChevronUp size={18} class="ml-auto text-ink-3" aria-hidden="true" /> : <ChevronDown size={18} class="ml-auto text-ink-3" aria-hidden="true" />}
-                  </button>
-                </div>
-                {openId === p.id && (
-                  <div class="px-3 pb-3">
-                    <Volume label={`Every track in ${p.name}`} title="All tracks" value={p.sounds.length ? Math.max(...p.sounds.map((t) => t.volume ?? 0.5)) : 0.5}
-                      onSet={(v) => act("audio.volume", { playlistId: p.id, volume: v })} />
-                    <div class="grid sm:grid-cols-2 gap-1.5 mt-2">
-                      {p.sounds.map((t) => (
-                        <div key={t.id} class={`rounded border ${t.playing ? "border-brass bg-leaf" : "border-rule bg-leaf-2"}`}>
-                          <button type="button" aria-pressed={t.playing} onClick={() => actNow("audio.track", { playlistId: p.id, soundId: t.id, play: !t.playing })}
-                            class="press w-full flex items-center gap-2 min-h-11 px-2.5 text-left">
-                            {t.playing ? <Square size={14} class="text-brass-text shrink-0" aria-hidden="true" /> : <Play size={14} class="text-ink-3 shrink-0" aria-hidden="true" />}
-                            <span class="truncate">{t.name}</span>
-                          </button>
-                          {t.volume != null && <div class="px-2.5 pb-1.5"><Volume label={`Volume of ${t.name}`} value={t.volume} onSet={(v) => act("audio.volume", { playlistId: p.id, soundId: t.id, volume: v })} /></div>}
-                        </div>
-                      ))}
-                    </div>
+        <Section title="Playlists" note={playing ? `${playing} playing` : "Silent"} pad={false}
+          right={<HoldButton tone="slate" onConfirm={() => actNow("audio.stopAll")}><span class="inline-flex items-center gap-1.5"><Square size={14} aria-hidden="true" />Hold: stop all</span></HoldButton>}>
+          {s.playlists.length === 0 ? <Empty icon={Music}>This world has no playlists.</Empty> : (
+            <div class="ruled">
+              {s.playlists.map((p) => (
+                <div key={p.id} class={p.playing ? "bg-brass-soft" : ""}>
+                  <div class="flex items-center gap-2 px-3 py-2 min-h-14">
+                    <Btn size="sm" tone={p.playing ? "amber" : "slate"} aria-label={p.playing ? `Stop ${p.name}` : `Play ${p.name}`} onClick={() => actNow("audio.playlist", { playlistId: p.id, play: !p.playing })}>
+                      {p.playing ? <Square size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}
+                    </Btn>
+                    <button type="button" class="press flex-1 min-w-0 flex items-center gap-2 text-left min-h-11" aria-expanded={openId === p.id} onClick={() => setOpenId(openId === p.id ? null : p.id)}>
+                      <span class="font-semibold truncate">{p.name}</span>
+                      <span class="text-sm text-ink-2 shrink-0">{p.sounds.length} tracks</span>
+                      {openId === p.id ? <ChevronUp size={18} class="ml-auto text-ink-3" aria-hidden="true" /> : <ChevronDown size={18} class="ml-auto text-ink-3" aria-hidden="true" />}
+                    </button>
                   </div>
-                )}
-              </div>
-            ))}
-          </div>
-        )}
-      </Section>
-      <Section title="Ambient sounds" note="On this scene">
-        {s.sounds.length === 0 ? <p class="text-ink-2">No ambient sounds placed on this scene.</p> : (
-          <div class="grid grid-cols-2 gap-1.5">
-            {s.sounds.map((a) => (
-              <button type="button" key={a.id} aria-pressed={a.on} onClick={() => actNow("audio.ambient", { soundId: a.id })}
-                class={`press flex items-center gap-2 rounded border min-h-12 px-3 text-left font-semibold ${a.on ? "border-brass bg-brass-soft" : "border-rule-strong bg-leaf-2"}`}>
-                {a.on ? <Volume2 size={18} class="text-brass-text shrink-0" aria-hidden="true" /> : <VolumeX size={18} class="text-ink-3 shrink-0" aria-hidden="true" />}
-                <span class="truncate">{a.label}</span>
-              </button>
-            ))}
-          </div>
-        )}
-      </Section>
+                  {openId === p.id && (
+                    <div class="px-3 pb-3">
+                      <Volume label={`Every track in ${p.name}`} title="All tracks" value={p.sounds.length ? Math.max(...p.sounds.map((t) => t.volume ?? 0.5)) : 0.5}
+                        onSet={(v) => act("audio.volume", { playlistId: p.id, volume: v })} />
+                      <div class="grid sm:grid-cols-2 gap-1.5 mt-2">
+                        {p.sounds.map((t) => (
+                          <div key={t.id} class={`rounded border ${t.playing ? "border-brass bg-leaf" : "border-rule bg-leaf-2"}`}>
+                            <button type="button" aria-pressed={t.playing} onClick={() => actNow("audio.track", { playlistId: p.id, soundId: t.id, play: !t.playing })}
+                              class="press w-full flex items-center gap-2 min-h-11 px-2.5 text-left">
+                              {t.playing ? <Square size={14} class="text-brass-text shrink-0" aria-hidden="true" /> : <Play size={14} class="text-ink-3 shrink-0" aria-hidden="true" />}
+                              <span class="truncate">{t.name}</span>
+                            </button>
+                            {t.volume != null && <div class="px-2.5 pb-1.5"><Volume label={`Volume of ${t.name}`} value={t.volume} onSet={(v) => act("audio.volume", { playlistId: p.id, soundId: t.id, volume: v })} /></div>}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+        </Section>
+        <Section title="Ambient sounds" note="On this scene">
+          {s.sounds.length === 0 ? <p class="text-ink-2">No ambient sounds placed on this scene.</p> : (
+            <div class="grid grid-cols-2 gap-1.5">
+              {s.sounds.map((a) => (
+                <button type="button" key={a.id} aria-pressed={a.on} onClick={() => actNow("audio.ambient", { soundId: a.id })}
+                  class={`press flex items-center gap-2 rounded border min-h-12 px-3 text-left font-semibold ${a.on ? "border-brass bg-brass-soft" : "border-rule-strong bg-leaf-2"}`}>
+                  {a.on ? <Volume2 size={18} class="text-brass-text shrink-0" aria-hidden="true" /> : <VolumeX size={18} class="text-ink-3 shrink-0" aria-hidden="true" />}
+                  <span class="truncate">{a.label}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </Section>
+      </div>
+      <SyrinscapePanel />
     </div>
   );
 }

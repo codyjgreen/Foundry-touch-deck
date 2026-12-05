@@ -5,6 +5,7 @@ import { capabilities, tagsOf, isActiveTile, hasMatt, convenientEffects, pileSta
 import { MODULE_ID, PROTOCOL_VERSION, MODULE_VERSION } from "./constants.js";
 import { worldTime } from "./time.js";
 import { bossInfo } from "./combat.js";
+import { midiPending, displayState, slideshows } from "./extras.js";
 
 const DOOR_STATE = { 0: "closed", 1: "open", 2: "locked" };
 
@@ -163,6 +164,7 @@ function chatEntry(m) {
     targets: messageTargets(m),
     drawn: drawnResults(m),
     save: kind === "damage" ? messageSave(m) : null,
+    midi: midiPending(m),
   };
 }
 
@@ -385,6 +387,8 @@ const BUILDERS = {
       paused: !!game.paused,
       onBreak: onBreak(),
       time: worldTime(),
+      display: displayState(),
+      slideshows: slideshows(),
       canRest: (() => { try { return getAdapter().canRest(); } catch { return false; } })(),
       tables: game.tables.contents.sort((a, b) => a.name.localeCompare(b.name)).slice(0, 300)
         .map((t) => ({ id: t.id, name: t.name, img: absUrl(t.img), folder: t.folder?.name ?? null })),

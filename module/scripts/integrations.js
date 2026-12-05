@@ -254,6 +254,9 @@ export function capabilities() {
     monksJournal: isActive("monks-enhanced-journal"),
     tokenmagic: hasTokenMagic(),
     transitions: hasTransitions(),
+    commonDisplay: isActive("monks-common-display"),
+    syrinscape: isActive("syrinscape-control") && typeof globalThis.syrinscapeControl?.utils?.playMood === "function",
+    slideshows: isActive("monks-enhanced-journal") && typeof game.MonksEnhancedJournal?.getMEJType === "function",
   };
 }
 
