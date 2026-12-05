@@ -18,7 +18,7 @@ import { currentSceneId, sceneName, visiblePages, isLinked } from "../lib/sceneF
 import { SetupWizard } from "../components/SetupWizard.jsx";
 import { ICON_NAMES } from "../lib/icons.js";
 import { needsHold } from "../lib/live.js";
-import { uid, history, mutate, undo, moveItem, save } from "../lib/deckEdit.js";
+import { uid, history, mutate, undo, moveItem, save, toastUndo } from "../lib/deckEdit.js";
 
 // Keys grow to fill big screens but stop at a comfortable size (and never shrink below a touch target).
 const KEY_MAX_PX = 240;
@@ -116,7 +116,7 @@ export function DeckView() {
       }
     });
     selectPage(fresh[0]?.id);
-    toast(mode === "replace" ? "Layout replaced. Undo is in the toolbar." : `Added ${fresh.length} page${fresh.length === 1 ? "" : "s"}`, "ok");
+    toastUndo(mode === "replace" ? "Layout replaced" : `Added ${fresh.length} page${fresh.length === 1 ? "" : "s"}`);
   };
   const saveName = (name) => {
     const n = name.trim().slice(0, 40);
@@ -149,7 +149,7 @@ export function DeckView() {
         if (from === "hotbar") d.hotbar = d.hotbar.filter((x) => x.id !== clean.id);
         else { const p = pageOf(d); p.buttons = p.buttons.filter((x) => x.id !== clean.id); }
       }
-    }).then((ok) => { if (ok) toast(`${moveIt ? "Moved" : "Copied"} to ${target}. Undo is in the toolbar.`, "ok", 2200); });
+    }).then((ok) => { if (ok) toastUndo(`${moveIt ? "Moved" : "Copied"} to ${target}`); });
     if (moveIt) setEdit(null);
   };
   const cols = page ? colsFor(page.columns) : 5;
@@ -178,7 +178,7 @@ export function DeckView() {
       p.scenes = [p.source.sceneId];
       p.sceneNames = [sceneName(s, p.source.sceneId) ?? p.name];
     }
-  }).then((ok) => { if (ok) toast("Linked. Each page opens when you view its scene. Undo is in the edit toolbar.", "ok", 3000); });
+  }).then((ok) => { if (ok) toastUndo("Linked. Each page opens when you view its scene."); });
   const hideLinkOffer = () => { localStorage.setItem("ftd.linkOffer", "off"); setLinkOfferOff(true); };
   const showSetupBanner = !editing && isStarterLayout(doc) && !doc.setup?.done;
   // A world this deck hasn't been set up for (the deck remembers worlds it ran the wizard in, or was told "not now").
@@ -270,7 +270,7 @@ export function DeckView() {
               <Segmented label="Columns" value={page.columns} onChange={(n) => mutate((d) => { pageOf(d).columns = n; })}
                 options={[3, 4, 5, 6, 8].map((n) => ({ value: n, label: `${n} across` }))} />
               {page.source?.kind === "scene" && <Btn size="sm" onClick={refreshPage}><RefreshCw size={15} aria-hidden="true" />Rebuild from this scene</Btn>}
-              {doc.pages.length > 1 && <HoldButton onConfirm={() => { mutate((d) => { d.pages = d.pages.filter((p) => p.id !== page.id); }); toast("Page deleted. Undo is in the toolbar.", "info"); }}>Hold: delete page</HoldButton>}
+              {doc.pages.length > 1 && <HoldButton onConfirm={() => { mutate((d) => { d.pages = d.pages.filter((p) => p.id !== page.id); }).then((ok) => ok && toastUndo("Page deleted", "info")); }}>Hold: delete page</HoldButton>}
             </div>
           )}
           {page && !naming && profiles.length > 0 && (
@@ -309,7 +309,7 @@ export function DeckView() {
             <div class="px-2.5 py-2 border-t border-rule flex flex-wrap items-center gap-2">
               <span class="cap text-ink-2 mr-1">Scenes</span>
               {isLinked(page) ? page.scenes.map((id, i) => (
-                <span key={id} class="inline-flex items-center gap-1 rounded border border-rule-strong bg-leaf-2 pl-2.5 min-h-10 text-sm font-semibold">
+                <span key={id} class="inline-flex items-center gap-1 rounded border border-rule-strong bg-leaf-2 pl-2.5 min-h-11 text-sm font-semibold">
                   <MapPin size={15} aria-hidden="true" />Linked to {linkName(page, i)}
                   <button type="button" class="press min-h-11 px-2 text-ink-2 hover:text-ink" aria-label={`Unlink ${linkName(page, i)}`} onClick={() => unlinkScene(i)}><X size={15} aria-hidden="true" /></button>
                 </span>
@@ -422,9 +422,8 @@ export function DeckView() {
           mutate((d) => {
             if (edit.where === "hotbar") d.hotbar = d.hotbar.filter((x) => x.id !== button.id);
             else { const p = pageOf(d); p.buttons = p.buttons.filter((x) => x.id !== button.id); }
-          });
+          }).then((ok) => ok && toastUndo("Key deleted", "info"));
           setEdit(null);
-          toast("Key deleted. Undo is in the toolbar.", "info");
         }}
         pages={doc.pages}
         where={edit?.where}
@@ -495,7 +494,7 @@ function SortableGrid({ editing, items, onMove, render, tail, empty, class: cls,
             {editing && (
               <button type="button" aria-label={`Move ${b.label}. Drag, or use the arrow keys.`}
                 onPointerDown={down(i)} onPointerMove={move} onPointerUp={up} onPointerCancel={() => setDrag(null)} onKeyDown={keyMove(i)}
-                class={`grid place-items-center text-leaf bg-ink/80 cursor-grab active:cursor-grabbing ${inline ? "w-9 rounded-l -mr-px" : "absolute top-0 left-0 w-10 h-10 rounded-br"}`}
+                class={`grid place-items-center text-leaf bg-ink/80 cursor-grab active:cursor-grabbing ${inline ? "w-11 rounded-l -mr-px" : "absolute top-0 left-0 w-11 h-11 rounded-br"}`}
                 style={{ touchAction: "none" }}>
                 <GripVertical size={18} aria-hidden="true" />
               </button>

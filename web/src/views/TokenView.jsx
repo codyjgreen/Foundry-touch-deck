@@ -258,7 +258,7 @@ function RollResult({ r, onDamage, onClose }) {
     <div ref={ref} class="mb-4 leaf overflow-hidden scroll-mb-3" role="status" aria-label="Latest roll">
       <div class="bar !bg-ox !text-ox-ink">
         <span class="flex-1 truncate">{r.label}{r.kind === "check" ? "" : ` · ${kindText}`}</span>
-        <button type="button" class="press inline-flex items-center justify-center w-10 h-9 rounded-[3px] hover:bg-black/15" onClick={onClose} aria-label="Dismiss"><X size={18} /></button>
+        <button type="button" class="press inline-flex items-center justify-center min-w-11 min-h-11 rounded-[3px] hover:bg-black/15" onClick={onClose} aria-label="Dismiss"><X size={18} aria-hidden="true" /></button>
       </div>
       <div class="p-3">
         <div class="flex items-baseline gap-3 flex-wrap">

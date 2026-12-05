@@ -15,10 +15,10 @@ function PackPreview({ pack, mode, accent }) {
   return (
     <span class="block rounded-[3px] p-2" style={{ background: c.ground }} aria-hidden="true">
       <span class="block rounded-[3px] overflow-hidden" style={{ background: c.leaf, border: `1px solid ${c.rule}` }}>
-        <span class="block px-2 py-1 text-[11px] uppercase tracking-[.08em]" style={{ background: c.ink, color: c.leaf, fontFamily: display, fontWeight: pack.fonts?.capWeight ?? 700 }}>Initiative</span>
+        <span aria-hidden="true" class="block px-2 py-1 text-xs uppercase tracking-[.08em]" style={{ background: c.ink, color: c.leaf, fontFamily: display, fontWeight: pack.fonts?.capWeight ?? 700 }}>Initiative</span>
         <span class="flex items-center gap-1.5 px-2 py-1.5">
           <span class="text-sm truncate flex-1" style={{ color: c.ink }}>Goblin boss</span>
-          <span class="text-[10px] px-1 rounded-[2px] uppercase font-bold" style={{ background: c.live, color: c.liveInk }}>On</span>
+          <span aria-hidden="true" class="text-xs px-1 rounded-[2px] uppercase font-bold" style={{ background: c.live, color: c.liveInk }}>On</span>
         </span>
         <span class="block mx-2 mb-2 text-center text-xs font-semibold rounded-[3px] py-1" style={{ background: c.accent, color: c.accentInk }}>Next turn</span>
       </span>

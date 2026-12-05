@@ -111,7 +111,7 @@ function TabStrip() {
               class={`press relative flex items-center max-sm:flex-col max-sm:justify-center gap-2 max-sm:gap-0.5 max-sm:px-0.5 sm:px-4 min-h-12 rounded-t cap text-[17px] whitespace-nowrap ${on ? "bg-ink text-leaf" : "text-ink-2 hover:text-ink hover:bg-leaf-2"}`}
             >
               <Icon size={20} strokeWidth={2} aria-hidden="true" />
-              <span class="max-sm:text-xs max-sm:leading-none max-sm:tracking-normal">{t.label}</span>
+              <span class="max-sm:text-[13px] max-sm:leading-none max-sm:tracking-normal">{t.label}</span>
               {t.id === "rolls" && unread > 0 && !on && (
                 <span class="num text-sm leading-none rounded-[3px] bg-brass text-brass-ink px-1.5 py-0.5 max-sm:absolute max-sm:top-0.5 max-sm:right-0.5" aria-label={`${unread} new`}>{Math.min(9, unread)}{unread > 9 ? "+" : ""}</span>
               )}
@@ -200,7 +200,7 @@ function Header() {
           <span class="min-w-0">
             <span class="flex items-center gap-2 min-w-0">
               <span class="cap text-lg leading-tight truncate">{status[1]}</span>
-              {attention && <span class="shrink-0 rounded-[3px] border border-ox-ink/60 text-ox-ink text-xs font-semibold leading-none px-1.5 py-1">{attentionWord}</span>}
+              {attention && <span class={`shrink-0 rounded-[3px] text-sm font-semibold leading-none px-1.5 py-1 ${failed ? "bg-bad-fill text-white" : "bg-warn text-black"}`}>{attentionWord}</span>}
             </span>
             <span class="block text-sm text-ox-ink/80 truncate">{s.scene ? s.scene.name : b.system ?? ""}{s.combat?.started ? ` · Round ${s.combat.round}` : ""}</span>
           </span>
@@ -333,7 +333,7 @@ function FoundryHotbar({ macros, page, turn }) {
       {slots.map((slot) => {
         const m = bySlot.get(slot);
         const key = slot % 10;
-        if (!m) return <div key={slot} class="shrink-0 w-7 h-14 rounded bg-leaf-2 num text-xs text-ink-3 grid place-items-center" aria-hidden="true">{key}</div>;
+        if (!m) return <div key={slot} class="shrink-0 w-7 h-14 rounded bg-leaf-2 num text-xs text-ink-3 " aria-hidden="true" />;
         return (
           <button type="button" key={slot} title={m.name} onClick={() => act("macro.execute", { id: m.id }, { success: m.name })}
             class="press relative shrink-0 w-20 h-14 rounded border border-rule-strong bg-leaf-2 overflow-hidden flex flex-col items-center justify-end">

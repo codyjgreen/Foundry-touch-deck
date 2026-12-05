@@ -40,6 +40,11 @@ export async function undo() {
   if (await save({ ...structuredClone(prev), rev: deck.value.rev })) toast("Undone", "info", 1200);
 }
 
+/** A toast with an Undo button, for deck changes the GM may want back straight away. */
+export function toastUndo(text, kind = "ok", ms = 6000) {
+  toast(text, kind, ms, { label: "Undo", run: undo });
+}
+
 export { moveItem, uid };
 
 /** Put a key on a page (or the pinned hotbar with pageId "__hotbar"). */

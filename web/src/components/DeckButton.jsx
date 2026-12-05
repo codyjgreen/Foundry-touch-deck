@@ -60,7 +60,7 @@ function usePress({ hold, onFire, disabled }) {
   const click = () => {
     if (disabled) return;
     if (!hold) return onFire();
-    if (!fired.current) toast("Hold to confirm", "info", 1200);
+    if (!fired.current) toast("Keep holding to confirm", "info", 1400);
   };
   // Keyboard: hold Enter or Space the same way as a finger. Swallow the key so it doesn't also "click".
   const isKey = (e) => hold && (e.key === "Enter" || e.key === " ");
@@ -68,7 +68,7 @@ function usePress({ hold, onFire, disabled }) {
   const keyUp = (e) => {
     if (!isKey(e)) return;
     e.preventDefault();
-    if (!fired.current) toast("Keep holding the key until the fill reaches the end", "info", 1600);
+    if (!fired.current) toast("Keep holding to confirm", "info", 1400);
     cancel();
   };
   return { holding, handlers: { onPointerDown: start, onPointerUp: cancel, onPointerCancel: cancel, onPointerLeave: cancel, onClick: click, onKeyDown: keyDown, onKeyUp: keyUp, onBlur: cancel } };
@@ -123,7 +123,7 @@ export function DeckButton({ button: b, compact, editing, onEdit }) {
           transition: holding ? `clip-path ${HOLD_MS}ms linear` : "none",
         }} />
       )}
-      {hold && !compact && <span class="absolute bottom-1 right-1.5 cap text-xs opacity-75 pointer-events-none">Hold</span>}
+      {hold && !compact && <span class="absolute bottom-1 right-1.5 cap text-xs pointer-events-none">Hold</span>}
       {live.missing && !editing && tag("Missing", "bg-leaf-3 text-ink-2")}
       {editing && !compact && <span class="absolute top-1 right-1 cap text-xs bg-brass text-brass-ink rounded-[3px] px-1.5 py-0.5">Edit</span>}
     </button>

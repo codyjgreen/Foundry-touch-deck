@@ -152,7 +152,11 @@ function ApplyBar({ m, rolls, total, healing }) {
     <div class="mt-2">
       <div class="flex flex-wrap items-center gap-1.5 mb-1.5" aria-label={recipientsLabel(who)}>
         <span class="text-sm text-ink-2">{who.to === "roll" ? "Apply to" : who.to === "targets" ? "Apply to targets" : "Apply to selected"}</span>
-        {who.names.map((n, i) => <span key={i} class="text-sm font-semibold rounded-[3px] border border-rule-strong bg-leaf-2 px-2 py-0.5">{n}</span>)}
+        {who.names.map((n, i) => {
+          // Current HP beside each name, so Half / Double can be judged before the tap.
+          const hp = !who.uuids.length && who.ids[i] ? state.value.tokens?.find((t) => t.id === who.ids[i])?.hp : null;
+          return <span key={i} class="text-sm font-semibold rounded-[3px] border border-rule-strong bg-leaf-2 px-2 py-0.5">{n}{hp ? <span class="num font-normal text-ink-2"> · {hp[0]}/{hp[1]}</span> : null}</span>;
+        })}
         {who.self && <span class="text-sm text-ink-3">(who made this roll)</span>}
       </div>
       <div class="flex flex-wrap gap-2">

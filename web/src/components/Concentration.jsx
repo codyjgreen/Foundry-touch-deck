@@ -48,7 +48,7 @@ function Check({ c }) {
       <div class="bar flex items-center gap-2">
         <Brain size={16} aria-hidden="true" />
         <span class="flex-1 truncate">Concentration · {c.name}</span>
-        <button type="button" class="press -mr-1 w-9 h-8 grid place-items-center rounded-[3px] hover:bg-black/15" aria-label={`Dismiss ${c.name}'s concentration check`} onClick={() => drop(c.key)}><X size={16} /></button>
+        <button type="button" class="press -mr-1 min-w-11 min-h-11 grid place-items-center rounded-[3px] hover:bg-black/15" aria-label={`Dismiss ${c.name}'s concentration check`} onClick={() => drop(c.key)}><X size={16} aria-hidden="true" /></button>
       </div>
       <div class="p-3">
         <p class="text-ink-2 mb-2">Took {c.damage} damage{c.spell ? ` while concentrating on ${c.spell}` : " while concentrating"}.</p>
