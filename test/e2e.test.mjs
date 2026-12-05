@@ -76,10 +76,12 @@ test("state.get returns a complete snapshot", async () => {
   assert.equal(s.scene.name, "Goblin Cave");
   assert.equal(s.scene.darkness, 0.2);
   assert.equal(s.doors.length, 2, "plain walls are not doors");
-  assert.deepEqual(s.doors.map((d) => d.label).sort(), ["Front Gate", "Secret door 2"]);
+  assert.deepEqual(s.doors.map((d) => d.label).sort(), ["Front Gate", "Secret door · Throne Room"], "tag label, else nearest map note");
+  assert.equal(s.lights.find((l) => l.id === "l3").label, "Light · NW", "no tag/note nearby -> compass area");
+  assert.equal(s.tokens[0].name, "Goblin Boss");
   assert.equal(s.doors.find((d) => d.id === "w1").dist, 3, "50px at 100px/5ft grid ≈ 3ft");
   assert.equal(s.doors.find((d) => d.id === "w2").type, "secret");
-  assert.deepEqual(s.lightGroups.map((g) => [g.name, g.on]), [["Alarm", false], ["Torchlight", "mixed"]]);
+  assert.deepEqual(s.lightGroups.map((g) => [g.kind, g.name, g.on]), [["tag", "Alarm", false], ["tag", "Torchlight", "mixed"], ["area", "Throne Room", false]]);
   assert.equal(s.tiles[0].label, "Spike Trap");
   assert.equal(s.regions[0].behaviors[0].name, "Teleport");
   const t = s.selected[0];
@@ -87,7 +89,7 @@ test("state.get returns a complete snapshot", async () => {
   assert.deepEqual(t.hp, { value: 21, max: 21, temp: 0, path: "system.attributes.hp" });
   assert.equal(t.ac, 17);
   assert.equal(t.subtitle, "CR 1 · Humanoid");
-  assert.deepEqual(t.conditions, [{ id: "prone", label: "Prone" }]);
+  assert.deepEqual(t.conditions, [{ id: "prone", label: "Prone" }, { id: "bloodied", label: "Bloodied" }], "status names fall back to Title Case");
   assert.equal(t.checks.skills.find((k) => k.key === "ste").mod, 6);
   assert.ok(t.img.startsWith("https://foundry.example.com/"), "asset paths are absolute");
   assert.equal(s.capabilities.matt, true);
@@ -110,6 +112,8 @@ test("light groups toggle as a unit", async () => {
   assert.equal(fake.scene.lights.get("l1").hidden, true);
   const r = await call("light.group", { group: "Torchlight", on: "toggle" });
   assert.equal(r.on, true);
+  assert.deepEqual(await call("light.group", { group: "Throne Room", kind: "area", on: "toggle" }), { on: true, count: 1 }, "area group from map note");
+  assert.equal(fake.scene.lights.get("l4").hidden, false);
   await call("light.all", { on: false });
   assert.ok(fake.scene.lights.contents.every((l) => l.hidden));
   await call("scene.darkness", { value: 1.7 });

@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
-import { conn, bridge, state, tab, setTab, loginError, rollPrefs, setRollPrefs, deck } from "./store.js";
+import { conn, bridge, state, tab, setTab, loginError, rollPrefs, setRollPrefs, deck, pairs, act } from "./store.js";
 import { login, connect } from "./net/socket.js";
-import { Toasts, Segmented } from "./components/ui.jsx";
+import { Toasts, Segmented, Btn } from "./components/ui.jsx";
 import { DeckButton } from "./components/DeckButton.jsx";
 import { DeckView } from "./views/DeckView.jsx";
 import { TokenView } from "./views/TokenView.jsx";
@@ -22,6 +22,7 @@ export function App() {
     <div class="h-full flex flex-col">
       <Toasts />
       <Header />
+      <PairBanner />
       <main class="flex-1 min-h-0 scroll-y">
         <View />
       </main>
@@ -45,7 +46,7 @@ function Header() {
   const b = bridge.value;
   const s = state.value;
   const status = conn.value !== "online" ? ["bg-red-500", conn.value === "connecting" ? "Connecting…" : "Relay offline"]
-    : !b.online ? ["bg-amber-500", "Waiting for Foundry"] : ["bg-emerald-500", s.world?.title ?? b.world ?? "Connected"];
+    : !b.online ? ["bg-amber-500", "Waiting for Foundry — log in as GM with the module enabled"] : ["bg-emerald-500", s.world?.title ?? b.world ?? "Connected"];
   const p = rollPrefs.value;
   return (
     <header class="safe-top border-b border-slate-800 bg-[#0e1117]">
@@ -83,6 +84,26 @@ function Header() {
         </button>
       </div>
     </header>
+  );
+}
+
+/** Foundry asks to connect without a secret; any signed-in deck can approve it. */
+function PairBanner() {
+  if (!pairs.value.length) return null;
+  return (
+    <div class="bg-amber-500/15 border-b border-amber-500/40 px-3 py-2 flex flex-col gap-2">
+      {pairs.value.map((p) => (
+        <div key={p.pairId} class="flex flex-wrap items-center gap-3">
+          <span class="text-2xl">🔗</span>
+          <div class="flex-1 min-w-48">
+            <div class="font-semibold">Foundry wants to connect</div>
+            <div class="text-sm text-slate-300">{p.user} · {p.world} <span class="text-slate-500">({p.system})</span></div>
+          </div>
+          <Btn size="sm" onClick={() => act("relay.pairAnswer", { pairId: p.pairId, allow: false })}>Deny</Btn>
+          <Btn size="sm" tone="emerald" onClick={() => act("relay.pairAnswer", { pairId: p.pairId, allow: true }, { success: "Foundry paired" })}>Allow</Btn>
+        </div>
+      ))}
+    </div>
   );
 }
 

@@ -32,7 +32,7 @@ export function registerStateHooks(bridge) {
   Hooks.on(`${"foundry-touch-deck"}.status`, (s) => { if (s === "online") { dirty.add("*"); flush(); } });
 
   // Selection
-  Hooks.on("controlToken", () => mark("selected", "doors"));
+  Hooks.on("controlToken", () => mark("selected", "doors", "lights"));
 
   // Actor/token data for selected tokens (HP, conditions, items)
   Hooks.on("updateActor", (actor) => { if (selectedActorIds().has(actor.id)) mark("selected"); });
@@ -40,9 +40,15 @@ export function registerStateHooks(bridge) {
     const actor = doc.parent?.documentName === "Actor" ? doc.parent : doc.parent?.parent;
     if (actor && selectedActorIds().has(actor.id)) mark("selected");
   });
+  onDocs(["Token"], (doc, verb, changes) => {
+    if (!isViewed(doc)) return;
+    if (verb !== "update" || ["name", "hidden", "texture", "disposition", "actorId"].some((k) => k in (changes ?? {}))) mark("tokens");
+  });
   Hooks.on("updateToken", (tokenDoc, changes) => {
     if (!isViewed(tokenDoc)) return;
-    if (selectedTokenIds().has(tokenDoc.id)) mark("selected", ("x" in changes || "y" in changes) ? "doors" : "selected");
+    if (selectedTokenIds().has(tokenDoc.id)) {
+      if ("x" in changes || "y" in changes) mark("selected", "doors", "lights"); else mark("selected");
+    }
     if (game.combat?.combatants.some((c) => c.tokenId === tokenDoc.id)) mark("combat");
   });
 
@@ -54,6 +60,7 @@ export function registerStateHooks(bridge) {
   onDocs(["Wall"], (doc) => { if (isViewed(doc)) mark("doors"); });
   onDocs(["AmbientLight"], (doc) => { if (isViewed(doc)) mark("lights"); });
   onDocs(["AmbientSound"], (doc) => { if (isViewed(doc)) mark("sounds"); });
+  onDocs(["Note"], (doc) => { if (isViewed(doc)) mark("doors", "lights"); });
   onDocs(["Tile"], (doc) => { if (isViewed(doc)) mark("tiles"); });
   onDocs(["Region", "RegionBehavior"], (doc) => { if (isViewed(doc) || isViewed(doc.parent)) mark("regions"); });
   onDocs(["Scene"], (doc, verb) => mark("scenes", ...(isViewed(doc) && verb === "update" ? ["scene"] : [])));

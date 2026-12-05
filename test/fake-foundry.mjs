@@ -50,7 +50,7 @@ class Doc {
 
 export function install() {
   const tokenActor = new Doc("Actor", {
-    id: "actor1", name: "Goblin Boss", type: "npc", img: "icons/goblin.webp", statuses: new Set(["prone"]),
+    id: "actor1", name: "Goblin Boss", type: "npc", img: "icons/goblin.webp", statuses: new Set(["prone", "bloodied"]),
     system: {
       attributes: { hp: { value: 21, max: 21, temp: 0 }, ac: { value: 17 }, init: { total: 2 }, movement: { walk: 30, units: "ft" }, senses: { ranges: { darkvision: 60 } } },
       abilities: { str: { value: 10, mod: 0, save: { value: 0 } }, dex: { value: 14, mod: 2, save: { value: 2 } } },
@@ -78,12 +78,14 @@ export function install() {
     new Doc("AmbientLight", { id: "l1", hidden: false, x: 1, y: 1, flags: { "foundry-touch-deck": { group: "Torchlight" } } }, scene),
     new Doc("AmbientLight", { id: "l2", hidden: true, x: 2, y: 2, flags: { "foundry-touch-deck": { group: "Torchlight, Alarm" } } }, scene),
     new Doc("AmbientLight", { id: "l3", hidden: false, x: 3, y: 3 }, scene),
+    new Doc("AmbientLight", { id: "l4", hidden: true, x: 900, y: 900 }, scene),
   ]);
   scene.sounds = new Collection([new Doc("AmbientSound", { id: "s1", hidden: true, path: "sounds/drip.ogg" }, scene)]);
   scene.tiles = new Collection([new Doc("Tile", { id: "t1", texture: { src: "tiles/trap.webp" }, flags: { "monks-active-tiles": { name: "Spike Trap", active: true, actions: [{}] } } }, scene)]);
   const region = new Doc("Region", { id: "r1", name: "Pit", color: { css: "#ff0000" }, bounds: { x: 0, y: 0, width: 100, height: 100 } }, scene);
   region.behaviors = new Collection([new Doc("RegionBehavior", { id: "b1", name: "Teleport", type: "teleportToken", disabled: false }, region)]);
   scene.regions = new Collection([region]);
+  scene.notes = new Collection([new Doc("Note", { id: "n1", x: 950, y: 950, text: "Throne Room" }, scene)]);
   scene.updateEmbeddedDocuments = async (type, updates) => {
     const coll = { Wall: scene.walls, AmbientLight: scene.lights }[type];
     for (const u of updates) { const { _id, ...rest } = u; await coll.get(_id).update(rest); }
@@ -184,8 +186,9 @@ export function install() {
   };
   g.canvas = {
     scene,
+    dimensions: { sceneRect: { x: 0, y: 0, width: 3000, height: 3000 } },
     grid: { size: 100, distance: 5 },
-    tokens: { controlled: [token], get: (id) => (id === "tok1" ? token : undefined) },
+    tokens: { controlled: [token], placeables: [token], get: (id) => (id === "tok1" ? token : undefined), releaseAll() {} },
     animatePan() {},
   };
   return { settings, rolls, shown, macroRuns, tileTriggers, scene, token, tokenActor };

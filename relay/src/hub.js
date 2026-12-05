@@ -16,6 +16,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
   let bridge = null; // { ws, info }
   const decksClients = new Map(); // clientId -> { ws, device }
   const pending = new Map(); // relayReqId -> { clientId, reqId, timer }
+  const pairRequests = new Map(); // pairId -> { ws, info, ip }
   let deckDoc = decks.load();
 
   const broadcast = (msg) => { for (const c of decksClients.values()) send(c.ws, msg); };
@@ -28,6 +29,8 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
     module: bridge?.info?.module ?? null,
   });
 
+  const pairList = () => [...pairRequests].map(([pairId, r]) => ({ pairId, user: r.info.user, world: r.info.world, system: r.info.system }));
+
   function replyError(ws, id, code, message) {
     send(ws, { kind: "res", id, ok: false, error: { code, message: message ?? code } });
   }
@@ -35,6 +38,22 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
   function handleRelayAction(client, msg) {
     const { id, action, params = {} } = msg;
     switch (action) {
+      case "relay.pairList":
+        return send(client.ws, { kind: "res", id, ok: true, data: pairList() });
+      case "relay.pairAnswer": {
+        const req = pairRequests.get(params.pairId);
+        if (!req) return replyError(client.ws, id, "NOT_FOUND", "That pairing request has expired");
+        pairRequests.delete(params.pairId);
+        if (params.allow) {
+          send(req.ws, { kind: "pair", ok: true, secret: auth.bridgeSecret() });
+          log.info?.(`[hub] pairing approved from ${client.device} for ${req.info.user} @ ${req.info.world}`);
+        } else {
+          send(req.ws, { kind: "pair", ok: false });
+          req.ws.close(4003, "pairing denied");
+        }
+        broadcast({ kind: "evt", topic: "pair.updated", data: pairList() });
+        return send(client.ws, { kind: "res", id, ok: true, data: { allowed: !!params.allow } });
+      }
       case "relay.info":
         return send(client.ws, { kind: "res", id, ok: true, data: { bridge: bridgeStatus(), decks: decksClients.size } });
       case "deck.get":
@@ -120,6 +139,20 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
         if (msg.kind !== "auth") return ws.close(4001, "auth required");
         if (msg.role === "bridge") {
           if (!isBridgeAddrOk(ip)) { send(ws, { kind: "auth", ok: false, error: "BRIDGE_NOT_LOCAL" }); return ws.close(4003, "bridge must be local"); }
+          if (msg.pair) {
+            // No secret yet: park the socket until someone approves it on a (PIN-authenticated) deck.
+            clearTimeout(authTimer);
+            if (pairRequests.size >= 3) return ws.close(4029, "too many pairing requests");
+            const pairId = crypto.randomUUID().slice(0, 8);
+            pairRequests.set(pairId, { ws, info: msg.info ?? {}, ip });
+            role = "pairing";
+            ws.once("close", () => { if (pairRequests.delete(pairId)) broadcast({ kind: "evt", topic: "pair.updated", data: pairList() }); });
+            setTimeout(() => { if (pairRequests.has(pairId)) ws.close(4008, "pairing timed out"); }, 10 * 60_000).unref?.();
+            send(ws, { kind: "auth", ok: false, pending: true, pairId });
+            log.info?.(`[hub] pairing request from ${msg.info?.user ?? "?"} @ ${msg.info?.world ?? "?"} — approve it on the deck`);
+            broadcast({ kind: "evt", topic: "pair.updated", data: pairList() });
+            return;
+          }
           if (!auth.verifyBridge(msg.secret)) { send(ws, { kind: "auth", ok: false, error: "BAD_SECRET" }); return ws.close(4003, "bad secret"); }
           role = "bridge";
           clearTimeout(authTimer);
@@ -135,7 +168,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
           clearTimeout(authTimer);
           client = { id: crypto.randomUUID().slice(0, 8), ws, device: s.device };
           decksClients.set(client.id, client);
-          send(ws, { kind: "auth", ok: true, role, protocol: PROTOCOL_VERSION, bridge: bridgeStatus(), deck: deckDoc });
+          send(ws, { kind: "auth", ok: true, role, protocol: PROTOCOL_VERSION, bridge: bridgeStatus(), deck: deckDoc, pairs: pairList() });
           return;
         }
         return ws.close(4001, "unknown role");

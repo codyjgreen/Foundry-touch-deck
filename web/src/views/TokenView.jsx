@@ -22,9 +22,53 @@ export function TokenView() {
             ))}
           </div>
         )}
-        {t ? <TokenPanel t={t} /> : <Empty>Select a token in Foundry (as GM) and it shows up here.</Empty>}
+        {t ? <TokenPanel t={t} /> : <TokenPicker />}
       </div>
       <CombatPanel />
+    </div>
+  );
+}
+
+const DISPO = { 1: "Friendly", 0: "Neutral", "-1": "Hostile", "-2": "Secret" };
+
+/** Choose a token from the viewed scene when nothing is selected in Foundry. */
+function TokenPicker() {
+  const [q, setQ] = useState("");
+  const toks = state.value.tokens ?? [];
+  if (!toks.length) return <Empty>No tokens on the viewed scene.</Empty>;
+  // Number duplicate names ("Skum #3") so identical minions are distinguishable.
+  const seen = {};
+  const total = toks.reduce((m, x) => ((m[x.name] = (m[x.name] ?? 0) + 1), m), {});
+  const named = toks.map((x) => ({ ...x, label: total[x.name] > 1 ? `${x.name} #${(seen[x.name] = (seen[x.name] ?? 0) + 1)}` : x.name }));
+  const filtered = named.filter((x) => !q || x.label.toLowerCase().includes(q.toLowerCase()));
+  const groups = [
+    ["Player characters", filtered.filter((x) => x.pc)],
+    ["Hostile", filtered.filter((x) => !x.pc && x.disposition === -1)],
+    ["Others", filtered.filter((x) => !x.pc && x.disposition !== -1)],
+  ].filter(([, list]) => list.length);
+  return (
+    <div>
+      <div class="flex items-center gap-3 mb-3">
+        <h2 class="text-lg font-semibold flex-1">Pick a token</h2>
+        <input class="inp !w-56" type="search" placeholder="Search tokens" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
+      </div>
+      <p class="text-sm text-slate-400 mb-4">Or select one on the Foundry canvas; it appears here automatically.</p>
+      {groups.map(([title, list]) => (
+        <Section key={title} title={`${title} (${list.length})`}>
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+            {list.map((x) => (
+              <button type="button" key={x.id} onClick={() => act("token.control", { tokenId: x.id, pan: true })}
+                class="press flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 p-1.5 text-left min-h-14">
+                <Img src={x.img} class="w-11 h-11 rounded-lg shrink-0" />
+                <span class="min-w-0">
+                  <span class="block text-sm font-semibold truncate">{x.label}</span>
+                  <span class="block text-xs text-slate-500">{x.hidden ? "Hidden · " : ""}{DISPO[x.disposition] ?? ""}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+        </Section>
+      ))}
     </div>
   );
 }
@@ -80,30 +124,10 @@ function TokenPanel({ t }) {
       <div class="flex flex-wrap gap-2 mb-5">
         <Btn tone="amber" onClick={openStatblock}>📜 Statblock</Btn>
         <Btn onClick={() => act("token.pan", { tokenId: t.tokenId })}>🎯 Pan to</Btn>
+        <Btn onClick={() => act("token.release", {})} title="Deselect in Foundry">✕ Release</Btn>
         <HpAdjust t={t} />
       </div>
 
-      {t.checks?.saves?.length > 0 && (
-        <Section title="Saving throws">
-          <div class="grid grid-cols-3 sm:grid-cols-6 gap-2">
-            {t.checks.saves.map((c) => <RollBtn key={c.key} c={c} onClick={() => roll("save", c.key, `${c.label} save`)} />)}
-          </div>
-        </Section>
-      )}
-      {t.checks?.abilities?.length > 0 && (
-        <Section title="Ability checks">
-          <div class="grid grid-cols-3 sm:grid-cols-6 gap-2">
-            {t.checks.abilities.map((c) => <RollBtn key={c.key} c={c} onClick={() => roll("ability", c.key, `${c.label} check`)} />)}
-          </div>
-        </Section>
-      )}
-      {t.checks?.other?.length > 0 && (
-        <Section title="Other">
-          <div class="flex flex-wrap gap-2">
-            {t.checks.other.map((c) => <RollBtn key={c.kind + c.key} c={c} wide onClick={() => roll(c.kind, c.key, c.label)} />)}
-          </div>
-        </Section>
-      )}
       {t.attacks?.length > 0 && (
         <Section title="Attacks & actions">
           <div class="grid sm:grid-cols-2 gap-2">
@@ -111,8 +135,8 @@ function TokenPanel({ t }) {
               <div key={a.id} class="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 p-2">
                 <Img src={a.img} class="w-11 h-11 rounded-lg shrink-0" />
                 <div class="flex-1 min-w-0">
-                  <div class="font-semibold truncate">{a.label}</div>
-                  {a.detail && <div class="text-xs text-slate-400 truncate">{a.detail}</div>}
+                  <div class="font-semibold leading-tight line-clamp-2">{a.label}</div>
+                  {a.detail && <div class="text-xs text-slate-400 leading-snug line-clamp-2">{a.detail}</div>}
                 </div>
                 {(a.parts ?? ["attack", "damage"]).map((p) => (
                   <Btn key={p} size="sm" tone={p.startsWith("attack") ? "red" : p === "use" ? "indigo" : "stone"} onClick={() => attack(a, p)}>
@@ -121,6 +145,39 @@ function TokenPanel({ t }) {
                 ))}
               </div>
             ))}
+          </div>
+        </Section>
+      )}
+
+      {(t.checks?.abilities?.length > 0 || t.checks?.saves?.length > 0) && (
+        <Section title={t.checks?.abilities?.length ? "Abilities · tap Check or Save" : "Saving throws"}>
+          <div class="grid grid-cols-3 sm:grid-cols-6 gap-2">
+            {(t.checks.abilities?.length ? t.checks.abilities : t.checks.saves).map((c) => {
+              const save = t.checks.saves?.find((x) => x.key === c.key);
+              const hasCheck = !!t.checks.abilities?.length;
+              return (
+                <div key={c.key} class="rounded-xl border border-slate-600 bg-slate-800 overflow-hidden flex flex-col">
+                  <div class="text-[11px] uppercase tracking-wide text-slate-400 text-center pt-1">{c.label}</div>
+                  {hasCheck && (
+                    <button type="button" onClick={() => roll("ability", c.key, `${c.label} check`)} class="press flex items-center justify-between px-2.5 min-h-11">
+                      <span class="text-xs text-slate-400">Check</span><span class="font-bold text-lg tabular-nums">{fmt(c.mod)}</span>
+                    </button>
+                  )}
+                  {save && (
+                    <button type="button" onClick={() => roll("save", save.key, `${save.label} save`)} class={`press flex items-center justify-between px-2.5 min-h-11 ${hasCheck ? "border-t border-slate-700 bg-slate-900/40" : ""}`}>
+                      <span class="text-xs text-slate-400">Save</span><span class="font-bold text-lg tabular-nums">{fmt(save.mod)}</span>
+                    </button>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </Section>
+      )}
+      {t.checks?.other?.length > 0 && (
+        <Section title="Other">
+          <div class="flex flex-wrap gap-2">
+            {t.checks.other.map((c) => <RollBtn key={c.kind + c.key} c={c} wide onClick={() => roll(c.kind, c.key, c.label)} />)}
           </div>
         </Section>
       )}
@@ -222,7 +279,7 @@ function RollBtn({ c, onClick, wide }) {
 function CombatPanel() {
   const c = state.value.combat;
   return (
-    <aside class="rounded-2xl border border-slate-800 bg-[#0f131a] p-3 h-fit lg:sticky lg:top-0">
+    <aside class="order-first lg:order-none rounded-2xl border border-slate-800 bg-[#0f131a] p-3 h-fit lg:sticky lg:top-0 min-w-0">
       <div class="flex items-center gap-2 mb-2">
         <h3 class="font-semibold flex-1">{c ? (c.started ? `Combat · Round ${c.round}` : "Combat (not started)") : "No combat"}</h3>
       </div>
@@ -236,9 +293,9 @@ function CombatPanel() {
         {c && <Btn size="sm" tone="slate" onClick={() => confirm("End combat?") && act("combat.end")}>End</Btn>}
       </div>
       {c?.combatants?.length ? (
-        <ol class="flex flex-col gap-1.5">
+        <ol class="flex lg:flex-col gap-1.5 overflow-x-auto no-scrollbar lg:overflow-visible">
           {c.combatants.map((x) => (
-            <li key={x.id}>
+            <li key={x.id} class="shrink-0 w-44 lg:w-auto">
               <button type="button" onClick={() => x.tokenId && act("token.control", { tokenId: x.tokenId, pan: true })}
                 class={`press w-full flex items-center gap-2 rounded-xl p-1.5 border text-left ${x.id === c.current ? "border-amber-400 bg-amber-500/10" : "border-slate-800"} ${x.defeated ? "opacity-40 line-through" : ""}`}>
                 <Img src={x.img} class="w-9 h-9 rounded-lg shrink-0" />

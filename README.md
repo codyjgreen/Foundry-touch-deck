@@ -24,16 +24,15 @@ The module runs **inside the GM's browser tab** and connects out to the relay on
    ```
    The relay prints the **deck URL**, a **PIN**, and the **bridge secret**. They're saved in `relay/data/config.json`.
    The first time, Windows Firewall asks whether to allow Node on **private networks**. Allow it, otherwise the iPad can't connect.
-3. **Install the module** in Foundry. Use either option:
-   - *Add-on Modules → Install Module → Manifest URL*: `https://github.com/<you>/foundry-touch-deck/releases/latest/download/module.json` (after you publish a release, see below). This works on The Forge and AMP.
-   - Or copy the `module/` folder to `Data/modules/foundry-touch-deck/`.
-4. In your world, enable **Foundry Touch Deck**. Then open *Configure Settings → Foundry Touch Deck* **on the GM computer** and set:
-   - Relay URL: `ws://127.0.0.1:30500/ws`
-   - Bridge secret: the value printed by the relay
+3. **Install the module** in Foundry. On the setup screen, go to *Add-on Modules → Install Module* and paste the **Manifest URL** the relay printed, for example `http://192.168.0.27:30500/module/module.json`. The relay serves the module itself, so you don't need GitHub, and Foundry's **Update** button keeps it current. This works for self-hosted and AMP servers that can reach the relay's computer. On The Forge, use a GitHub release instead (see below).
+4. Enable **Foundry Touch Deck** in your world and log in as GM **on the computer running the relay**.
+5. **Pair Foundry with the relay** (you only do this once per browser):
+   1. Open the deck on the iPad and enter the PIN.
+   2. Foundry asks to connect, and the deck shows **"Foundry wants to connect → Allow"**. Tap **Allow**.
 
-   These settings are stored only in that browser, so players never see the secret.
-5. Chrome shows *"… wants to access other apps and services on this device"*. Click **Allow**. You'll see "Touch Deck relay connected."
-6. On the iPad, open the deck URL in Safari and enter the PIN. Then tap **Share → Add to Home Screen** to get a full-screen app.
+   The secret is stored only in that GM browser, so players never see it. You can paste the bridge secret into *Configure Settings → Foundry Touch Deck* instead if you prefer. If the relay is reset, Foundry simply asks to pair again.
+6. If Chrome shows *"… wants to access other apps and services on this device"*, click **Allow**. Firefox doesn't ask.
+7. On the iPad, tap **Share → Add to Home Screen** to get a full-screen app.
 
 You can try the deck without Foundry: run `npm start` in one terminal and `npm run demo` in another. The demo connects the real module code to a fake world.
 
@@ -42,9 +41,10 @@ You can try the deck without Foundry: run `npm start` in one terminal and `npm r
 | Tab | What it does |
 |---|---|
 | **Deck** | Pages of custom buttons with an emoji or image icon, a color and an action. Tap **Edit** to add, remove, reorder or test buttons. You can also edit the **pinned hotbar** that shows on every tab. Layouts are stored on the relay and shared by every device. |
-| **Token** | Shows the GM's selected token(s): portrait, HP bar, AC, defenses, resources, conditions, and damage/heal buttons. It has buttons for saves, ability checks, skills, initiative and attacks (Hit / Dmg / Crit; PF2e shows each multiple-attack-penalty step). The **Statblock** drawer shows the full monster with traits, actions, spells and lore; tapping an inline roll in it rolls in Foundry. The live **combat tracker** is alongside. |
-| **Scene** | **Doors:** the doors nearest the selected token, with Open / Closed / Locked, secret-door reveal, and Close/Lock all. **Lights:** darkness slider and presets, Tagger light groups, each light individually, all on or off. **Audio:** playlists, tracks, ambient sounds, stop all. **Triggers:** Monk's Active Tiles and Region behavior toggles. **Scenes:** view or activate a scene. |
-| **Journals** | Search titles and page text, read pages with clean formatting, follow links between journals, and **Show to players**. |
+| **Token** | If nothing is selected, a **token picker** lists PCs, hostiles and others on the scene, with search and numbered duplicates like "Skum #3". Otherwise it shows the GM's selected token(s): portrait, HP bar, AC, defenses, resources, conditions, and damage/heal buttons. It has buttons for saves, ability checks, skills, initiative and attacks (Hit / Dmg / Crit; PF2e shows each multiple-attack-penalty step). The **Statblock** drawer shows the full monster with traits, actions, spells and lore; tapping an inline roll in it rolls in Foundry. The live **combat tracker** is alongside. |
+| **Scene** | **Doors:** the doors nearest the selected token, with Open / Closed / Locked, secret-door reveal, and Close/Lock all. **Lights:** darkness slider and presets, Tagger light groups, **automatic area groups** (the lights near each map note, e.g. "J13. Coral Maze", toggle together), and every light sorted by distance from the selected token, with search. **Audio:** playlists, tracks, ambient sounds, stop all. **Triggers:** Monk's Active Tiles and Region behavior toggles. **Scenes:** view or activate a scene. |
+| **Journals** | **On this scene** lists the map's room notes; tap one to read it, or ⌖ to pan the GM view there. You can also search titles and page text, read pages with clean formatting (with a page picker for long chapters), follow links between journals, and **Show to players**. |
+| **⚡ All macros** | Every world macro, searchable; one tap runs it. You don't need to set up deck buttons first. |
 
 The header sets the **roll mode** (Dis / Normal / Adv) and **who sees the roll** (Public / GM / Blind / Self). Adv/Dis resets after each roll unless you switch it to **Keep**.
 
@@ -73,7 +73,12 @@ npm test           # relay unit tests + end-to-end tests against a fake Foundry
 npm run dev:web    # Vite dev server with hot reload (proxies to a relay on :30500)
 npm run demo       # fake Foundry world connected to your relay
 npm run package:module -- <owner>/<repo>   # dist/module.zip + module.json for a GitHub release
+scripts/deploy-module.sh <Data/modules/foundry-touch-deck> [owner:group]   # copy into a local server
 ```
+For a self-hosted or AMP server on the same machine, `deploy-module.sh` copies the module into place (using `sudo` when the folder belongs to another user). Afterwards press F5 in the Foundry tab. For example, with AMP:
+`scripts/deploy-module.sh /home/amp/.ampdata/instances/<INSTANCE>/foundry-vtt/data/Data/modules/foundry-touch-deck amp:amp`
+
+Open `http://<relay>:30500/preview.html` to see the deck at iPad landscape, iPad portrait and phone sizes at once. Add `?only=phone` to show a single size.
 
 Layout: `module/` (Foundry module), `relay/` (Express + ws), `web/` (Preact + Tailwind; builds into `relay/public`), `test/` (fake Foundry + end-to-end tests), `docs/PROTOCOL.md`.
 

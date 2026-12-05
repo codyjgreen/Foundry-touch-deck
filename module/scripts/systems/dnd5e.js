@@ -92,11 +92,13 @@ export class Dnd5eAdapter extends BaseAdapter {
         const toHit = a.labels?.toHit ?? (isAttack ? "" : "");
         const dmg = (a.labels?.damage ?? []).map((d) => d.formula ?? d.label).filter(Boolean).join(" + ");
         const save = a.type === "save" && a.save?.dc?.value ? `DC ${a.save.dc.value} ${[...(a.save.ability ?? [])].map((k) => abilityLabel(k)).join("/")}` : "";
+        // Item name stays the title; the activity name (e.g. "Attack: 2d8 Piercing") goes in the detail line.
+        const variant = activities.length > 1 ? String(a.name || a.type).replace(/^(Attack|Save|Damage|Utility|Cast)[:\s-]*/i, "").replace(/\s*Damage$/i, "") : "";
         out.push({
           id: `${item.id}:${a.id}`,
-          label: activities.length > 1 ? `${item.name} — ${a.name || a.type}` : item.name,
+          label: item.name,
           img: absUrl(item.img),
-          detail: [toHit && `${toHit} to hit`, save, dmg].filter(Boolean).join(" · "),
+          detail: [variant, toHit && `${toHit} to hit`, save, dmg].filter(Boolean).join(" · "),
           parts: isAttack ? ["attack", "damage", "crit"] : hasDamage ? ["use", "damage"] : ["use"],
           sort: isAttack ? 0 : item.type === "weapon" ? 1 : item.type === "spell" ? 3 : 2,
         });

@@ -64,8 +64,8 @@ function Doors() {
               <div key={d.id} class="rounded-xl border border-slate-700 bg-slate-900 p-2.5">
                 <div class="flex items-center gap-2 mb-2">
                   <span class="text-lg">{d.type === "secret" ? "🕵️" : "🚪"}</span>
-                  <button type="button" class="flex-1 text-left truncate font-semibold" onClick={() => act("canvas.pan", { x: d.x, y: d.y })}>
-                    {d.label}
+                  <button type="button" class="flex-1 text-left truncate font-semibold" title="Pan the GM view to this door" onClick={() => act("canvas.pan", { x: d.x, y: d.y })}>
+                    {d.label} <span class="text-slate-500 text-xs">⌖</span>
                   </button>
                   {d.dist != null && <span class="text-xs text-slate-400 tabular-nums">{d.dist} {s.scene.gridUnits ?? "ft"}</span>}
                 </div>
@@ -99,33 +99,69 @@ function Lights() {
           ))}
         </div>
       </Section>
-      <Section title="Groups" right={<>
+      <Section title="Light groups" right={<>
         <Btn size="sm" tone="amber" onClick={() => act("light.all", { on: true })}>All on</Btn>
-        <Btn size="sm" onClick={() => act("light.all", { on: false })}>Snuff all</Btn>
+        <Btn size="sm" onClick={() => confirm("Turn off every light on this scene?") && act("light.all", { on: false })}>Snuff all</Btn>
       </>}>
-        {s.lightGroups.length === 0 ? (
-          <div class="text-sm text-slate-500">Tag lights with Tagger (or set a group in the light's Touch Deck field) to get one-tap groups like “Torchlight” or “Alarm”.</div>
-        ) : (
-          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-            {s.lightGroups.map((g) => (
-              <Btn key={g.name} size="lg" tone={g.on === true ? "amber" : g.on === "mixed" ? "stone" : "slate"}
-                onClick={() => act("light.group", { group: g.name, on: "toggle" })}>
-                {g.on === true ? "💡" : g.on === "mixed" ? "◐" : "🌑"} {g.name} <span class="text-xs opacity-70">({g.count})</span>
-              </Btn>
-            ))}
-          </div>
-        )}
+        <GroupGrid groups={s.lightGroups.filter((g) => g.kind !== "area")}
+          empty="Tag lights with Tagger (or the light's “Touch Deck group” field) for groups like “Torchlight” or “Alarm”." />
       </Section>
-      <Section title={`Individual lights (${s.lights.length})`}>
-        <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
-          {s.lights.map((l) => (
-            <Btn key={l.id} tone={l.on ? "amber" : "slate"} onClick={() => act("light.toggle", { lightId: l.id })}>
-              <span class="truncate block">{l.on ? "💡" : "🌑"} {l.label}</span>
-            </Btn>
-          ))}
-        </div>
-      </Section>
+      {s.lightGroups.some((g) => g.kind === "area") && (
+        <Section title="Areas · from your map notes">
+          <GroupGrid groups={s.lightGroups.filter((g) => g.kind === "area")} />
+        </Section>
+      )}
+      <LightList />
     </div>
+  );
+}
+
+function GroupGrid({ groups, empty }) {
+  if (!groups.length) return empty ? <div class="text-sm text-slate-500">{empty}</div> : null;
+  return (
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+      {groups.map((g) => (
+        <button type="button" key={g.kind + g.name} onClick={() => act("light.group", { group: g.name, kind: g.kind, on: "toggle" })}
+          class={`press rounded-xl border-2 px-3 py-2 min-h-14 text-left ${g.on === true ? "border-amber-400 bg-amber-800/50" : g.on === "mixed" ? "border-amber-700 bg-stone-800" : "border-slate-700 bg-slate-900"}`}>
+          <span class="block font-semibold text-sm leading-tight line-clamp-2">{g.on === true ? "💡" : g.on === "mixed" ? "◐" : "🌑"} {g.name}</span>
+          <span class="text-xs text-slate-400">{g.count} light{g.count === 1 ? "" : "s"}{g.on === "mixed" ? " · some on" : ""}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** Hundreds of lights are normal on real maps: show the nearest first, with search and paging. */
+function LightList() {
+  const s = state.value;
+  const [q, setQ] = useState("");
+  const [show, setShow] = useState("all"); // all | on | off
+  const [limit, setLimit] = useState(24);
+  const hasSel = s.selected.length > 0;
+  let list = s.lights.filter((l) => (show === "all" || (show === "on") === l.on) && (!q || `${l.label} ${l.tags.join(" ")}`.toLowerCase().includes(q.toLowerCase())));
+  list = hasSel ? [...list].sort((a, b) => (a.dist ?? 1e9) - (b.dist ?? 1e9)) : [...list].sort((a, b) => a.label.localeCompare(b.label));
+  const onCount = s.lights.filter((l) => l.on).length;
+  return (
+    <Section title={`Lights (${onCount} on / ${s.lights.length})`}>
+      <div class="flex flex-wrap gap-2 mb-3 items-center">
+        <input class="inp !w-60" type="search" placeholder="Search lights or areas" value={q} onInput={(e) => { setQ(e.currentTarget.value); setLimit(24); }} />
+        <Segmented value={show} onChange={setShow} options={[{ value: "all", label: "All" }, { value: "on", label: "On" }, { value: "off", label: "Off" }]} />
+        <span class="text-xs text-slate-500">{hasSel ? "Nearest to selected token first" : "Select a token to sort by distance"}</span>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
+        {list.slice(0, limit).map((l) => (
+          <div key={l.id} class={`flex rounded-xl border ${l.on ? "border-amber-500/70 bg-amber-900/30" : "border-slate-700 bg-slate-900"}`}>
+            <button type="button" class="press flex-1 min-w-0 text-left px-3 py-2 min-h-12" onClick={() => act("light.toggle", { lightId: l.id })}>
+              <span class="block truncate text-sm font-semibold">{l.on ? "💡" : "🌑"} {l.label}</span>
+              {l.dist != null && <span class="text-xs text-slate-400">{l.dist} {s.scene.gridUnits ?? "ft"}</span>}
+            </button>
+            <button type="button" class="press px-3 text-slate-400 border-l border-slate-700/70" title="Pan to light" onClick={() => act("canvas.pan", { x: l.x, y: l.y })}>⌖</button>
+          </div>
+        ))}
+      </div>
+      {list.length > limit && <Btn class="mt-3 w-full" onClick={() => setLimit(limit + 48)}>Show more ({list.length - limit} left)</Btn>}
+      {!list.length && <div class="text-sm text-slate-500">No lights match.</div>}
+    </Section>
   );
 }
 
@@ -222,9 +258,13 @@ function Triggers() {
 
 function Scenes() {
   const s = state.value;
+  const [q, setQ] = useState("");
+  const list = s.scenes.filter((sc) => !q || sc.name.toLowerCase().includes(q.toLowerCase()));
   return (
+    <div>
+    <input class="inp !w-72 mb-3" type="search" placeholder={`Search ${s.scenes.length} scenes`} value={q} onInput={(e) => setQ(e.currentTarget.value)} />
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
-      {s.scenes.map((sc) => (
+      {list.map((sc) => (
         <div key={sc.id} class={`rounded-xl overflow-hidden border-2 ${sc.active ? "border-amber-400" : sc.viewed ? "border-sky-500" : "border-slate-700"} bg-slate-900`}>
           <Img src={sc.thumb} class="w-full aspect-video" />
           <div class="p-2">
@@ -237,6 +277,7 @@ function Scenes() {
           </div>
         </div>
       ))}
+    </div>
     </div>
   );
 }

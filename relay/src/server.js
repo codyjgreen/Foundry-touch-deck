@@ -9,6 +9,7 @@ import { createAuth } from "./auth.js";
 import { createHub } from "./hub.js";
 import { isLoopback, isPrivate, lanAddresses } from "./net.js";
 import { loadDecks, saveDecks } from "./decks.js";
+import { mountModuleDist } from "./module-dist.js";
 
 const cfg = loadConfig();
 const auth = createAuth(cfg);
@@ -31,17 +32,17 @@ app.post("/api/login", (req, res) => {
   if (!r.ok) return res.status(r.error === "THROTTLED" ? 429 : 401).json(r);
   res.json(r);
 });
+mountModuleDist(app);
 app.get("/api/health", (_req, res) => res.json({ ok: true, ...hub.status() }));
 
 const PUBLIC = path.join(ROOT, "public");
-if (fs.existsSync(path.join(PUBLIC, "index.html"))) {
-  app.use(express.static(PUBLIC, { index: "index.html", maxAge: "1h", setHeaders(res, file) {
-    if (file.endsWith("index.html") || file.endsWith(".webmanifest")) res.setHeader("Cache-Control", "no-cache");
-  } }));
-  app.get(/^\/(?!api\/).*/, (_req, res) => res.sendFile(path.join(PUBLIC, "index.html")));
-} else {
-  app.get("/", (_req, res) => res.type("text").send("Web app not built yet. Run `npm run build` in the repo root."));
-}
+const INDEX = path.join(PUBLIC, "index.html");
+// Checked per request so `npm run build` works while the relay is running.
+app.use(express.static(PUBLIC, { index: false, maxAge: "1h" }));
+app.get(/^\/(?!api\/|module\/).*/, (_req, res) => {
+  if (!fs.existsSync(INDEX)) return res.status(503).type("text").send("Web app not built yet. Run `npm run build` in the repo root.");
+  res.set("Cache-Control", "no-cache").sendFile("index.html", { root: PUBLIC }, (err) => err && !res.headersSent && res.status(503).end());
+});
 
 const server = http.createServer(app);
 const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 2_000_000 });
@@ -63,5 +64,6 @@ server.listen(cfg.port, cfg.host, () => {
   console.log(`  Deck PIN:                   ${cfg.pin}`);
   console.log(`  Foundry module settings →   Relay URL: ws://127.0.0.1:${cfg.port}/ws`);
   console.log(`                              Bridge secret: ${cfg.bridgeSecret}`);
+  console.log(`  Install module (Manifest URL): ${(urls[0] ?? `http://localhost:${cfg.port}`)}/module/module.json`);
   console.log(`  Config file:                ${cfg.configFile}\n`);
 });

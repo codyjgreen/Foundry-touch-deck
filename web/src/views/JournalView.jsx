@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "preact/hooks";
-import { act, bridge, journalTarget, consumeRollPrefs, toast } from "../store.js";
+import { act, bridge, journalTarget, consumeRollPrefs, toast, state } from "../store.js";
 import { request } from "../net/socket.js";
 import { Btn, Empty, FoundryHtml, Img } from "../components/ui.jsx";
 
@@ -9,6 +9,11 @@ export function JournalView() {
   const [page, setPage] = useState(null);
   const [loading, setLoading] = useState(false);
   const [showList, setShowList] = useState(true);
+  const [notes, setNotes] = useState([]);
+  const sceneId = state.value.scene?.id;
+  useEffect(() => {
+    request("journal.sceneNotes").then(setNotes).catch(() => setNotes([]));
+  }, [sceneId, bridge.value.online]);
   const debounce = useRef();
   const readerRef = useRef();
 
@@ -47,6 +52,24 @@ export function JournalView() {
             <input class="inp" type="search" placeholder="Search journals & pages…" value={query} onInput={(e) => setQuery(e.currentTarget.value)} />
           </div>
           <div class="scroll-y flex-1 p-2">
+            {!query && notes.length > 0 && (
+              <div class="mb-3">
+                <div class="text-xs uppercase tracking-wider text-slate-400 font-semibold px-1 mb-1.5">📍 On this scene · {state.value.scene?.name}</div>
+                <div class="flex flex-col gap-1">
+                  {notes.map((n) => (
+                    <div key={n.uuid + n.x} class="flex items-stretch">
+                      <button type="button" onClick={() => open(n.uuid)}
+                        class={`press flex-1 min-w-0 text-left text-sm px-3 py-2 rounded-l-lg border ${page?.uuid === n.uuid ? "border-amber-400 bg-amber-500/10" : "border-slate-800 bg-slate-900"}`}>
+                        <span class="block truncate">{n.label}</span>
+                      </button>
+                      <button type="button" title="Pan the GM view here" onClick={() => act("canvas.pan", { x: n.x, y: n.y })}
+                        class="press px-3 rounded-r-lg border border-l-0 border-slate-800 bg-slate-900 text-slate-400">⌖</button>
+                    </div>
+                  ))}
+                </div>
+                <div class="text-xs uppercase tracking-wider text-slate-400 font-semibold px-1 mt-4 mb-1.5">All journals</div>
+              </div>
+            )}
             {results == null ? <Empty>Loading…</Empty> : results.length === 0 ? <Empty>No matches.</Empty> : results.map((j) => (
               <div key={j.uuid} class="mb-2">
                 <button type="button" onClick={() => open(j.uuid)}
@@ -80,7 +103,16 @@ export function JournalView() {
             </div>
             <div class="text-sm text-slate-400">{page.entryName}</div>
             <h1 class="text-3xl font-bold text-amber-300 font-serif mb-3">{page.name}</h1>
-            {page.pages?.length > 1 && (
+            {page.pages?.length > 12 && (
+              <div class="flex items-center gap-2 mb-4">
+                <Btn size="sm" disabled={page.pages[0].uuid === page.uuid} onClick={() => open(page.pages[page.pages.findIndex((p) => p.uuid === page.uuid) - 1].uuid)}>◀</Btn>
+                <select class="inp flex-1" value={page.uuid} onChange={(e) => open(e.currentTarget.value)}>
+                  {page.pages.map((p, i) => <option key={p.uuid} value={p.uuid}>{i + 1}. {p.name}</option>)}
+                </select>
+                <Btn size="sm" disabled={page.pages.at(-1).uuid === page.uuid} onClick={() => open(page.pages[page.pages.findIndex((p) => p.uuid === page.uuid) + 1].uuid)}>▶</Btn>
+              </div>
+            )}
+            {page.pages?.length > 1 && page.pages.length <= 12 && (
               <div class="flex gap-1.5 overflow-x-auto mb-4 pb-1">
                 {page.pages.map((p) => (
                   <button type="button" key={p.uuid} onClick={() => open(p.uuid)}

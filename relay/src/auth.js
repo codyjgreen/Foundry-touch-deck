@@ -46,5 +46,6 @@ export function createAuth({ pin, bridgeSecret, sessionKey, sessionDays }) {
       } catch { return null; }
     },
     verifyBridge(secret) { return safeEqual(secret ?? "", bridgeSecret); },
+    bridgeSecret: () => bridgeSecret,
   };
 }

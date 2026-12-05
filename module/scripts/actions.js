@@ -7,6 +7,17 @@ import { docsWithTag, triggerTile, playEffect, stopEffects, requestGroupRoll } f
 
 const STATE_TO_DS = { closed: 0, open: 1, locked: 2 };
 
+// Plain-text cache for journal search (big worlds have thousands of pages).
+const textCache = new Map();
+function pageText(p) {
+  const content = p.text?.content;
+  if (!content) return "";
+  const key = `${p.uuid}@${p._stats?.modifiedTime ?? content.length}`;
+  let t = textCache.get(key);
+  if (t === undefined) { t = stripHtml(content).toLowerCase(); textCache.set(key, t); }
+  return t;
+}
+
 class ActionError extends Error {
   constructor(code, message) { super(message ?? code); this.code = code; }
 }
@@ -41,6 +52,7 @@ export const ACTIONS = {
     if (pan) canvas.animatePan({ x: t.center.x, y: t.center.y, duration: 400 });
     return { ok: true };
   },
+  "token.release": () => { canvas.tokens.releaseAll(); return { ok: true }; },
   "token.pan": (p) => { const t = tokenFrom(p); canvas.animatePan({ x: t.center.x, y: t.center.y, duration: 400 }); return { ok: true }; },
   "canvas.pan": ({ x, y, scale }) => { canvas.animatePan({ x: Number(x), y: Number(y), scale, duration: 400 }); return { ok: true }; },
   "document.open": async ({ uuid }) => {
@@ -137,9 +149,13 @@ export const ACTIONS = {
     await l.update({ hidden: !next });
     return { on: next };
   },
-  "light.group": async ({ group, on }) => {
+  "light.group": async ({ group, on, kind }) => {
     const scene = sceneOrThrow();
-    const lights = docsWithTag(need(group, "group"), scene.lights.contents);
+    need(group, "group");
+    // kind "area" = lights whose nearest map note is `group` (no tagging needed).
+    const lights = kind === "area"
+      ? (() => { const ids = new Set(build(["lights"]).lights.filter((l) => l.area === group).map((l) => l.id)); return scene.lights.filter((l) => ids.has(l.id)); })()
+      : docsWithTag(group, scene.lights.contents);
     if (!lights.length) throw new ActionError("NOT_FOUND", `No lights in group "${group}"`);
     const anyOn = lights.some((l) => !l.hidden);
     const next = on === "toggle" || on == null ? !anyOn : !!on;
@@ -222,13 +238,28 @@ export const ACTIONS = {
     const out = [];
     for (const j of game.journal.contents) {
       const nameHit = !q || j.name.toLowerCase().includes(q);
-      const pages = q ? j.pages.filter((p) => p.name.toLowerCase().includes(q) || (p.type === "text" && stripHtml(p.text?.content).toLowerCase().includes(q))) : [];
+      const pages = q ? j.pages.filter((p) => p.name.toLowerCase().includes(q) || pageText(p).includes(q)) : [];
       if (nameHit || pages.length) {
         out.push({ uuid: j.uuid, name: j.name, folder: j.folder?.name ?? null, pages: pages.slice(0, 8).map((p) => ({ uuid: p.uuid, name: p.name })), score: nameHit ? 0 : 1 });
       }
     }
     out.sort((a, b) => a.score - b.score || (a.folder ?? "").localeCompare(b.folder ?? "") || a.name.localeCompare(b.name));
     return out.slice(0, Math.min(Number(limit) || 60, 200));
+  },
+  /** Map pins on the viewed scene that link to journals ("J13. Coral Maze" -> its page). */
+  "journal.sceneNotes": () => {
+    const scene = canvas?.scene;
+    if (!scene) return [];
+    return scene.notes.contents
+      .map((n) => {
+        const entry = game.journal.get(n.entryId);
+        const page = n.pageId ? entry?.pages.get(n.pageId) : null;
+        const target = page ?? entry;
+        if (!target) return null;
+        return { label: (n.text || target.name || "").trim(), uuid: target.uuid, x: n.x, y: n.y };
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
   },
   "journal.page": async ({ uuid }) => {
     let doc = await fromUuid(need(uuid, "uuid"));
@@ -240,7 +271,7 @@ export const ACTIONS = {
     return {
       uuid: doc.uuid, name: doc.name, type: doc.type,
       entryUuid: entry.uuid, entryName: entry.name,
-      html: doc.type === "text" ? await enrich(doc.text?.content, { relativeTo: doc }) : "",
+      html: doc.text?.content ? await enrich(doc.text.content, { relativeTo: doc }) : "",
       src: absUrl(doc.src), rawSrc: doc.src, caption: doc.image?.caption ?? null,
       pages: sorted.map((p) => ({ uuid: p.uuid, name: p.name })),
     };

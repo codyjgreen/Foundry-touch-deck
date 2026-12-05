@@ -6,6 +6,7 @@ export const loginError = signal(null);
 export const bridge = signal({ online: false });
 export const state = signal(emptyState());
 export const deck = signal(null);
+export const pairs = signal([]); // pending Foundry pairing requests
 export const toasts = signal([]);
 export const tab = signal(localStorage.getItem("ftd.tab") ?? "deck");
 export const journalTarget = signal(null); // { entryId, pageId } to open in Journals tab
@@ -28,7 +29,7 @@ export function setTab(t) { tab.value = t; localStorage.setItem("ftd.tab", t); }
 function emptyState() {
   return {
     world: null, system: null, capabilities: {},
-    scene: null, scenes: [], selected: [], combat: null,
+    scene: null, scenes: [], tokens: [], selected: [], combat: null,
     doors: [], lights: [], lightGroups: [], sounds: [], playlists: [],
     tiles: [], regions: [], macros: [],
   };
@@ -65,6 +66,7 @@ export function start() {
   on("hello", (m) => {
     bridge.value = m.bridge;
     deck.value = m.deck;
+    pairs.value = m.pairs ?? [];
     if (m.bridge?.online) refreshState(); else state.value = emptyState();
   });
   on("bridge.status", (b) => {
@@ -76,6 +78,7 @@ export function start() {
   on("state.full", (s) => { state.value = { ...emptyState(), ...s }; });
   on("state.patch", (patch) => { state.value = { ...state.value, ...patch }; });
   on("deck.updated", (d) => { deck.value = d; });
+  on("pair.updated", (list) => { pairs.value = list; });
   on("notify", (n) => toast(n.text, n.kind ?? "info"));
   connect((s, err) => { conn.value = s; if (err) loginError.value = err; });
 }

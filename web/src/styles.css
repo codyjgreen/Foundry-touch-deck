@@ -44,3 +44,4 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 
 .inp { background: #0f172a; border: 1px solid #334155; border-radius: .75rem; padding: .7rem .9rem; min-height: 3rem; color: #e5e7eb; width: 100%; font-size: 16px; /* 16px stops iOS focus-zoom */ }
 .inp:focus { outline: 2px solid #f59e0b; outline-offset: 1px; }
+.no-scrollbar { scrollbar-width: none; } .no-scrollbar::-webkit-scrollbar { display: none; }

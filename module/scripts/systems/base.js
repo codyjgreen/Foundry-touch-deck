@@ -60,9 +60,12 @@ export class BaseAdapter {
   resources() { return []; }
   conditions(actor) {
     const out = [];
+    const effects = [...(actor.appliedEffects ?? actor.effects ?? [])];
     for (const id of actor.statuses ?? []) {
+      const fx = effects.find((e) => e.statuses?.has?.(id));
       const se = CONFIG.statusEffects.find((s) => s.id === id);
-      out.push({ id, label: loc(se?.name ?? se?.label ?? id) });
+      const raw = fx?.name || loc(se?.name ?? se?.label) || id;
+      out.push({ id, label: raw === id ? id.replace(/(^|[-_ ])(\w)/g, (_, sp, c) => (sp ? " " : "") + c.toUpperCase()) : raw });
     }
     return out;
   }

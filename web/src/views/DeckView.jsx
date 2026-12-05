@@ -13,7 +13,8 @@ export function DeckView() {
   const [editing, setEditing] = useState(false);
   const [edit, setEdit] = useState(null); // { where: "page"|"hotbar", button }
   if (!doc) return <Empty>Loading deck…</Empty>;
-  const page = doc.pages.find((p) => p.id === pageId) ?? doc.pages[0];
+  const macrosPage = pageId === "__macros";
+  const page = macrosPage ? null : doc.pages.find((p) => p.id === pageId) ?? doc.pages[0];
   const selectPage = (id) => { setPageId(id); localStorage.setItem("ftd.page", id); };
 
   async function save(next) {
@@ -42,6 +43,10 @@ export function DeckView() {
             {p.name}
           </button>
         ))}
+        <button type="button" onClick={() => selectPage("__macros")}
+          class={`press shrink-0 rounded-xl px-4 min-h-11 font-semibold border ${macrosPage ? "bg-amber-500 text-black border-amber-300" : "bg-slate-900 border-slate-700 text-slate-300"}`}>
+          ⚡ All macros
+        </button>
         {editing && <Btn size="sm" onClick={addPage}>+ Page</Btn>}
         <div class="flex-1" />
         <Btn size="sm" tone={editing ? "amber" : "slate"} onClick={() => setEditing(!editing)}>{editing ? "Done" : "Edit"}</Btn>
@@ -59,7 +64,7 @@ export function DeckView() {
         </div>
       )}
 
-      {page ? (
+      {macrosPage ? <MacroGrid /> : page ? (
         <div class="grid gap-3" style={{ gridTemplateColumns: `repeat(${colsFor(page.columns)}, minmax(0, 1fr))`, maxWidth: `${colsFor(page.columns) * 190}px` }}>
           {page.buttons.map((b) => (
             <DeckButton key={b.id} button={b} editing={editing} onEdit={(button) => setEdit({ where: "page", button })} />
@@ -112,6 +117,27 @@ export function DeckView() {
   );
 }
 
+/** Every world macro, searchable, one tap to run (no deck setup needed). */
+function MacroGrid() {
+  const [q, setQ] = useState("");
+  const macros = (state.value.macros ?? []).filter((m) => !q || m.name.toLowerCase().includes(q.toLowerCase()));
+  return (
+    <div>
+      <input class="inp !w-72 mb-3" type="search" placeholder={`Search ${state.value.macros?.length ?? 0} macros`} value={q} onInput={(e) => setQ(e.currentTarget.value)} />
+      <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2">
+        {macros.map((m) => (
+          <button type="button" key={m.id} onClick={() => act("macro.execute", { id: m.id }, { success: m.name })}
+            class="press flex flex-col items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 p-2 min-h-24 text-center">
+            {m.img ? <img src={m.img} alt="" class="w-10 h-10 object-contain" loading="lazy" /> : <span class="text-3xl">⚡</span>}
+            <span class="text-xs font-semibold leading-tight line-clamp-2">{m.name}</span>
+          </button>
+        ))}
+      </div>
+      {!macros.length && <Empty>No macros match.</Empty>}
+    </div>
+  );
+}
+
 // Fewer columns on narrow screens (phones, split view) regardless of page setting.
 function colsFor(n) {
   const w = window.innerWidth;
@@ -124,6 +150,7 @@ function ButtonEditor({ edit, onClose, onSave, onDelete, onMove }) {
   const [b, setB] = useState(null);
   const [paramsText, setParamsText] = useState("");
   const [err, setErr] = useState(null);
+  const [pickQ, setPickQ] = useState("");
   const open = !!edit;
   if (open && (!b || b.id !== edit.button.id)) {
     setB(edit.button);
@@ -142,7 +169,7 @@ function ButtonEditor({ edit, onClose, onSave, onDelete, onMove }) {
     playlist: s.playlists?.map((p) => ({ label: p.name, apply: () => setParams({ ...parsed(), name: p.name, playlistId: p.id }) })),
     tile: s.tiles?.map((t) => ({ label: t.label, icon: t.img, apply: () => setParams({ ...parsed(), tileId: t.id }) })),
   };
-  const options = entry?.picker ? pickers[entry.picker] ?? [] : [];
+  const options = (entry?.picker ? pickers[entry.picker] ?? [] : []).filter((o) => !pickQ || o.label.toLowerCase().includes(pickQ.toLowerCase()));
 
   return (
     <Drawer open={open} onClose={onClose} title={edit.button._new ? "New button" : "Edit button"}>
@@ -167,8 +194,9 @@ function ButtonEditor({ edit, onClose, onSave, onDelete, onMove }) {
             {!entry && <option value={b.action}>{b.action} (custom)</option>}
           </select>
         </Field>
-        {options.length > 0 && (
+        {entry?.picker && (
           <Field label={`Pick ${entry.picker}`}>
+            <input class="inp mb-2" type="search" placeholder={`Search ${entry.picker}s`} value={pickQ} onInput={(e) => setPickQ(e.currentTarget.value)} />
             <div class="flex flex-wrap gap-2 max-h-48 scroll-y">
               {options.map((o, i) => <Btn size="sm" key={i} onClick={o.apply}>{o.label}</Btn>)}
             </div>

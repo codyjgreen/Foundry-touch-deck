@@ -8,6 +8,8 @@ All traffic is JSON over one WebSocket at `/ws`. Every message has the envelope 
 | Bridge (Foundry module) | `{kind:"auth", role:"bridge", secret, info:{user, world, system, foundry, module}}` | `{kind:"auth", ok, role, protocol}` |
 | Deck | `{kind:"auth", role:"deck", session}` (session comes from `POST /api/login {pin, device}`) | `{kind:"auth", ok, bridge:{online,…}, deck:<layout>}` |
 
+**Pairing.** A bridge with no secret sends `{kind:"auth", role:"bridge", pair:true, info}`. The relay replies `{kind:"auth", ok:false, pending:true, pairId}` and broadcasts `pair.updated` to decks. A deck answers with `relay.pairAnswer {pairId, allow}`. On approval the relay sends the bridge `{kind:"pair", ok:true, secret}`; the bridge stores the secret and reconnects. Pairing requests expire after 10 minutes, and at most 3 can be pending.
+
 Close codes: `4001` means auth is missing or invalid, `4003` means the credentials or address were rejected, and `4000` means another bridge replaced this one.
 
 ## Requests and responses
@@ -25,9 +27,10 @@ Response: `{kind:"res", id, ok:true, data}` or `{kind:"res", id, ok:false, error
 | `state.patch` | Partial state: only the top-level keys that changed, batched over 80 ms |
 | `bridge.status` | `{online, world, user, system, …}` (sent by the relay) |
 | `deck.updated` | Deck layout saved from another device (sent by the relay) |
+| `pair.updated` | Pending pairing requests `[{pairId, user, world, system}]` (sent by the relay) |
 | `notify` | `{text, kind}` toast |
 
-State keys: `world, system, foundry, capabilities, scene, scenes, selected, combat, doors, lights, lightGroups, sounds, playlists, tiles, regions, macros`.
+State keys: `world, system, foundry, capabilities, scene, scenes, tokens, selected, combat, doors, lights, lightGroups, sounds, playlists, tiles, regions, macros`.
 
 ## Actions
 `mode` is `normal|adv|dis`. `rollMode` is `public|gm|blind|self` (v14 message modes). `on`, `play` and `disabled` accept `true`, `false` or `"toggle"`.
@@ -49,7 +52,7 @@ State keys: `world, system, foundry, capabilities, scene, scenes, selected, comb
 | `door.all` | `{state}` |
 | `door.group` | `{tag, state}` |
 | `light.toggle` | `{lightId, on?}` |
-| `light.group` | `{group, on}` |
+| `light.group` | `{group, on, kind?: "tag"\|"area"}`. `area` means the lights whose nearest map note is `group` |
 | `light.all` | `{on}` |
 | `scene.darkness` | `{value 0–1, animate?}` |
 | `scene.view` / `scene.activate` | `{sceneId \| name}` |
@@ -60,6 +63,8 @@ State keys: `world, system, foundry, capabilities, scene, scenes, selected, comb
 | `tile.trigger` | `{tileId \| name}` (Monk's Active Tiles) |
 | `region.behavior` | `{regionId, behaviorId, disabled}` |
 | `journal.search` | `{query, limit?}` → `[{uuid, name, folder, pages[]}]` |
+| `journal.sceneNotes` | — → `[{label, uuid, x, y}]`: map notes on the viewed scene that link to journals |
+| `token.release` | — : deselect all tokens |
 | `journal.page` | `{uuid}` → `{uuid, name, type, html, src, entryUuid, entryName, pages[]}` |
 | `journal.show` | `{uuid \| name, force?}` |
 | `macro.execute` | `{id \| name, args?}`: `args` keys are also spread into the macro scope |

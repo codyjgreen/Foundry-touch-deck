@@ -6,7 +6,7 @@ import { MODULE_ID, PROTOCOL_VERSION } from "./constants.js";
 
 const DOOR_STATE = { 0: "closed", 1: "open", 2: "locked" };
 
-export const ALL_KEYS = ["meta", "scene", "scenes", "selected", "combat", "doors", "lights", "sounds", "playlists", "tiles", "regions", "macros"];
+export const ALL_KEYS = ["meta", "scene", "scenes", "tokens", "selected", "combat", "doors", "lights", "sounds", "playlists", "tiles", "regions", "macros"];
 
 export function build(keys = ALL_KEYS) {
   const out = {};
@@ -27,6 +27,40 @@ const center = (wall) => {
   const [x1, y1, x2, y2] = wall.c;
   return { x: (x1 + x2) / 2, y: (y1 + y2) / 2 };
 };
+
+/** Distance (scene units) from point to the nearest selected token, or null if nothing selected. */
+function distFromSelected(p, sel) {
+  return sel.length ? Math.min(...sel.map((t) => gridDistance(Math.hypot(t.x - p.x, t.y - p.y)))) : null;
+}
+
+/** Map pins (Notes) give placeables human names: "Door · Throne Room". */
+function noteIndex(s) {
+  return (s.notes ?? []).map((n) => ({
+    x: n.x, y: n.y,
+    label: (n.text || n.label || game.journal.get(n.entryId)?.pages?.get(n.pageId)?.name || game.journal.get(n.entryId)?.name || "").trim(),
+  })).filter((n) => n.label);
+}
+function nearestNote(notes, p, maxGrid = 10) {
+  const maxPx = maxGrid * canvas.grid.size;
+  let best = null, bestD = Infinity;
+  for (const n of notes) {
+    const d = Math.hypot(n.x - p.x, n.y - p.y);
+    if (d < bestD && d <= maxPx) { best = n; bestD = d; }
+  }
+  return best?.label ?? null;
+}
+/** Fallback when there's no note nearby: compass area of the scene ("NW", "Center"). */
+function compass(p) {
+  const r = canvas.dimensions?.sceneRect ?? { x: 0, y: 0, width: canvas.dimensions?.width ?? 1, height: canvas.dimensions?.height ?? 1 };
+  const fx = (p.x - r.x) / r.width, fy = (p.y - r.y) / r.height;
+  const v = fy < 1 / 3 ? "N" : fy > 2 / 3 ? "S" : "";
+  const h = fx < 1 / 3 ? "W" : fx > 2 / 3 ? "E" : "";
+  return v + h || "Center";
+}
+function placeLabel(kind, tags, notes, p, area = nearestNote(notes, p)) {
+  if (tags[0]) return tags[0];
+  return area ? `${kind} · ${area}` : `${kind} · ${compass(p)}`;
+}
 
 const BUILDERS = {
   meta: () => ({
@@ -58,6 +92,17 @@ const BUILDERS = {
       .map((s) => ({ id: s.id, name: s.navName || s.name, active: s.active, viewed: s.id === canvas?.scene?.id, thumb: absUrl(s.thumb) })),
   }),
 
+  tokens: () => {
+    const placeables = canvas?.tokens?.placeables ?? [];
+    return {
+      tokens: placeables.slice(0, 300).map((t) => ({
+        id: t.id, name: t.name, img: absUrl(t.document.texture?.src ?? t.actor?.img),
+        hidden: t.document.hidden, disposition: t.document.disposition,
+        pc: !!t.actor?.hasPlayerOwner, type: t.actor?.type ?? null,
+      })),
+    };
+  },
+
   selected: () => {
     const adapter = getAdapter();
     return { selected: (canvas?.tokens?.controlled ?? []).slice(0, 8).map((t) => adapter.summarize(t)) };
@@ -85,18 +130,17 @@ const BUILDERS = {
     const s = scene();
     if (!s) return { doors: [] };
     const sel = canvas.tokens.controlled.map((t) => t.center);
-    let n = 0;
+    const notes = noteIndex(s);
     const doors = s.walls.filter((w) => w.door > 0).map((w) => {
       const c = center(w);
       const tags = tagsOf(w);
-      const dist = sel.length ? Math.min(...sel.map((p) => gridDistance(Math.hypot(p.x - c.x, p.y - c.y)))) : null;
-      n++;
+      const secret = w.door === CONST.WALL_DOOR_TYPES.SECRET;
       return {
         id: w.id,
-        type: w.door === CONST.WALL_DOOR_TYPES.SECRET ? "secret" : "door",
+        type: secret ? "secret" : "door",
         state: DOOR_STATE[w.ds] ?? "closed",
-        label: tags[0] ?? `${w.door === CONST.WALL_DOOR_TYPES.SECRET ? "Secret door" : "Door"} ${n}`,
-        tags, x: Math.round(c.x), y: Math.round(c.y), dist,
+        label: placeLabel(secret ? "Secret door" : "Door", tags, notes, c),
+        tags, x: Math.round(c.x), y: Math.round(c.y), dist: distFromSelected(c, sel),
       };
     });
     return { doors };
@@ -105,20 +149,27 @@ const BUILDERS = {
   lights: () => {
     const s = scene();
     if (!s) return { lights: [], lightGroups: [] };
-    const groups = new Map();
-    const lights = s.lights.map((l, i) => {
+    const groups = new Map(); // Tagger tags / deck group flags
+    const areas = new Map(); // automatic: lights grouped by their nearest map note
+    const add = (map, name, on) => {
+      const g = map.get(name) ?? { name, count: 0, onCount: 0 };
+      g.count++; if (on) g.onCount++;
+      map.set(name, g);
+    };
+    const sel = canvas.tokens.controlled.map((t) => t.center);
+    const notes = noteIndex(s);
+    const lights = s.lights.map((l) => {
       const tags = tagsOf(l);
       const on = !l.hidden;
-      for (const t of tags) {
-        const g = groups.get(t) ?? { name: t, count: 0, onCount: 0 };
-        g.count++; if (on) g.onCount++;
-        groups.set(t, g);
-      }
-      return { id: l.id, on, tags, label: tags[0] ? `${tags[0]} ${i + 1}` : `Light ${i + 1}`, x: l.x, y: l.y };
+      const area = nearestNote(notes, l);
+      for (const t of tags) add(groups, t, on);
+      if (area) add(areas, area, on);
+      return { id: l.id, on, tags, area, label: placeLabel("Light", tags, notes, l, area), x: l.x, y: l.y, dist: distFromSelected(l, sel) };
     });
-    const lightGroups = [...groups.values()]
-      .map((g) => ({ name: g.name, count: g.count, on: g.onCount === g.count ? true : g.onCount === 0 ? false : "mixed" }))
-      .sort((a, b) => a.name.localeCompare(b.name));
+    const summarize = (map, kind) => [...map.values()]
+      .map((g) => ({ name: g.name, kind, count: g.count, on: g.onCount === g.count ? true : g.onCount === 0 ? false : "mixed" }))
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+    const lightGroups = [...summarize(groups, "tag"), ...summarize(areas, "area")];
     return { lights, lightGroups };
   },
 

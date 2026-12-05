@@ -2,7 +2,7 @@
   "id": "foundry-touch-deck",
   "title": "Foundry Touch Deck",
   "description": "Bridges the GM client to the Foundry Touch Deck relay so an iPad (or any browser) on your network can run rolls, doors, lights, audio, tiles, regions, journals and macros in real time.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "authors": [{ "name": "Foundry Touch Deck contributors" }],
   "compatibility": { "minimum": "14", "verified": "14.371" },
   "esmodules": ["scripts/main.js"],

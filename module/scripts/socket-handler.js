@@ -34,19 +34,15 @@ export class Bridge {
     clearTimeout(this.timer);
     const url = setting("relayUrl");
     const secret = setting("secret");
-    if (!secret) {
-      warn("No bridge secret configured — open Module Settings → Foundry Touch Deck.");
-      this.setStatus("error");
-      return;
-    }
-    this.setStatus("connecting");
+    this.pairing = !secret;
+    this.setStatus(this.pairing ? "pairing" : "connecting");
     let ws;
     try { ws = new WebSocket(url); } catch (e) { warn("Invalid relay URL", url, e); this.setStatus("error"); return; }
     this.ws = ws;
 
     ws.onopen = () => {
       ws.send(JSON.stringify({
-        v: PROTOCOL_VERSION, kind: "auth", role: "bridge", secret,
+        v: PROTOCOL_VERSION, kind: "auth", role: "bridge", secret, pair: this.pairing || undefined,
         info: {
           user: game.user.name, world: game.world.title, system: `${game.system.id} ${game.system.version}`,
           foundry: game.version, module: game.modules.get(MODULE_ID)?.version,
@@ -57,10 +53,32 @@ export class Bridge {
     ws.onmessage = async (ev) => {
       let msg;
       try { msg = JSON.parse(ev.data); } catch { return; }
+      if (msg.kind === "pair") {
+        if (msg.ok && msg.secret) {
+          await game.settings.set(MODULE_ID, "secret", msg.secret); // onChange restarts the bridge
+          ui.notifications.info(game.i18n.localize("FTD.Paired"));
+        } else {
+          ui.notifications.warn(game.i18n.localize("FTD.PairDenied"));
+          this.stopped = true;
+        }
+        return;
+      }
       if (msg.kind === "auth") {
+        if (msg.pending) {
+          ui.notifications.info(game.i18n.localize("FTD.PairPending"), { permanent: false });
+          return;
+        }
         if (!msg.ok) {
+          if (msg.error === "BAD_SECRET") {
+            // Relay was reset or the secret is stale: fall back to pairing instead of failing.
+            warn("Relay rejected the stored secret — requesting pairing instead.");
+            this.ws.onclose = null;
+            this.ws.close();
+            await game.settings.set(MODULE_ID, "secret", "");
+            return;
+          }
           ui.notifications.error(game.i18n.localize("FTD.BadSecret"));
-          this.stopped = true; // don't hammer the relay with a wrong secret
+          this.stopped = true;
           this.setStatus("error");
           return;
         }
@@ -86,6 +104,7 @@ export class Bridge {
       this.ws = null;
       if (wasOnline) ui.notifications.warn(game.i18n.localize("FTD.Disconnected"));
       if (this.stopped || ev.code === 4003) { this.setStatus("error"); return; }
+      // A pairing request that timed out shouldn't spam notifications; retry quietly.
       this.setStatus("connecting");
       this.timer = setTimeout(() => this.connect(), this.backoff);
       this.backoff = Math.min(this.backoff * 2, 15000);

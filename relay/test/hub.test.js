@@ -112,3 +112,21 @@ test("bad bridge secret and bad session are rejected", async () => {
   d.send({ kind: "auth", role: "deck", session: "forged.sig" });
   assert.equal((await d.next()).error, "BAD_SESSION");
 });
+
+test("pairing: bridge without secret is approved from a deck and receives the secret", async () => {
+  const session = auth.login("424242", "5.5.5.5", "iPad").session;
+  const deck = await connect();
+  deck.send({ kind: "auth", role: "deck", session });
+  await deck.next((m) => m.kind === "auth" && m.ok);
+  const b = await connect();
+  b.send({ kind: "auth", role: "bridge", pair: true, info: { user: "GM", world: "Academics" } });
+  const pendingMsg = await b.next((m) => m.kind === "auth");
+  assert.equal(pendingMsg.pending, true);
+  const evt = await deck.next((m) => m.topic === "pair.updated" && m.data.length);
+  assert.equal(evt.data[0].world, "Academics");
+  deck.send({ kind: "req", id: 77, action: "relay.pairAnswer", params: { pairId: evt.data[0].pairId, allow: true } });
+  assert.equal((await deck.next((m) => m.id === 77)).ok, true);
+  const pair = await b.next((m) => m.kind === "pair");
+  assert.equal(pair.secret, "s3cret");
+  deck.ws.close(); b.ws.close();
+});
