@@ -11,12 +11,22 @@ export function createAuth({ pin, bridgeSecret, sessionKey, sessionDays }) {
   };
 
   // Simple per-IP throttle for PIN guesses: 5 failures -> locked for 60s (doubling).
+  // Plus a global brake: >50 wrong PINs from anywhere in 10 minutes pauses all logins for a minute,
+  // so rotating addresses doesn't help a guesser (a 6-digit PIN then takes years).
   const failures = new Map();
+  let recent = []; // timestamps of failures from any address
+  let globalUntil = 0;
   function throttled(ip) {
+    if (globalUntil > Date.now()) return Math.ceil((globalUntil - Date.now()) / 1000);
     const f = failures.get(ip);
     return f && f.until > Date.now() ? Math.ceil((f.until - Date.now()) / 1000) : 0;
   }
   function fail(ip) {
+    const t = Date.now();
+    recent = recent.filter((x) => t - x < 600_000);
+    recent.push(t);
+    if (recent.length > 50) { globalUntil = t + 60_000; recent = []; }
+    if (failures.size > 1000) for (const [k, v] of failures) if (v.until < t) failures.delete(k);
     const f = failures.get(ip) ?? { count: 0, until: 0, penalty: 30_000 };
     f.count++;
     if (f.count >= 5) { f.penalty *= 2; f.until = Date.now() + f.penalty; f.count = 0; }

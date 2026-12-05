@@ -32,7 +32,7 @@ It bundles its own Node.js. Your PIN, layouts and settings are kept in your user
    npm run build
    npm start
    ```
-   The relay prints the **deck URL**, a **PIN**, and the **bridge secret**. They're saved in `relay/data/config.json`.
+   The relay prints the **deck URL**, a **PIN** and a QR code. They're saved in `relay/data/config.json`, along with the bridge secret.
    The first time, Windows Firewall asks whether to allow Node on **private networks**. Allow it, otherwise the iPad can't connect.
 3. **Install the module** in Foundry. On the setup screen, go to *Add-on Modules → Install Module* and paste the **Manifest URL** the relay printed, for example `http://192.168.1.50:30500/module/module.json`. The relay serves the module itself, so you don't need GitHub, and Foundry's **Update** button keeps it current. This works for self-hosted and AMP servers that can reach the relay's computer. On The Forge or any other remote host, use the GitHub manifest instead (see [Playing on The Forge](#playing-on-the-forge-or-another-remote-host)).
 4. Enable **Foundry Touch Deck** in your world and log in as GM **on the computer running the relay**.
@@ -86,12 +86,14 @@ The header sets the **roll mode** (Dis / Normal / Adv) and **who sees the roll**
 **dnd5e 6.x** and **pf2e 8.x** have full support. **Any other system** gets a generic adapter: HP from the token's bar 1, items listed as "Use" buttons, macros, and everything on the Scene and Journal tabs.
 
 ## Security
-- Only the **active GM's** browser runs the bridge, and the relay accepts the bridge **only from the same computer** (`allowRemoteBridge: false`).
-- Deck devices sign in with a **PIN**. Wrong guesses are rate-limited, and sessions are signed and last 30 days. The relay only answers devices on private/LAN addresses (`lanOnly`).
-- The deck can only run the actions listed in `module/scripts/actions.js`. It **cannot run arbitrary code**; for custom logic, write a Foundry Macro and call it with `macro.execute`.
-- Journal and statblock HTML is sanitized before display.
+Summary below; details and how to report problems are in [SECURITY.md](SECURITY.md).
+- Deck devices sign in with a **PIN** (rate-limited per device and globally). Sessions are signed and last 30 days.
+- The relay only answers LAN addresses and host names that belong to this computer, which blocks DNS-rebinding attacks. The Foundry bridge must run on the same computer.
+- **Pairing prompts show the requesting web address.** Only tap Allow if it's your Foundry server. After pairing you can set `"pairing": false` in the config.
+- The deck runs a fixed list of actions, never arbitrary code. Journal and biography HTML (which players can write) is cleaned with DOMPurify, and a strict Content-Security-Policy blocks scripts.
+- Traffic on your network isn't encrypted, so use a trusted Wi-Fi (or a phone hotspot / Tailscale when travelling).
 
-To change the PIN, edit `relay/data/config.json` and restart the relay. Existing sessions stay valid until they expire; to sign out every device, delete `relay/data/secret.json`.
+To change the PIN, edit `relay/data/config.json` (portable version: the folder in your user profile) and restart the relay. To sign out every device, delete `secret.json` next to it. To open the deck by a custom host name, add it to `"allowedHosts"`.
 
 ## Development
 ```

@@ -1,0 +1,21 @@
+# Security
+
+## Reporting a vulnerability
+Please use GitHub's **private vulnerability reporting** (*Security → Report a vulnerability*) rather than a public issue.
+
+## How Foundry Touch Deck is protected
+| Area | Protection |
+|---|---|
+| Deck sign-in | 6-digit random PIN, constant-time comparison. 5 wrong guesses lock that device out (doubling each time), and more than 50 wrong guesses from anywhere in 10 minutes pause all sign-ins. Sessions are HMAC-signed and expire after 30 days. |
+| Network | The relay only answers private/LAN addresses (`lanOnly`) and only host names that belong to this machine (IP, `localhost`, `*.local`, its hostname, or `allowedHosts`), which blocks DNS-rebinding attacks from web pages. The Foundry bridge is accepted only from the same computer. |
+| Pairing | Foundry can request the bridge secret, but only a PIN-signed-in deck can approve it, and the prompt shows the requesting page's real web address (browsers don't let pages fake it). Set `"pairing": false` in the config once paired to turn requests off entirely. |
+| What the deck can do | A fixed list of actions (`module/scripts/actions.js`). No arbitrary code; custom logic runs as an existing Foundry macro. |
+| Foundry HTML | Journal pages and biographies can be written by players, so they're cleaned with DOMPurify before display, and a strict Content-Security-Policy blocks inline and third-party scripts. |
+| Image proxy | Fetches only from the connected Foundry origin and the Forge's asset CDN, re-checks every redirect, caps downloads at 20 MB and keeps its cache under 500 MB. |
+| Secrets | The PIN and bridge secret live in `config.json` (readable only by your user account). In Foundry the bridge secret is a per-browser client setting, never a world setting, so players can't read it. |
+| Releases | Built by GitHub Actions with pinned action versions; the step that runs npm has a read-only token, and releases include `SHA256SUMS.txt`. Dependabot proposes security updates weekly. |
+
+## Things to know
+- **Anyone with the PIN can control your game** through the deck's actions, including running any existing macro. Treat the PIN like a GM password, and change it in `config.json` if it leaks (delete `secret.json` to sign out every device).
+- **Traffic on your network is not encrypted** (plain HTTP, like most LAN tools). Someone else on the same Wi-Fi could in principle capture the PIN or session. Use it on a network you trust; at a convention or hotel, use your phone's hotspot or a VPN such as Tailscale (its `*.ts.net` names are allowed).
+- **Programs on the GM computer** can reach the relay on `127.0.0.1`. Only approve a pairing request if the address shown is your Foundry server, and keep the GM computer free of software you don't trust.

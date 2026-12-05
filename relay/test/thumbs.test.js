@@ -10,10 +10,16 @@ const express = (await import("express")).default;
 const sharp = (await import("sharp")).default;
 const { mountThumbs } = await import("../src/thumbs.js");
 
-let imgServer, relay, imgOrigin, relayUrl, hits = 0;
+let imgServer, relay, imgOrigin, relayUrl, hits = 0, otherHits = 0, other;
 before(async () => {
   const big = await sharp({ create: { width: 1200, height: 900, channels: 3, background: "#c33" } }).png().toBuffer();
-  imgServer = http.createServer((req, res) => { hits++; res.writeHead(200, { "content-type": "image/png" }).end(big); });
+  other = http.createServer((req, res) => { otherHits++; res.writeHead(200, { "content-type": "image/png" }).end(big); });
+  await new Promise((r) => other.listen(0, "127.0.0.1", r));
+  const otherUrl = `http://localhost:${other.address().port}/secret.png`; // different origin, not allowed
+  imgServer = http.createServer((req, res) => {
+    if (req.url === "/bounce") return res.writeHead(302, { location: otherUrl }).end();
+    hits++; res.writeHead(200, { "content-type": "image/png" }).end(big);
+  });
   await new Promise((r) => imgServer.listen(0, "127.0.0.1", r));
   imgOrigin = `http://127.0.0.1:${imgServer.address().port}`;
   const app = express();
@@ -22,7 +28,7 @@ before(async () => {
   await new Promise((r) => relay.listen(0, "127.0.0.1", r));
   relayUrl = `http://127.0.0.1:${relay.address().port}`;
 });
-after(() => { imgServer.close(); relay.close(); });
+after(() => { imgServer.close(); relay.close(); other.close(); });
 
 test("resizes allowed images to a small cached webp", async () => {
   const u = `${relayUrl}/img?w=90&u=${encodeURIComponent(imgOrigin + "/art/boss.png")}`;
@@ -40,4 +46,10 @@ test("refuses hosts that aren't Foundry or a known asset CDN", async () => {
   assert.equal(r.status, 403);
   const r2 = await fetch(`${relayUrl}/img?w=96&u=${encodeURIComponent("file:///etc/passwd")}`);
   assert.equal(r2.status, 403);
+});
+
+test("redirects to hosts outside the allowlist are not followed", async () => {
+  const r = await fetch(`${relayUrl}/img?w=96&u=${encodeURIComponent(imgOrigin + "/bounce")}`, { redirect: "manual" });
+  assert.notEqual(r.headers.get("content-type"), "image/webp", "nothing was proxied");
+  assert.equal(otherHits, 0, "the relay never contacted the other host");
 });

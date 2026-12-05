@@ -10,9 +10,12 @@ import crypto from "node:crypto";
 
 export const PROTOCOL_VERSION = 1;
 const now = () => Date.now();
+const str = (v, n = 80) => (v == null ? null : String(v).slice(0, n));
+/** Browser Origin header, e.g. "https://mygame.forge-vtt.com"; null for non-browser clients. */
+const originOf = (req) => { const o = req.headers.origin; return typeof o === "string" && /^https?:\/\/[^/\s]+$/i.test(o) ? o.toLowerCase() : null; };
 const send = (ws, msg) => { if (ws.readyState === 1) ws.send(JSON.stringify({ v: PROTOCOL_VERSION, ts: now(), ...msg })); };
 
-export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk, isDeckAddrOk, log = console }) {
+export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk, isDeckAddrOk, pairingEnabled = true, log = console }) {
   let bridge = null; // { ws, info }
   const decksClients = new Map(); // clientId -> { ws, device }
   const pending = new Map(); // relayReqId -> { clientId, reqId, timer }
@@ -29,7 +32,8 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
     module: bridge?.info?.module ?? null,
   });
 
-  const pairList = () => [...pairRequests].map(([pairId, r]) => ({ pairId, user: r.info.user, world: r.info.world, system: r.info.system }));
+  // `origin` is the browser-set Origin header (a web page cannot fake it); user/world are self-reported.
+  const pairList = () => [...pairRequests].map(([pairId, r]) => ({ pairId, origin: r.origin, user: str(r.info.user), world: str(r.info.world), system: str(r.info.system) }));
 
   function replyError(ws, id, code, message) {
     send(ws, { kind: "res", id, ok: false, error: { code, message: message ?? code } });
@@ -46,7 +50,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
         pairRequests.delete(params.pairId);
         if (params.allow) {
           send(req.ws, { kind: "pair", ok: true, secret: auth.bridgeSecret() });
-          log.info?.(`[hub] pairing approved from ${client.device} for ${req.info.user} @ ${req.info.world}`);
+          log.info?.(`[hub] pairing approved from ${client.device} for ${req.origin ?? "non-browser client"}`);
         } else {
           send(req.ws, { kind: "pair", ok: false });
           req.ws.close(4003, "pairing denied");
@@ -122,6 +126,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
   /** Called for every new WebSocket. The first message must be `auth` within 5s. */
   function onConnection(ws, req) {
     const ip = req.socket.remoteAddress;
+    const origin = originOf(req);
     let role = null;
     let client = null;
     ws.isAlive = true;
@@ -141,15 +146,18 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
           if (!isBridgeAddrOk(ip)) { send(ws, { kind: "auth", ok: false, error: "BRIDGE_NOT_LOCAL" }); return ws.close(4003, "bridge must be local"); }
           if (msg.pair) {
             // No secret yet: park the socket until someone approves it on a (PIN-authenticated) deck.
+            // The deck shows the requesting page's real Origin so a hostile tab can't pose as Foundry.
+            if (!pairingEnabled) { send(ws, { kind: "auth", ok: false, error: "PAIRING_DISABLED" }); return ws.close(4003, "pairing disabled"); }
             clearTimeout(authTimer);
             if (pairRequests.size >= 3) return ws.close(4029, "too many pairing requests");
+            for (const r of pairRequests.values()) if (r.origin === origin) return ws.close(4029, "pairing already pending for this origin");
             const pairId = crypto.randomUUID().slice(0, 8);
-            pairRequests.set(pairId, { ws, info: msg.info ?? {}, ip });
+            pairRequests.set(pairId, { ws, info: msg.info ?? {}, ip, origin });
             role = "pairing";
             ws.once("close", () => { if (pairRequests.delete(pairId)) broadcast({ kind: "evt", topic: "pair.updated", data: pairList() }); });
             setTimeout(() => { if (pairRequests.has(pairId)) ws.close(4008, "pairing timed out"); }, 10 * 60_000).unref?.();
             send(ws, { kind: "auth", ok: false, pending: true, pairId });
-            log.info?.(`[hub] pairing request from ${msg.info?.user ?? "?"} @ ${msg.info?.world ?? "?"} — approve it on the deck`);
+            log.info?.(`[hub] pairing request from ${origin ?? "a non-browser client"} (${str(msg.info?.user) ?? "?"} @ ${str(msg.info?.world) ?? "?"}) — approve it on the deck only if that's your Foundry`);
             broadcast({ kind: "evt", topic: "pair.updated", data: pairList() });
             return;
           }
@@ -157,7 +165,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
           role = "bridge";
           clearTimeout(authTimer);
           send(ws, { kind: "auth", ok: true, role, protocol: PROTOCOL_VERSION });
-          attachBridge(ws, msg.info ?? {});
+          attachBridge(ws, { ...(msg.info ?? {}), origin: origin ?? null });
           return;
         }
         if (msg.role === "deck") {

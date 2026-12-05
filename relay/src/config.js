@@ -20,6 +20,8 @@ const DEFAULTS = {
   allowRemoteBridge: false,
   lanOnly: true,
   sessionDays: 30,
+  allowedHosts: [], // extra hostnames the deck may be opened by (besides IPs, localhost, *.local, this machine's name)
+  pairing: true, // let Foundry request a secret by approval on the deck (set false after pairing for extra safety)
   requestTimeoutMs: 8000,
 };
 
@@ -50,7 +52,9 @@ export function loadConfig() {
   if (process.env.FTD_PIN) cfg.pin = process.env.FTD_PIN;
   if (process.env.FTD_BRIDGE_SECRET) cfg.bridgeSecret = process.env.FTD_BRIDGE_SECRET;
 
-  if (changed) fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2) + "\n");
+  // config.json holds the PIN and bridge secret: readable by this user only.
+  if (changed) fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2) + "\n", { mode: 0o600 });
+  try { fs.chmodSync(CONFIG_FILE, 0o600); } catch { /* Windows: ACLs already per-user in the profile */ }
 
   let secret = readJson(SECRET_FILE)?.sessionKey;
   if (!secret) {

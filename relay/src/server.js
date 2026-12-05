@@ -7,7 +7,7 @@ import { WebSocketServer } from "ws";
 import { loadConfig, ROOT } from "./config.js";
 import { createAuth } from "./auth.js";
 import { createHub } from "./hub.js";
-import { isLoopback, isPrivate, lanAddresses } from "./net.js";
+import { isLoopback, isPrivate, lanAddresses, isAllowedHost } from "./net.js";
 import { loadDecks, saveDecks } from "./decks.js";
 import { mountModuleDist } from "./module-dist.js";
 import { mountThumbs } from "./thumbs.js";
@@ -21,12 +21,40 @@ const hub = createHub({
   requestTimeoutMs: cfg.requestTimeoutMs,
   isBridgeAddrOk: (ip) => cfg.allowRemoteBridge || isLoopback(ip),
   isDeckAddrOk: deckAddrOk,
+  pairingEnabled: cfg.pairing !== false,
 });
+const hostOk = (h) => isAllowedHost(h, cfg.allowedHosts);
+
+// Content Security Policy: no inline or third-party scripts, even if HTML from Foundry slips through.
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https: http:",
+  "media-src 'self' https: http:",
+  "connect-src 'self' ws: wss:",
+  "font-src 'self' data:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'self'",
+].join("; ");
 
 const app = express();
 app.disable("x-powered-by");
 app.use(express.json({ limit: "64kb" }));
 app.use((req, res, next) => (deckAddrOk(req.socket.remoteAddress) ? next() : res.status(403).send("LAN only")));
+app.use((req, res, next) => (hostOk(req.headers.host) ? next() : res.status(421).type("text").send(`Unknown host name. Add it to "allowedHosts" in ${cfg.configFile} if you meant to use it.`)));
+app.use((_req, res, next) => {
+  res.set({
+    "Content-Security-Policy": CSP,
+    "X-Content-Type-Options": "nosniff",
+    "Referrer-Policy": "no-referrer",
+    "X-Frame-Options": "SAMEORIGIN",
+    "Cross-Origin-Opener-Policy": "same-origin",
+  });
+  next();
+});
 
 app.post("/api/login", (req, res) => {
   const r = auth.login(String(req.body?.pin ?? ""), req.socket.remoteAddress, req.body?.device);
@@ -47,7 +75,10 @@ app.get(/^\/(?!api\/|module\/).*/, (_req, res) => {
 });
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: "/ws", maxPayload: 2_000_000 });
+const wss = new WebSocketServer({
+  server, path: "/ws", maxPayload: 2_000_000,
+  verifyClient: ({ req }) => hostOk(req.headers.host) && (cfg.allowRemoteBridge || deckAddrOk(req.socket.remoteAddress)),
+});
 wss.on("connection", hub.onConnection);
 
 // Drop dead sockets (iPads sleeping mid-session never send a close frame).
@@ -73,7 +104,7 @@ server.listen(cfg.port, cfg.host, async () => {
   console.log(`  Deck (iPad / any browser):  ${urls.join("  ") || `http://localhost:${cfg.port}`}`);
   console.log(`  Deck PIN:                   ${cfg.pin}`);
   console.log(`  Foundry module settings →   Relay URL: ws://127.0.0.1:${cfg.port}/ws`);
-  console.log(`                              Bridge secret: ${cfg.bridgeSecret}`);
+  console.log(`                              Pair from the deck, or use the bridge secret in the config file`);
   console.log(`  Install module (Manifest URL): ${(urls[0] ?? `http://localhost:${cfg.port}`)}/module/module.json`);
   console.log(`  Config file:                ${cfg.configFile}\n`);
   if (urls[0] && process.env.FTD_NO_QR !== "1") {

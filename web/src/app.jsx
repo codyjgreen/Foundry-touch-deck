@@ -99,7 +99,8 @@ function PairBanner() {
           <span class="text-2xl">🔗</span>
           <div class="flex-1 min-w-48">
             <div class="font-semibold">Foundry wants to connect</div>
-            <div class="text-sm text-slate-300">{p.user} · {p.world} <span class="text-slate-500">({p.system})</span></div>
+            <div class="text-sm">From <b class="font-mono text-amber-200 break-all">{p.origin ?? "a program on the GM computer (not a browser)"}</b></div>
+            <div class="text-xs text-slate-400">Says it's {p.user ?? "?"} · {p.world ?? "?"}{p.system ? ` (${p.system})` : ""}. Only allow it if that address is your Foundry.</div>
           </div>
           <Btn size="sm" onClick={() => act("relay.pairAnswer", { pairId: p.pairId, allow: false })}>Deny</Btn>
           <Btn size="sm" tone="emerald" onClick={() => act("relay.pairAnswer", { pairId: p.pairId, allow: true }, { success: "Foundry paired" })}>Allow</Btn>

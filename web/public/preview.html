@@ -7,7 +7,5 @@ iframe{border:0;border-radius:18px;box-shadow:0 0 0 10px #111}label{display:bloc
 <div data-d="landscape"><label>iPad Air landscape · 1180×820</label><iframe src="/" width="1180" height="820"></iframe></div>
 <div data-d="portrait"><label>iPad portrait · 820×1180</label><iframe src="/" width="820" height="1180"></iframe></div>
 <div data-d="phone"><label>Phone · 390×844</label><iframe src="/" width="390" height="844"></iframe></div>
-<script>/* ?only=phone|portrait|landscape */
-const only = new URLSearchParams(location.search).get("only");
-if (only) document.querySelectorAll("[data-d]").forEach((d) => d.dataset.d !== only && d.remove());</script>
+<script src="/preview.js"></script>
 </body></html>

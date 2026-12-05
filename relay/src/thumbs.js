@@ -12,6 +12,8 @@ const CACHE_DIR = path.join(DATA_DIR, "img-cache");
 const SIZES = [48, 96, 160, 256, 384, 640];
 const STATIC_HOSTS = [/^assets\.forge-vtt\.com$/i, /(^|\.)forge-vtt\.com$/i];
 const MAX_BYTES = 20 * 1024 * 1024;
+const MAX_CACHE_BYTES = 500 * 1024 * 1024;
+const MAX_REDIRECTS = 3;
 const inflight = new Map();
 
 let sharp = null;
@@ -44,17 +46,14 @@ export function mountThumbs(app, { allowedOrigins }) {
     try {
       if (!inflight.has(key)) {
         inflight.set(key, (async () => {
-          const r = await fetch(url, { signal: AbortSignal.timeout(15000), redirect: "follow" });
-          if (!r.ok) throw new Error(`upstream ${r.status}`);
-          const len = Number(r.headers.get("content-length") || 0);
-          if (len > MAX_BYTES) throw new Error("too large");
-          const buf = Buffer.from(await r.arrayBuffer());
+          const buf = await download(url, allowed);
           const out = await sharp(buf, { animated: false, limitInputPixels: 40_000_000 })
             .resize({ width: w, height: w, fit: "inside", withoutEnlargement: true })
             .webp({ quality: 80, effort: 3 })
             .toBuffer();
           fs.writeFileSync(file + ".tmp", out);
           fs.renameSync(file + ".tmp", file);
+          pruneSoon();
         })().finally(() => inflight.delete(key)));
       }
       await inflight.get(key);
@@ -64,4 +63,45 @@ export function mountThumbs(app, { allowedOrigins }) {
       res.redirect(302, url.href);
     }
   });
+}
+
+/** Fetch with every redirect hop re-checked against the allowlist, and a hard size cap. */
+async function download(start, allowed) {
+  let url = start;
+  for (let hop = 0; hop <= MAX_REDIRECTS; hop++) {
+    const r = await fetch(url, { signal: AbortSignal.timeout(15000), redirect: "manual" });
+    if (r.status >= 300 && r.status < 400 && r.headers.get("location")) {
+      url = new URL(r.headers.get("location"), url);
+      if (!allowed(url)) throw new Error("redirect to a host that isn't allowed");
+      continue;
+    }
+    if (!r.ok) throw new Error(`upstream ${r.status}`);
+    if (Number(r.headers.get("content-length") || 0) > MAX_BYTES) throw new Error("too large");
+    const chunks = [];
+    let total = 0;
+    for await (const c of r.body) {
+      total += c.length;
+      if (total > MAX_BYTES) throw new Error("too large");
+      chunks.push(c);
+    }
+    return Buffer.concat(chunks);
+  }
+  throw new Error("too many redirects");
+}
+
+/** Keep the disk cache bounded: drop the oldest thumbnails past MAX_CACHE_BYTES. */
+let pruneTimer = null;
+function pruneSoon() {
+  if (pruneTimer) return;
+  pruneTimer = setTimeout(() => {
+    pruneTimer = null;
+    try {
+      const files = fs.readdirSync(CACHE_DIR).filter((f) => f.endsWith(".webp"))
+        .map((f) => { const st = fs.statSync(path.join(CACHE_DIR, f)); return { f, size: st.size, t: st.atimeMs }; })
+        .sort((a, b) => a.t - b.t);
+      let total = files.reduce((n, x) => n + x.size, 0);
+      for (const x of files) { if (total <= MAX_CACHE_BYTES) break; fs.rmSync(path.join(CACHE_DIR, x.f), { force: true }); total -= x.size; }
+    } catch { /* best effort */ }
+  }, 30_000);
+  pruneTimer.unref?.();
 }
