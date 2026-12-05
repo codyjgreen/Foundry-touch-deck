@@ -24,7 +24,7 @@ The module runs **inside the GM's browser tab** and connects out to the relay on
    ```
    The relay prints the **deck URL**, a **PIN**, and the **bridge secret**. They're saved in `relay/data/config.json`.
    The first time, Windows Firewall asks whether to allow Node on **private networks**. Allow it, otherwise the iPad can't connect.
-3. **Install the module** in Foundry. On the setup screen, go to *Add-on Modules → Install Module* and paste the **Manifest URL** the relay printed, for example `http://192.168.0.27:30500/module/module.json`. The relay serves the module itself, so you don't need GitHub, and Foundry's **Update** button keeps it current. This works for self-hosted and AMP servers that can reach the relay's computer. On The Forge, use a GitHub release instead (see below).
+3. **Install the module** in Foundry. On the setup screen, go to *Add-on Modules → Install Module* and paste the **Manifest URL** the relay printed, for example `http://192.168.1.50:30500/module/module.json`. The relay serves the module itself, so you don't need GitHub, and Foundry's **Update** button keeps it current. This works for self-hosted and AMP servers that can reach the relay's computer. On The Forge or any other remote host, use the GitHub manifest instead (see [Playing on The Forge](#playing-on-the-forge-or-another-remote-host)).
 4. Enable **Foundry Touch Deck** in your world and log in as GM **on the computer running the relay**.
 5. **Pair Foundry with the relay** (you only do this once per browser):
    1. Open the deck on the iPad and enter the PIN.
@@ -36,11 +36,27 @@ The module runs **inside the GM's browser tab** and connects out to the relay on
 
 You can try the deck without Foundry: run `npm start` in one terminal and `npm run demo` in another. The demo connects the real module code to a fake world.
 
+## Playing on The Forge (or another remote host)
+
+Nothing runs on the Forge's servers except the module files. The bridge is your GM browser tab, so the setup is the same as above with two differences:
+
+1. **Install from GitHub.** In the Forge's Foundry setup screen, *Add-on Modules → Install Module*, paste:
+   `https://github.com/codyjgreen/Foundry-touch-deck/releases/latest/download/module.json`
+   (The relay's own manifest URL is on your home network, which the Forge can't reach.) Updates arrive through Foundry's normal update check.
+2. **Run the relay on the same computer as your GM browser** and keep the module's *Relay URL* at `ws://127.0.0.1:30500/ws`. The Forge is HTTPS, and browsers only let an HTTPS page open a plain `ws://` connection to the same computer. Use Chrome, Edge or Firefox for the GM tab, and click *Allow* if Chrome asks about local network access.
+
+Good to know:
+- The iPad must be on the same Wi-Fi as the GM computer. Remote players never connect to the relay.
+- Everything the deck shows comes from your browser's copy of the world, so it adds no load to the Forge. Actions that change the world (doors, lights, HP) take one internet round trip, and the deck shows the result instantly anyway.
+- Token art on the Forge's asset CDN goes through the relay's thumbnail cache automatically.
+- If the GM computer sleeps or the tab closes, the deck shows *Waiting for Foundry* and reconnects by itself.
+
 ## What's on the deck
 
 | Tab | What it does |
 |---|---|
 | **Deck** | Pages of custom buttons with an emoji or image icon, a color and an action. Tap **Edit** to add, remove, reorder or test buttons. You can also edit the **pinned hotbar** that shows on every tab. Layouts are stored on the relay and shared by every device. |
+| **Party** | The GM screen: every PC with HP, AC, passive Perception/Insight/Investigation, spell DC, conditions, concentration, inspiration and whether their player is online. Tap a PC for a damage/heal keypad (works even when they're not on the scene), select & pan, or their sheet. **Secret party roll** rolls a check or save for the whole party at once (blind by default) and lists the results on the deck, with optional DC pass/fail. **Roll tables** with search, and a **Pause** key. |
 | **Token** | If nothing is selected, a **token picker** lists PCs, hostiles and others on the scene, with search and numbered duplicates like "Skum #3". Otherwise it shows the GM's selected token(s): portrait, HP bar, AC, defenses, resources, conditions, and damage/heal buttons. It has buttons for saves, ability checks, skills, initiative and attacks (Hit / Dmg / Crit; PF2e shows each multiple-attack-penalty step). The **Statblock** drawer shows the full monster with traits, actions, spells and lore; tapping an inline roll in it rolls in Foundry. The live **combat tracker** is alongside. |
 | **Scene** | **Doors:** the doors nearest the selected token, with Open / Closed / Locked, secret-door reveal, and Close/Lock all. **Lights:** darkness slider and presets, Tagger light groups, **automatic area groups** (the lights near each map note, e.g. "J13. Coral Maze", toggle together), and every light sorted by distance from the selected token, with search. **Audio:** playlists, tracks, ambient sounds, stop all. **Triggers:** Monk's Active Tiles and Region behavior toggles. **Scenes:** view or activate a scene. |
 | **Journals** | **On this scene** lists the map's room notes; tap one to read it, or ⌖ to pan the GM view there. You can also search titles and page text, read pages with clean formatting (with a page picker for long chapters), follow links between journals, and **Show to players**. |
@@ -83,8 +99,9 @@ Open `http://<relay>:30500/preview.html` to see the deck at iPad landscape, iPad
 Layout: `module/` (Foundry module), `relay/` (Express + ws), `web/` (Preact + Tailwind; builds into `relay/public`), `test/` (fake Foundry + end-to-end tests), `docs/PROTOCOL.md`.
 
 ### Releasing the module
-1. Bump `version` in `module/module.json`.
-2. Run `npm run package:module -- <owner>/<repo>`.
-3. Create a GitHub release tagged `v<version>` and attach `dist/module.json` and `dist/module.zip`.
+1. Bump `version` in `module/module.json` and commit.
+2. Tag and push: `git tag v<version> && git push origin v<version>`.
 
-Foundry (including The Forge and AMP) can then install and update the module from the manifest URL.
+GitHub Actions (`.github/workflows/release.yml`) checks the tag matches the version, runs the tests, builds `module.zip`, and publishes a release. Foundry, The Forge and AMP install and update from:
+
+`https://github.com/codyjgreen/Foundry-touch-deck/releases/latest/download/module.json`

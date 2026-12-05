@@ -3,8 +3,9 @@
 import fs from "node:fs";
 import { execFileSync } from "node:child_process";
 
-const repo = process.argv[2];
 const manifest = JSON.parse(fs.readFileSync("module/module.json", "utf8"));
+// Default: the repo already named in module.json's "url".
+const repo = process.argv[2] ?? manifest.url?.match(/github\.com\/([^/]+\/[^/]+)/)?.[1];
 if (repo) {
   manifest.url = `https://github.com/${repo}`;
   manifest.manifest = `https://github.com/${repo}/releases/latest/download/module.json`;
