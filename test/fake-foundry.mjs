@@ -155,8 +155,16 @@ export function install() {
     { id: "c2", name: "Seraphine", img: "tokens/pc1.webp", initiative: 15, tokenId: "tokX", isNPC: false },
     { id: "c3", name: "Goblin Archer", img: "tokens/gob2.webp", initiative: 9, tokenId: "tokY", isNPC: true, hidden: true },
   ].map((c) => ({ isDefeated: false, hidden: false, ...c }));
+  combatants[0].actor = tokenActor;
+  // Not yet rolled: a PC nobody has been given ownership of (fresh Forge world) and an NPC.
+  const waiting = [
+    { id: "c4", name: "Unowned PC", initiative: null, actor: { id: "pcX", type: "character", hasPlayerOwner: false } },
+    { id: "c5", name: "Skum", initiative: null, actor: { id: "skum", type: "npc", hasPlayerOwner: false } },
+  ];
   const combat = {
-    id: "cmb1", round: 2, turn: 0, started: true, turns: combatants, combatants: new Collection(combatants),
+    id: "cmb1", round: 2, turn: 0, started: true, turns: combatants, combatants: new Collection([...combatants, ...waiting]),
+    rolledIds: null,
+    async rollInitiative(ids) { this.rolledIds = ids; },
     get combatant() { return this.turns[this.turn]; },
     async nextTurn() { this.turn = (this.turn + 1) % this.turns.length; if (!this.turn) this.round++; Hooks.callAll("updateCombat", this, {}); },
     async previousTurn() { this.turn = (this.turn + this.turns.length - 1) % this.turns.length; Hooks.callAll("updateCombat", this, {}); },

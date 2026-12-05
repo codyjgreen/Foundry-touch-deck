@@ -128,7 +128,7 @@ const BUILDERS = {
         current: c.combatant?.id ?? null,
         combatants: c.turns.map((x) => ({
           id: x.id, name: x.name, img: absUrl(x.img ?? x.token?.texture?.src), initiative: x.initiative,
-          defeated: x.isDefeated, hidden: x.hidden, tokenId: x.tokenId, isNPC: x.isNPC,
+          defeated: x.isDefeated, hidden: x.hidden, tokenId: x.tokenId, isNPC: !isPlayerCharacter(x.actor),
         })),
       },
     };
@@ -236,6 +236,18 @@ const BUILDERS = {
 };
 
 /** Party = characters assigned to players; falls back to all player-owned characters. */
+/**
+ * Is this actor a player character? Foundry's own test is "owned by a player account", which
+ * misses PCs in prep/test worlds where nobody has been given ownership yet. We also count
+ * player-type actors ("character" in dnd5e/pf2e) and characters assigned to any user.
+ */
+export function isPlayerCharacter(actor) {
+  if (!actor) return false;
+  if (actor.hasPlayerOwner) return true;
+  if (actor.type === "character") return true;
+  return game.users.some((u) => !u.isGM && u.character?.id === actor.id);
+}
+
 export function partyActors() {
   const players = game.users.filter((u) => !u.isGM);
   const assigned = new Map();
@@ -246,7 +258,12 @@ export function partyActors() {
     if (a?.type === "character" && a.hasPlayerOwner && !assigned.has(a.id) && t.document.actorLink) assigned.set(a.id, game.actors.get(a.id) ?? a);
   }
   if (assigned.size) return [...assigned.values()].slice(0, 16);
-  return game.actors.filter((a) => a.type === "character" && a.hasPlayerOwner).slice(0, 16);
+  const owned = game.actors.filter((a) => a.type === "character" && a.hasPlayerOwner);
+  if (owned.length) return owned.slice(0, 16);
+  // Nobody assigned or owning anything yet (fresh/test world): PCs with a token on this scene.
+  const onScene = new Map();
+  for (const t of canvas?.tokens?.placeables ?? []) if (t.actor?.type === "character") onScene.set(t.actor.id, game.actors.get(t.actor.id) ?? t.actor);
+  return [...onScene.values()].slice(0, 16);
 }
 
 function partyEntry(a) {

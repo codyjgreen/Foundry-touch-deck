@@ -1,6 +1,6 @@
 // Action registry: deck request `action` -> handler(params, ctx). Only these actions exist;
 // there is intentionally no "eval arbitrary code" action — use Macros for custom logic.
-import { build, ALL_KEYS, stats, partyActors } from "./state.js";
+import { build, ALL_KEYS, stats, partyActors, isPlayerCharacter } from "./state.js";
 import { getAdapter } from "./systems/index.js";
 import { absUrl, enrich, showJournal, stripHtml, messageOptions, systemRollMode } from "./compat.js";
 import { docsWithTag, triggerTile, playEffect, stopEffects, requestGroupRoll } from "./integrations.js";
@@ -172,7 +172,14 @@ export const ACTIONS = {
   },
   "combat.next": async () => { const c = game.combat ?? (() => { throw new ActionError("NO_COMBAT", "No active combat"); })(); await c.nextTurn(); return { round: c.round, turn: c.turn }; },
   "combat.prev": async () => { const c = game.combat ?? (() => { throw new ActionError("NO_COMBAT", "No active combat"); })(); await c.previousTurn(); return { round: c.round, turn: c.turn }; },
-  "combat.rollNPC": async () => { await game.combat?.rollNPC(); return { ok: true }; },
+  // Not Foundry's rollNPC(): that treats any PC without a player owner as an NPC.
+  "combat.rollNPC": async () => {
+    const combat = game.combat;
+    if (!combat) throw new ActionError("NO_COMBAT", "No active combat");
+    const ids = combat.combatants.filter((c) => c.initiative == null && !isPlayerCharacter(c.actor)).map((c) => c.id);
+    if (ids.length) await combat.rollInitiative(ids);
+    return { rolled: ids.length };
+  },
   "combat.end": async () => { await game.combat?.delete(); return { ok: true }; }, // deck already confirmed
 
   // ---- doors ----------------------------------------------------------------

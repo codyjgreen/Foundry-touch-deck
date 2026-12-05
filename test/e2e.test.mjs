@@ -224,3 +224,11 @@ test("gm controls: pause toggle and roll tables", async () => {
   const t = await call("table.roll", { tableId: "rt1", rollMode: "gm" });
   assert.deepEqual(t, { table: "Wild Magic", total: 42, results: ["You turn blue"] });
 });
+
+test("Roll NPC initiative never rolls player characters, even un-owned ones", async () => {
+  const r = await call("combat.rollNPC");
+  assert.deepEqual(game.combat.rolledIds, ["c5"], "only the NPC without initiative");
+  assert.equal(r.rolled, 1);
+  const s = await call("state.get");
+  assert.equal(s.combat.combatants.find((c) => c.name === "Goblin Boss").isNPC, true);
+});
