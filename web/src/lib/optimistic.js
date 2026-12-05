@@ -1,0 +1,63 @@
+// Instant feedback: apply the expected result locally, send the action, revert on failure.
+// Foundry's real update (state.diff/patch) arrives ~40-60 ms later and overwrites our guess.
+import { state, act } from "../store.js";
+
+function regroup(lights, groups) {
+  return groups.map((g) => {
+    const members = lights.filter((l) => (g.kind === "area" ? l.area === g.name : l.tags.some((t) => t.toLowerCase() === g.name.toLowerCase())));
+    const on = members.filter((l) => l.on).length;
+    return { ...g, on: on === members.length ? true : on === 0 ? false : "mixed" };
+  });
+}
+
+const PREDICT = {
+  "light.toggle": (s, p) => {
+    const lights = s.lights.map((l) => (l.id === p.lightId ? { ...l, on: p.on ?? !l.on } : l));
+    return { lights, lightGroups: regroup(lights, s.lightGroups) };
+  },
+  "light.group": (s, p) => {
+    const inGroup = (l) => (p.kind === "area" ? l.area === p.group : l.tags.some((t) => t.toLowerCase() === String(p.group).toLowerCase()));
+    const members = s.lights.filter(inGroup);
+    const next = p.on === "toggle" || p.on == null ? !members.some((l) => l.on) : !!p.on;
+    const lights = s.lights.map((l) => (inGroup(l) ? { ...l, on: next } : l));
+    return { lights, lightGroups: regroup(lights, s.lightGroups) };
+  },
+  "light.all": (s, p) => {
+    const lights = s.lights.map((l) => ({ ...l, on: !!p.on }));
+    return { lights, lightGroups: regroup(lights, s.lightGroups) };
+  },
+  "door.set": (s, p) => ({ doors: s.doors.map((d) => (d.id === p.wallId ? { ...d, state: p.state } : d)) }),
+  "door.all": (s, p) => ({ doors: s.doors.map((d) => ({ ...d, state: p.state })) }),
+  "door.reveal": (s, p) => ({ doors: s.doors.map((d) => (d.id === p.wallId ? { ...d, type: "door" } : d)) }),
+  "scene.darkness": (s, p) => ({ scene: { ...s.scene, darkness: p.value } }),
+  "audio.playlist": (s, p) => ({ playlists: s.playlists.map((x) => (x.id === p.playlistId ? { ...x, playing: p.play === "toggle" ? !x.playing : !!p.play } : x)) }),
+  "audio.track": (s, p) => ({
+    playlists: s.playlists.map((x) => (x.id !== p.playlistId ? x : {
+      ...x, sounds: x.sounds.map((t) => (t.id === p.soundId ? { ...t, playing: p.play === "toggle" ? !t.playing : !!p.play } : t)),
+    })),
+  }),
+  "audio.ambient": (s, p) => ({ sounds: s.sounds.map((a) => (a.id === p.soundId ? { ...a, on: p.on ?? !a.on } : a)) }),
+  "audio.stopAll": (s) => ({ playlists: s.playlists.map((x) => ({ ...x, playing: false, sounds: x.sounds.map((t) => ({ ...t, playing: false })) })) }),
+  "region.behavior": (s, p) => ({
+    regions: s.regions.map((r) => (r.id !== p.regionId ? r : {
+      ...r, behaviors: r.behaviors.map((b) => (b.id === p.behaviorId ? { ...b, disabled: p.disabled === "toggle" ? !b.disabled : !!p.disabled } : b)),
+    })),
+  }),
+};
+
+/** Like act(), but the UI changes immediately for actions whose outcome is predictable. */
+export async function actNow(action, params = {}, opts) {
+  const predict = PREDICT[action];
+  let prev = null;
+  if (predict && state.value.scene) {
+    try {
+      const patch = predict(state.value, params);
+      prev = Object.fromEntries(Object.keys(patch).map((k) => [k, state.value[k]]));
+      state.value = { ...state.value, ...patch };
+    } catch { prev = null; }
+  }
+  navigator.vibrate?.(8);
+  const result = await act(action, params, opts);
+  if (result === undefined && prev) state.value = { ...state.value, ...prev }; // failed: put it back
+  return result;
+}

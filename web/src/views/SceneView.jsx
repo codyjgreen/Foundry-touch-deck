@@ -1,6 +1,9 @@
 import { useState } from "preact/hooks";
-import { state, act } from "../store.js";
+import { useMemo } from "preact/hooks";
+import { state, act, distFromSelected } from "../store.js";
+import { actNow } from "../lib/optimistic.js";
 import { Btn, Empty, Section, Slider, Segmented, Img } from "../components/ui.jsx";
+import { HoldButton } from "../components/DeckButton.jsx";
 
 const SUBTABS = [
   { value: "doors", label: "Doors" },
@@ -35,17 +38,12 @@ const DOOR_TONE = { open: "emerald", closed: "slate", locked: "red" };
 function Doors() {
   const s = state.value;
   const [near, setNear] = useState(true);
-  const [pending, setPending] = useState({}); // optimistic state: wallId -> state
-  const hasSel = s.selected.length > 0;
-  let doors = [...s.doors];
-  if (near && hasSel) doors = doors.filter((d) => d.dist != null).sort((a, b) => a.dist - b.dist).slice(0, 12);
-  else doors.sort((a, b) => (a.label ?? "").localeCompare(b.label ?? ""));
+  const hasSel = s.selPos.length > 0;
+  let doors = useMemo(() => s.doors.map((d) => ({ ...d, dist: distFromSelected(d) })), [s.doors, s.selPos, s.scene]);
+  if (near && hasSel) doors = [...doors].sort((a, b) => a.dist - b.dist).slice(0, 12);
+  else doors = [...doors].sort((a, b) => (a.label ?? "").localeCompare(b.label ?? ""));
 
-  const setDoor = async (d, st) => {
-    setPending((p) => ({ ...p, [d.id]: st }));
-    await act("door.set", { wallId: d.id, state: st });
-    setPending((p) => { const { [d.id]: _, ...rest } = p; return rest; });
-  };
+  const setDoor = (d, st) => actNow("door.set", { wallId: d.id, state: st });
 
   return (
     <div>
@@ -53,13 +51,13 @@ function Doors() {
         <Segmented value={near && hasSel ? "near" : "all"} onChange={(v) => setNear(v === "near")}
           options={[{ value: "near", label: hasSel ? "Nearest to selected" : "Nearest (select a token)" }, { value: "all", label: `All (${s.doors.length})` }]} />
         <div class="flex-1" />
-        <Btn size="sm" onClick={() => confirm("Close every door on this scene?") && act("door.all", { state: "closed" })}>Close all</Btn>
-        <Btn size="sm" tone="red" onClick={() => confirm("Lock every door on this scene?") && act("door.all", { state: "locked" })}>Lock all</Btn>
+        <HoldButton tone="slate" onConfirm={() => actNow("door.all", { state: "closed" })}>Hold: close all</HoldButton>
+        <HoldButton onConfirm={() => actNow("door.all", { state: "locked" })}>Hold: lock all</HoldButton>
       </div>
       {doors.length === 0 ? <Empty>No doors on this scene.</Empty> : (
         <div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-2">
           {doors.map((d) => {
-            const st = pending[d.id] ?? d.state;
+            const st = d.state;
             return (
               <div key={d.id} class="rounded-xl border border-slate-700 bg-slate-900 p-2.5">
                 <div class="flex items-center gap-2 mb-2">
@@ -75,7 +73,7 @@ function Doors() {
                   ))}
                 </div>
                 {d.type === "secret" && (
-                  <Btn size="sm" tone="violet" class="w-full mt-1.5" onClick={() => act("door.reveal", { wallId: d.id }, { success: "Secret door revealed" })}>Reveal secret door</Btn>
+                  <Btn size="sm" tone="violet" class="w-full mt-1.5" onClick={() => actNow("door.reveal", { wallId: d.id }, { success: "Secret door revealed" })}>Reveal secret door</Btn>
                 )}
               </div>
             );
@@ -92,16 +90,16 @@ function Lights() {
   return (
     <div>
       <Section title="Darkness">
-        <Slider value={dark} onCommit={(value) => act("scene.darkness", { value })} label="Level" />
+        <Slider value={dark} onCommit={(value) => actNow("scene.darkness", { value })} label="Level" />
         <div class="flex gap-2 mt-2">
           {[0, 0.25, 0.5, 0.75, 1].map((v) => (
-            <Btn key={v} size="sm" active={Math.abs(dark - v) < 0.01} onClick={() => act("scene.darkness", { value: v, animate: true })}>{v * 100}%</Btn>
+            <Btn key={v} size="sm" active={Math.abs(dark - v) < 0.01} onClick={() => actNow("scene.darkness", { value: v, animate: true })}>{v * 100}%</Btn>
           ))}
         </div>
       </Section>
       <Section title="Light groups" right={<>
-        <Btn size="sm" tone="amber" onClick={() => act("light.all", { on: true })}>All on</Btn>
-        <Btn size="sm" onClick={() => confirm("Turn off every light on this scene?") && act("light.all", { on: false })}>Snuff all</Btn>
+        <Btn size="sm" tone="amber" onClick={() => actNow("light.all", { on: true })}>All on</Btn>
+        <HoldButton tone="slate" onConfirm={() => actNow("light.all", { on: false })}>Hold: snuff all</HoldButton>
       </>}>
         <GroupGrid groups={s.lightGroups.filter((g) => g.kind !== "area")}
           empty="Tag lights with Tagger (or the light's “Touch Deck group” field) for groups like “Torchlight” or “Alarm”." />
@@ -121,7 +119,7 @@ function GroupGrid({ groups, empty }) {
   return (
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
       {groups.map((g) => (
-        <button type="button" key={g.kind + g.name} onClick={() => act("light.group", { group: g.name, kind: g.kind, on: "toggle" })}
+        <button type="button" key={g.kind + g.name} onClick={() => actNow("light.group", { group: g.name, kind: g.kind, on: "toggle" })}
           class={`press rounded-xl border-2 px-3 py-2 min-h-14 text-left ${g.on === true ? "border-amber-400 bg-amber-800/50" : g.on === "mixed" ? "border-amber-700 bg-stone-800" : "border-slate-700 bg-slate-900"}`}>
           <span class="block font-semibold text-sm leading-tight line-clamp-2">{g.on === true ? "💡" : g.on === "mixed" ? "◐" : "🌑"} {g.name}</span>
           <span class="text-xs text-slate-400">{g.count} light{g.count === 1 ? "" : "s"}{g.on === "mixed" ? " · some on" : ""}</span>
@@ -137,8 +135,9 @@ function LightList() {
   const [q, setQ] = useState("");
   const [show, setShow] = useState("all"); // all | on | off
   const [limit, setLimit] = useState(24);
-  const hasSel = s.selected.length > 0;
-  let list = s.lights.filter((l) => (show === "all" || (show === "on") === l.on) && (!q || `${l.label} ${l.tags.join(" ")}`.toLowerCase().includes(q.toLowerCase())));
+  const hasSel = s.selPos.length > 0;
+  const withDist = useMemo(() => s.lights.map((l) => ({ ...l, dist: distFromSelected(l) })), [s.lights, s.selPos, s.scene]);
+  let list = withDist.filter((l) => (show === "all" || (show === "on") === l.on) && (!q || `${l.label} ${l.tags.join(" ")}`.toLowerCase().includes(q.toLowerCase())));
   list = hasSel ? [...list].sort((a, b) => (a.dist ?? 1e9) - (b.dist ?? 1e9)) : [...list].sort((a, b) => a.label.localeCompare(b.label));
   const onCount = s.lights.filter((l) => l.on).length;
   return (
@@ -151,7 +150,7 @@ function LightList() {
       <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2">
         {list.slice(0, limit).map((l) => (
           <div key={l.id} class={`flex rounded-xl border ${l.on ? "border-amber-500/70 bg-amber-900/30" : "border-slate-700 bg-slate-900"}`}>
-            <button type="button" class="press flex-1 min-w-0 text-left px-3 py-2 min-h-12" onClick={() => act("light.toggle", { lightId: l.id })}>
+            <button type="button" class="press flex-1 min-w-0 text-left px-3 py-2 min-h-12" onClick={() => actNow("light.toggle", { lightId: l.id })}>
               <span class="block truncate text-sm font-semibold">{l.on ? "💡" : "🌑"} {l.label}</span>
               {l.dist != null && <span class="text-xs text-slate-400">{l.dist} {s.scene.gridUnits ?? "ft"}</span>}
             </button>
@@ -170,13 +169,13 @@ function Audio() {
   const [openId, setOpenId] = useState(null);
   return (
     <div>
-      <Section title="Playlists" right={<Btn size="sm" tone="red" onClick={() => act("audio.stopAll")}>⏹ Stop all</Btn>}>
+      <Section title="Playlists" right={<HoldButton onConfirm={() => actNow("audio.stopAll")}>⏹ Hold: stop all</HoldButton>}>
         {s.playlists.length === 0 ? <div class="text-sm text-slate-500">No playlists.</div> : (
           <div class="flex flex-col gap-2">
             {s.playlists.map((p) => (
               <div key={p.id} class="rounded-xl border border-slate-700 bg-slate-900">
                 <div class="flex items-center gap-2 p-2">
-                  <Btn size="sm" tone={p.playing ? "emerald" : "slate"} onClick={() => act("audio.playlist", { playlistId: p.id, play: !p.playing })}>{p.playing ? "⏹" : "▶"}</Btn>
+                  <Btn size="sm" tone={p.playing ? "emerald" : "slate"} onClick={() => actNow("audio.playlist", { playlistId: p.id, play: !p.playing })}>{p.playing ? "⏹" : "▶"}</Btn>
                   <button type="button" class="flex-1 text-left font-semibold truncate" onClick={() => setOpenId(openId === p.id ? null : p.id)}>
                     {p.name} <span class="text-xs text-slate-400">{p.sounds.length} tracks {openId === p.id ? "▴" : "▾"}</span>
                   </button>
@@ -184,7 +183,7 @@ function Audio() {
                 {openId === p.id && (
                   <div class="grid sm:grid-cols-2 gap-1.5 p-2 pt-0">
                     {p.sounds.map((t) => (
-                      <Btn key={t.id} size="sm" tone={t.playing ? "emerald" : "slate"} onClick={() => act("audio.track", { playlistId: p.id, soundId: t.id, play: !t.playing })}>
+                      <Btn key={t.id} size="sm" tone={t.playing ? "emerald" : "slate"} onClick={() => actNow("audio.track", { playlistId: p.id, soundId: t.id, play: !t.playing })}>
                         <span class="truncate block text-left">{t.playing ? "⏹" : "▶"} {t.name}</span>
                       </Btn>
                     ))}
@@ -199,7 +198,7 @@ function Audio() {
         {s.sounds.length === 0 ? <div class="text-sm text-slate-500">None.</div> : (
           <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
             {s.sounds.map((a) => (
-              <Btn key={a.id} tone={a.on ? "sky" : "slate"} onClick={() => act("audio.ambient", { soundId: a.id })}>
+              <Btn key={a.id} tone={a.on ? "sky" : "slate"} onClick={() => actNow("audio.ambient", { soundId: a.id })}>
                 <span class="truncate block">{a.on ? "🔊" : "🔇"} {a.label}</span>
               </Btn>
             ))}
@@ -222,7 +221,7 @@ function Triggers() {
             {s.tiles.map((t) => (
               <button type="button" key={t.id} onClick={() => act("tile.trigger", { tileId: t.id }, { success: `Triggered ${t.label}` })}
                 class={`press rounded-xl border-2 ${t.active ? "border-red-500 bg-red-950/50" : "border-slate-700 bg-slate-900 opacity-60"} p-2 flex items-center gap-2 text-left min-h-16`}>
-                <Img src={t.img} class="w-10 h-10 rounded shrink-0" />
+                <Img src={t.img} size={40} class="w-10 h-10 rounded shrink-0" />
                 <span class="font-semibold text-sm line-clamp-2">⚡ {t.label}</span>
               </button>
             ))}
@@ -242,7 +241,7 @@ function Triggers() {
                 <div class="flex flex-wrap gap-1.5">
                   {r.behaviors.map((b) => (
                     <Btn key={b.id} size="sm" tone={b.disabled ? "slate" : "emerald"}
-                      onClick={() => act("region.behavior", { regionId: r.id, behaviorId: b.id, disabled: "toggle" })}>
+                      onClick={() => actNow("region.behavior", { regionId: r.id, behaviorId: b.id, disabled: "toggle" })}>
                       {b.disabled ? "○" : "●"} {b.name} <span class="opacity-60 text-xs">{b.type}</span>
                     </Btn>
                   ))}
@@ -266,13 +265,13 @@ function Scenes() {
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3">
       {list.map((sc) => (
         <div key={sc.id} class={`rounded-xl overflow-hidden border-2 ${sc.active ? "border-amber-400" : sc.viewed ? "border-sky-500" : "border-slate-700"} bg-slate-900`}>
-          <Img src={sc.thumb} class="w-full aspect-video" />
+          <Img src={sc.thumb} size={320} class="w-full aspect-video" />
           <div class="p-2">
             <div class="font-semibold text-sm truncate">{sc.name}</div>
             <div class="flex gap-1.5 mt-2">
               <Btn size="sm" class="flex-1" onClick={() => act("scene.view", { sceneId: sc.id })}>View</Btn>
-              <Btn size="sm" tone="amber" class="flex-1" disabled={sc.active}
-                onClick={() => confirm(`Activate "${sc.name}" for all players?`) && act("scene.activate", { sceneId: sc.id })}>Activate</Btn>
+              {sc.active ? <Btn size="sm" tone="amber" class="flex-1" disabled>Active</Btn>
+                : <HoldButton tone="amber" class="flex-1" onConfirm={() => act("scene.activate", { sceneId: sc.id }, { success: `Activated ${sc.name}` })}>Hold: activate</HoldButton>}
             </div>
           </div>
         </div>

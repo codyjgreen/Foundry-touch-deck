@@ -6,32 +6,30 @@ import { MODULE_ID, PROTOCOL_VERSION } from "./constants.js";
 
 const DOOR_STATE = { 0: "closed", 1: "open", 2: "locked" };
 
-export const ALL_KEYS = ["meta", "scene", "scenes", "tokens", "selected", "combat", "doors", "lights", "sounds", "playlists", "tiles", "regions", "macros"];
+export const ALL_KEYS = ["meta", "scene", "scenes", "tokens", "selected", "selPos", "combat", "doors", "lights", "sounds", "playlists", "tiles", "regions", "macros"];
+
+/** Rolling performance counters, readable via the `debug.stats` action. */
+export const stats = { builds: {}, emits: 0, emitBytes: 0, since: Date.now() };
 
 export function build(keys = ALL_KEYS) {
   const out = {};
   for (const k of new Set(keys)) {
+    const t0 = performance.now();
     try { Object.assign(out, BUILDERS[k]?.() ?? {}); }
     catch (e) { console.error(`Touch Deck | failed to build "${k}"`, e); }
+    const s = (stats.builds[k] ??= { n: 0, ms: 0, max: 0 });
+    const dt = performance.now() - t0;
+    s.n++; s.ms += dt; s.max = Math.max(s.max, dt);
   }
   return out;
 }
 
 const scene = () => canvas?.scene ?? null;
 
-function gridDistance(px) {
-  const g = canvas.grid;
-  return Math.round((px / g.size) * g.distance);
-}
 const center = (wall) => {
   const [x1, y1, x2, y2] = wall.c;
   return { x: (x1 + x2) / 2, y: (y1 + y2) / 2 };
 };
-
-/** Distance (scene units) from point to the nearest selected token, or null if nothing selected. */
-function distFromSelected(p, sel) {
-  return sel.length ? Math.min(...sel.map((t) => gridDistance(Math.hypot(t.x - p.x, t.y - p.y)))) : null;
-}
 
 /** Map pins (Notes) give placeables human names: "Door · Throne Room". */
 function noteIndex(s) {
@@ -80,6 +78,8 @@ const BUILDERS = {
         name: s.navName || s.name,
         darkness: s.environment?.darknessLevel ?? 0,
         gridUnits: s.grid?.units ?? "ft",
+        gridSize: canvas.grid?.size ?? 100,
+        gridDistance: canvas.grid?.distance ?? 5,
         active: s.active,
       },
     };
@@ -94,14 +94,22 @@ const BUILDERS = {
 
   tokens: () => {
     const placeables = canvas?.tokens?.placeables ?? [];
+    const adapter = getAdapter();
     return {
-      tokens: placeables.slice(0, 300).map((t) => ({
-        id: t.id, name: t.name, img: absUrl(t.document.texture?.src ?? t.actor?.img),
-        hidden: t.document.hidden, disposition: t.document.disposition,
-        pc: !!t.actor?.hasPlayerOwner, type: t.actor?.type ?? null,
-      })),
+      tokens: placeables.slice(0, 300).map((t) => {
+        const hp = t.actor ? adapter.hp(t.actor, t) : null;
+        return {
+          id: t.id, name: t.name, img: absUrl(t.document.texture?.src ?? t.actor?.img),
+          hidden: t.document.hidden, disposition: t.document.disposition,
+          pc: !!t.actor?.hasPlayerOwner, type: t.actor?.type ?? null, actorId: t.actor?.id ?? null,
+          hp: hp ? [hp.value, hp.max] : null, // compact: [value, max] for key HP bars
+        };
+      }),
     };
   },
+
+  /** Just the selected tokens' centers: tiny, so token movement doesn't rebuild heavy slices. The deck computes distances. */
+  selPos: () => ({ selPos: (canvas?.tokens?.controlled ?? []).map((t) => ({ x: Math.round(t.center.x), y: Math.round(t.center.y) })) }),
 
   selected: () => {
     const adapter = getAdapter();
@@ -129,7 +137,6 @@ const BUILDERS = {
   doors: () => {
     const s = scene();
     if (!s) return { doors: [] };
-    const sel = canvas.tokens.controlled.map((t) => t.center);
     const notes = noteIndex(s);
     const doors = s.walls.filter((w) => w.door > 0).map((w) => {
       const c = center(w);
@@ -140,7 +147,7 @@ const BUILDERS = {
         type: secret ? "secret" : "door",
         state: DOOR_STATE[w.ds] ?? "closed",
         label: placeLabel(secret ? "Secret door" : "Door", tags, notes, c),
-        tags, x: Math.round(c.x), y: Math.round(c.y), dist: distFromSelected(c, sel),
+        tags, x: Math.round(c.x), y: Math.round(c.y),
       };
     });
     return { doors };
@@ -156,7 +163,6 @@ const BUILDERS = {
       g.count++; if (on) g.onCount++;
       map.set(name, g);
     };
-    const sel = canvas.tokens.controlled.map((t) => t.center);
     const notes = noteIndex(s);
     const lights = s.lights.map((l) => {
       const tags = tagsOf(l);
@@ -164,7 +170,7 @@ const BUILDERS = {
       const area = nearestNote(notes, l);
       for (const t of tags) add(groups, t, on);
       if (area) add(areas, area, on);
-      return { id: l.id, on, tags, area, label: placeLabel("Light", tags, notes, l, area), x: l.x, y: l.y, dist: distFromSelected(l, sel) };
+      return { id: l.id, on, tags, area, label: placeLabel("Light", tags, notes, l, area), x: Math.round(l.x), y: Math.round(l.y) };
     });
     const summarize = (map, kind) => [...map.values()]
       .map((g) => ({ name: g.name, kind, count: g.count, on: g.onCount === g.count ? true : g.onCount === 0 ? false : "mixed" }))

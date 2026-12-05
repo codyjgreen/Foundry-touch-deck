@@ -194,6 +194,8 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
 
   return {
     onConnection,
+    /** Image origins the thumbnail proxy may fetch: the Foundry server(s) the bridge reported. */
+    allowedOrigins: () => new Set([bridge?.info?.origin].filter(Boolean)),
     status: () => ({ bridge: bridgeStatus(), decks: decksClients.size }),
     _internal: { pending },
   };

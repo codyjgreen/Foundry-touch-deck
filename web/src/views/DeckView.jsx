@@ -1,8 +1,8 @@
 import { useState } from "preact/hooks";
 import { deck, state, act, toast } from "../store.js";
 import { request } from "../net/socket.js";
-import { DeckButton } from "../components/DeckButton.jsx";
-import { Btn, Drawer, Empty, colorNames, COLORS } from "../components/ui.jsx";
+import { DeckButton, HoldButton } from "../components/DeckButton.jsx";
+import { Btn, Drawer, Empty, colorNames, COLORS, thumb } from "../components/ui.jsx";
 import { CATALOG, catalogFor } from "../lib/catalog.js";
 
 const uid = () => Math.random().toString(36).slice(2, 9);
@@ -26,6 +26,25 @@ export function DeckView() {
   }
   const mutate = (fn) => { const next = structuredClone(doc); fn(next); save(next); };
 
+  /** One tap: a page of live keys for the current scene (areas, light groups, playlists, combatants). */
+  const generatePage = () => {
+    const s = state.value;
+    if (!s.scene) return toast("No scene is being viewed in Foundry", "error");
+    const buttons = [];
+    const add = (b) => buttons.push({ id: uid(), ...b });
+    add({ label: "Lights on", icon: "💡", color: "amber", action: "light.all", params: { on: true } });
+    add({ label: "Snuff all", icon: "🌑", color: "slate", action: "light.all", params: { on: false } });
+    for (const v of [0, 0.5, 1]) add({ label: `Dark ${v * 100}%`, icon: v === 0 ? "☀️" : v === 1 ? "🌙" : "🌗", color: "indigo", action: "scene.darkness", params: { value: v, animate: true } });
+    for (const g of s.lightGroups) add({ label: g.name, icon: g.kind === "area" ? "🏛️" : "🔥", color: "amber", action: "light.group", params: { group: g.name, kind: g.kind, on: "toggle" } });
+    for (const p of s.playlists.filter((x) => x.sounds.length).slice(0, 8)) add({ label: p.name, icon: "🎵", color: "emerald", action: "audio.playlist", params: { playlistId: p.id, name: p.name, play: "toggle" } });
+    add({ label: "Stop audio", icon: "⏹️", color: "red", action: "audio.stopAll", params: {} });
+    for (const c of (s.combat?.combatants ?? []).filter((x) => x.tokenId).slice(0, 12)) add({ label: c.name, icon: "", color: c.isNPC ? "red" : "sky", action: "token.control", params: { tokenId: c.tokenId, name: c.name, pan: true } });
+    const id = uid();
+    mutate((d) => d.pages.push({ id, name: s.scene.name.slice(0, 24), columns: 6, buttons }));
+    selectPage(id);
+    toast(`Created a page with ${buttons.length} live keys`, "ok");
+  };
+
   const addPage = () => {
     const name = prompt("Page name?");
     if (!name) return;
@@ -48,6 +67,7 @@ export function DeckView() {
           ⚡ All macros
         </button>
         {editing && <Btn size="sm" onClick={addPage}>+ Page</Btn>}
+        {editing && <Btn size="sm" tone="emerald" onClick={generatePage}>✨ Page from this scene</Btn>}
         <div class="flex-1" />
         <Btn size="sm" tone={editing ? "amber" : "slate"} onClick={() => setEditing(!editing)}>{editing ? "Done" : "Edit"}</Btn>
       </div>
@@ -59,8 +79,7 @@ export function DeckView() {
             <Btn key={n} size="sm" active={page.columns === n} onClick={() => mutate((d) => { d.pages.find((p) => p.id === page.id).columns = n; })}>{n}</Btn>
           ))}
           <Btn size="sm" onClick={() => { const name = prompt("Rename page", page.name); if (name) mutate((d) => { d.pages.find((p) => p.id === page.id).name = name; }); }}>Rename</Btn>
-          <Btn size="sm" tone="red" disabled={doc.pages.length < 2}
-            onClick={() => confirm(`Delete page "${page.name}"?`) && mutate((d) => { d.pages = d.pages.filter((p) => p.id !== page.id); })}>Delete page</Btn>
+          {doc.pages.length > 1 && <HoldButton onConfirm={() => mutate((d) => { d.pages = d.pages.filter((p) => p.id !== page.id); })}>Hold: delete page</HoldButton>}
         </div>
       )}
 
@@ -128,7 +147,7 @@ function MacroGrid() {
         {macros.map((m) => (
           <button type="button" key={m.id} onClick={() => act("macro.execute", { id: m.id }, { success: m.name })}
             class="press flex flex-col items-center gap-1.5 rounded-xl border border-slate-700 bg-slate-900 p-2 min-h-24 text-center">
-            {m.img ? <img src={m.img} alt="" class="w-10 h-10 object-contain" loading="lazy" /> : <span class="text-3xl">⚡</span>}
+            {m.img ? <img src={thumb(m.img, 40)} alt="" class="w-10 h-10 object-contain" loading="lazy" decoding="async" /> : <span class="text-3xl">⚡</span>}
             <span class="text-xs font-semibold leading-tight line-clamp-2">{m.name}</span>
           </button>
         ))}
@@ -168,6 +187,7 @@ function ButtonEditor({ edit, onClose, onSave, onDelete, onMove }) {
     macro: s.macros?.map((m) => ({ label: m.name, icon: m.img, apply: () => { setParams({ ...parsed(), name: m.name, id: m.id }); set({ label: b.label === "New" ? m.name : b.label, icon: b.icon === "✨" && m.img ? m.img : b.icon }); } })),
     playlist: s.playlists?.map((p) => ({ label: p.name, apply: () => setParams({ ...parsed(), name: p.name, playlistId: p.id }) })),
     tile: s.tiles?.map((t) => ({ label: t.label, icon: t.img, apply: () => setParams({ ...parsed(), tileId: t.id }) })),
+    token: s.tokens?.map((t) => ({ label: t.name, icon: t.img, apply: () => { setParams({ ...parsed(), tokenId: t.id, name: t.name }); set({ label: b.label === "New" ? t.name : b.label, icon: "" }); } })),
   };
   const options = (entry?.picker ? pickers[entry.picker] ?? [] : []).filter((o) => !pickQ || o.label.toLowerCase().includes(pickQ.toLowerCase()));
 
@@ -216,7 +236,7 @@ function ButtonEditor({ edit, onClose, onSave, onDelete, onMove }) {
           {!edit.button._new && <>
             <Btn onClick={() => onMove(b, -1)}>◀ Move</Btn>
             <Btn onClick={() => onMove(b, 1)}>Move ▶</Btn>
-            <Btn tone="red" onClick={() => confirm("Delete this button?") && onDelete(b)}>Delete</Btn>
+            <HoldButton class="min-h-12" onConfirm={() => onDelete(b)}>Hold: delete</HoldButton>
           </>}
         </div>
       </div>

@@ -1,6 +1,7 @@
 // Actions a deck button can fire, with friendly names and parameter templates.
 // The Foundry module validates params; this is only for the button editor.
 export const CATALOG = [
+  { action: "token.control", label: "Token key (portrait + HP, tap to select)", params: { tokenId: "", pan: true }, picker: "token" },
   { action: "macro.execute", label: "Run Macro", params: { name: "", args: {} }, picker: "macro" },
   { action: "light.group", label: "Light group (Tagger tag / deck group)", params: { group: "Torchlight", on: "toggle" } },
   { action: "light.all", label: "All lights on/off", params: { on: false } },

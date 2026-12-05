@@ -2,6 +2,7 @@
 import { MODULE_ID, PROTOCOL_VERSION, log, warn } from "./constants.js";
 import { dispatch } from "./actions.js";
 import { setting } from "./settings.js";
+import { stats } from "./state.js";
 
 export class Bridge {
   ws = null;
@@ -45,7 +46,7 @@ export class Bridge {
         v: PROTOCOL_VERSION, kind: "auth", role: "bridge", secret, pair: this.pairing || undefined,
         info: {
           user: game.user.name, world: game.world.title, system: `${game.system.id} ${game.system.version}`,
-          foundry: game.version, module: game.modules.get(MODULE_ID)?.version,
+          foundry: game.version, module: game.modules.get(MODULE_ID)?.version, origin: window.location.origin,
         },
       }));
     };
@@ -90,7 +91,7 @@ export class Bridge {
         return;
       }
       if (msg.kind === "req") {
-        const res = await dispatch(msg.action, msg.params);
+        const res = await dispatch(msg.action, msg.params, this);
         this.send({ kind: "res", id: msg.id, ...res });
       }
       if (msg.kind === "evt" && msg.topic === "bridge.replaced") {
@@ -120,5 +121,9 @@ export class Bridge {
     if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(JSON.stringify({ v: PROTOCOL_VERSION, ts: Date.now(), ...msg }));
   }
 
-  emit(topic, data) { this.send({ kind: "evt", topic, data }); }
+  emit(topic, data) {
+    const json = JSON.stringify({ v: PROTOCOL_VERSION, ts: Date.now(), kind: "evt", topic, data });
+    stats.emits++; stats.emitBytes += json.length;
+    if (this.ws?.readyState === WebSocket.OPEN) this.ws.send(json);
+  }
 }

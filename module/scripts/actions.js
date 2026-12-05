@@ -1,6 +1,6 @@
 // Action registry: deck request `action` -> handler(params, ctx). Only these actions exist;
 // there is intentionally no "eval arbitrary code" action — use Macros for custom logic.
-import { build, ALL_KEYS } from "./state.js";
+import { build, ALL_KEYS, stats } from "./state.js";
 import { getAdapter } from "./systems/index.js";
 import { absUrl, enrich, showJournal, stripHtml } from "./compat.js";
 import { docsWithTag, triggerTile, playEffect, stopEffects, requestGroupRoll } from "./integrations.js";
@@ -41,8 +41,24 @@ async function getDoc(uuid, name, collection) {
 
 export const ACTIONS = {
   // ---- state ----------------------------------------------------------------
-  "state.get": () => build(ALL_KEYS),
+  "state.get": (_p, bridge) => {
+    const full = build(ALL_KEYS);
+    bridge?.onFullState?.(full);
+    return full;
+  },
   ping: () => ({ pong: Date.now() }),
+  /** Read-only performance snapshot: per-slice build cost and outgoing traffic. */
+  "debug.stats": ({ profile = false } = {}) => {
+    const out = { ...stats, uptimeS: Math.round((Date.now() - stats.since) / 1000), sizes: {} };
+    if (profile) {
+      for (const k of ALL_KEYS) {
+        const t0 = performance.now();
+        const slice = build([k]);
+        out.sizes[k] = { bytes: JSON.stringify(slice).length, ms: +(performance.now() - t0).toFixed(2) };
+      }
+    }
+    return out;
+  },
 
   // ---- tokens & canvas ------------------------------------------------------
   "token.control": ({ tokenId, pan }) => {
@@ -297,11 +313,11 @@ export const ACTIONS = {
 };
 
 /** Run an action; always resolves to a protocol response body. */
-export async function dispatch(action, params) {
+export async function dispatch(action, params, bridge) {
   const fn = ACTIONS[action];
   if (!fn) return { ok: false, error: { code: "UNKNOWN_ACTION", message: `Unknown action "${action}"` } };
   try {
-    const data = await fn(params ?? {});
+    const data = await fn(params ?? {}, bridge);
     return { ok: true, data: data ?? null };
   } catch (e) {
     console.error(`Touch Deck | action ${action} failed`, e);

@@ -9,9 +9,10 @@ const MAX_BYTES = 512 * 1024;
 export const DEFAULT_DECKS = {
   rev: 1,
   hotbar: [
+    { id: "hb-prev", label: "Prev", icon: "⏮️", color: "indigo", action: "combat.prev", params: {} },
     { id: "hb-next", label: "Next Turn", icon: "⏭️", color: "indigo", action: "combat.next", params: {} },
-    { id: "hb-dark", label: "Lights Out", icon: "🌑", color: "slate", action: "light.all", params: { on: false } },
-    { id: "hb-lit", label: "Lights On", icon: "💡", color: "amber", action: "light.all", params: { on: true } },
+    { id: "hb-dark", label: "Snuff all", icon: "🌑", color: "slate", action: "light.all", params: { on: false } },
+    { id: "hb-lit", label: "Lights on", icon: "💡", color: "amber", action: "light.all", params: { on: true } },
   ],
   pages: [
     {
@@ -20,11 +21,12 @@ export const DEFAULT_DECKS = {
       columns: 5,
       buttons: [
         { id: "b-start", label: "Start Combat", icon: "⚔️", color: "red", action: "combat.start", params: {} },
-        { id: "b-prev", label: "Prev Turn", icon: "⏮️", color: "indigo", action: "combat.prev", params: {} },
+        { id: "b-npc", label: "Roll NPC Init", icon: "🎲", color: "red", action: "combat.rollNPC", params: {} },
         { id: "b-end", label: "End Combat", icon: "🏳️", color: "slate", action: "combat.end", params: {} },
-        { id: "b-torch", label: "Torchlight", icon: "🔥", color: "amber", action: "light.group", params: { group: "Torchlight", on: "toggle" } },
-        { id: "b-alarm", label: "Alarm", icon: "🚨", color: "red", action: "light.group", params: { group: "Alarm", on: "toggle" } },
-        { id: "b-perc", label: "Group Perception", icon: "👁️", color: "emerald", action: "tokenbar.request", params: { request: "perception" } },
+        { id: "b-day", label: "Daylight", icon: "☀️", color: "amber", action: "scene.darkness", params: { value: 0, animate: true } },
+        { id: "b-night", label: "Night", icon: "🌙", color: "indigo", action: "scene.darkness", params: { value: 1, animate: true } },
+        { id: "b-stop", label: "Stop Audio", icon: "⏹️", color: "red", action: "audio.stopAll", params: {} },
+        { id: "b-d20", label: "GM d20", icon: "🎯", color: "violet", action: "roll.formula", params: { formula: "1d20", flavor: "GM roll", rollMode: "gm" } },
       ],
     },
   ],

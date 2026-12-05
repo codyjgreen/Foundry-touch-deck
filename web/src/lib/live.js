@@ -1,0 +1,60 @@
+// "Live" key state, Material Deck style: a key reflects Foundry's current state, not just its label.
+// Returns { on: true|false|"mixed"|null, badge?, img?, hp? } for a deck button.
+import { state } from "../store.js";
+
+const near = (a, b) => Math.abs((a ?? -1) - (b ?? -2)) < 0.02;
+const lower = (x) => String(x ?? "").toLowerCase();
+
+export function liveStatus(b) {
+  const s = state.value;
+  const p = b.params ?? {};
+  switch (b.action) {
+    case "light.group": {
+      const g = s.lightGroups.find((x) => lower(x.name) === lower(p.group) && (!p.kind || x.kind === p.kind));
+      return g ? { on: g.on, badge: `${g.count}` } : { on: null, missing: true };
+    }
+    case "light.all": {
+      if (!s.lights.length) return { on: null };
+      const n = s.lights.filter((l) => l.on).length;
+      const allOn = n === s.lights.length, allOff = n === 0;
+      return { on: p.on ? allOn : allOff };
+    }
+    case "scene.darkness": return { on: near(s.scene?.darkness, p.value) };
+    case "audio.playlist": {
+      const pl = s.playlists.find((x) => x.id === p.playlistId) ?? s.playlists.find((x) => x.name === p.name);
+      return pl ? { on: pl.playing } : { on: null, missing: true };
+    }
+    case "audio.stopAll": return { on: null, badge: s.playlists.some((x) => x.playing) ? "♪" : null };
+    case "region.behavior": {
+      const b2 = s.regions.find((r) => r.id === p.regionId)?.behaviors.find((x) => x.id === p.behaviorId);
+      return b2 ? { on: !b2.disabled } : { on: null, missing: true };
+    }
+    case "door.set": {
+      const d = s.doors.find((x) => x.id === p.wallId);
+      return d ? { on: d.state === p.state, badge: d.state } : { on: null, missing: true };
+    }
+    case "combat.next":
+    case "combat.prev": {
+      const c = s.combat;
+      if (!c?.started) return { on: null };
+      const i = c.combatants.findIndex((x) => x.id === c.current);
+      const next = c.combatants[(i + 1) % c.combatants.length];
+      return { on: null, badge: `R${c.round}`, sub: b.action === "combat.next" ? `→ ${next?.name ?? ""}` : null };
+    }
+    case "combat.start": return { on: !!s.combat?.started };
+    case "token.control": {
+      const t = s.tokens.find((x) => x.id === p.tokenId) ?? s.tokens.find((x) => x.name === p.name);
+      if (!t) return { on: null, missing: true };
+      return { on: s.selected.some((x) => x.tokenId === t.id), img: t.img, hp: t.hp, current: s.combat?.combatants.find((c) => c.id === s.combat.current)?.tokenId === t.id };
+    }
+    case "macro.execute": {
+      const m = s.macros.find((x) => x.id === p.id) ?? s.macros.find((x) => x.name === p.name);
+      return m ? { on: null, img: m.img } : { on: null, missing: true };
+    }
+    default: return { on: null };
+  }
+}
+
+/** Actions that should require a deliberate hold instead of a tap. */
+export const DESTRUCTIVE = new Set(["combat.end", "scene.activate", "audio.stopAll", "door.all"]);
+export const needsHold = (b) => b.hold ?? (DESTRUCTIVE.has(b.action) || (b.action === "light.all" && !b.params?.on));

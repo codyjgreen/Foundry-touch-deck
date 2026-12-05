@@ -1,11 +1,25 @@
-// Foundry hooks -> batched state patches pushed to the deck.
+// Foundry hooks -> batched, de-duplicated state updates pushed to the deck.
+//
+// Only slices that actually changed are sent. For big id-keyed lists (289 lights on a real map)
+// only the changed items are sent as a `state.diff` ({key: {upsert: [...], remove: [ids]}}).
 import { build, ALL_KEYS } from "./state.js";
+
+const DIFF_KEYS = new Set(["lights", "doors", "tokens", "tiles", "regions", "macros", "scenes", "sounds"]);
 
 const BATCH_MS = 80;
 
 export function registerStateHooks(bridge) {
   const dirty = new Set();
   let timer = null;
+  const last = new Map(); // key -> { json, items: Map<id, json> } of what decks were last sent
+
+  function remember(slices) {
+    for (const [k, v] of Object.entries(slices)) {
+      const items = Array.isArray(v) && DIFF_KEYS.has(k) ? new Map(v.map((x) => [x.id, JSON.stringify(x)])) : null;
+      last.set(k, { json: JSON.stringify(v), items });
+    }
+  }
+  bridge.onFullState = remember; // state.get responses also define the baseline
   const mark = (...keys) => {
     if (bridge.status !== "online") return;
     keys.forEach((k) => dirty.add(k));
@@ -16,8 +30,35 @@ export function registerStateHooks(bridge) {
     const keys = [...dirty];
     dirty.clear();
     if (!keys.length) return;
-    if (keys.includes("*")) return bridge.emit("state.full", build(ALL_KEYS));
-    bridge.emit("state.patch", build(keys));
+    if (keys.includes("*")) {
+      const full = build(ALL_KEYS);
+      remember(full);
+      return bridge.emit("state.full", full);
+    }
+    const slices = build(keys);
+    const patch = {};
+    const diff = {};
+    for (const [k, v] of Object.entries(slices)) {
+      const json = JSON.stringify(v);
+      const prev = last.get(k);
+      if (prev?.json === json) continue; // nothing changed: send nothing
+      if (prev?.items && Array.isArray(v) && DIFF_KEYS.has(k)) {
+        const upsert = [];
+        const seen = new Set();
+        for (const item of v) {
+          seen.add(item.id);
+          const j = JSON.stringify(item);
+          if (prev.items.get(item.id) !== j) upsert.push(item);
+        }
+        const remove = [...prev.items.keys()].filter((id) => !seen.has(id));
+        const orderSame = remove.length === 0 && upsert.every((x) => prev.items.has(x.id));
+        if (orderSame && upsert.length < v.length / 2) diff[k] = { upsert, remove };
+        else patch[k] = v;
+      } else patch[k] = v;
+    }
+    remember(slices);
+    if (Object.keys(patch).length) bridge.emit("state.patch", patch);
+    if (Object.keys(diff).length) bridge.emit("state.diff", diff);
   }
 
   const isViewed = (doc) => doc?.parent?.id === canvas?.scene?.id || doc?.id === canvas?.scene?.id;
@@ -32,10 +73,14 @@ export function registerStateHooks(bridge) {
   Hooks.on(`${"foundry-touch-deck"}.status`, (s) => { if (s === "online") { dirty.add("*"); flush(); } });
 
   // Selection
-  Hooks.on("controlToken", () => mark("selected", "doors", "lights"));
+  Hooks.on("controlToken", () => mark("selected", "selPos"));
 
   // Actor/token data for selected tokens (HP, conditions, items)
-  Hooks.on("updateActor", (actor) => { if (selectedActorIds().has(actor.id)) mark("selected"); });
+  Hooks.on("updateActor", (actor) => {
+    if (selectedActorIds().has(actor.id)) mark("selected");
+    // HP shown on token keys/picker/combat strip; the diff only sends the tokens that changed.
+    if (canvas?.tokens?.placeables.some((t) => t.actor?.id === actor.id)) mark("tokens");
+  });
   onDocs(["Item", "ActiveEffect"], (doc) => {
     const actor = doc.parent?.documentName === "Actor" ? doc.parent : doc.parent?.parent;
     if (actor && selectedActorIds().has(actor.id)) mark("selected");
@@ -47,7 +92,10 @@ export function registerStateHooks(bridge) {
   Hooks.on("updateToken", (tokenDoc, changes) => {
     if (!isViewed(tokenDoc)) return;
     if (selectedTokenIds().has(tokenDoc.id)) {
-      if ("x" in changes || "y" in changes) mark("selected", "doors", "lights"); else mark("selected");
+      const moved = "x" in changes || "y" in changes;
+      const other = Object.keys(changes).some((k) => !["x", "y", "_id", "elevation", "rotation", "_movementHistory"].includes(k));
+      if (moved) mark("selPos");
+      if (other) mark("selected");
     }
     if (game.combat?.combatants.some((c) => c.tokenId === tokenDoc.id)) mark("combat");
   });

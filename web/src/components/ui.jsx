@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "preact/hooks";
 import { useMemo } from "preact/hooks";
 import { toasts } from "../store.js";
 import { sanitizeHtml } from "../lib/sanitize.js";
+import { thumb } from "../lib/thumb.js";
+export { thumb };
 
 // Full class strings so Tailwind can see them at build time.
 export const COLORS = {
@@ -127,10 +129,11 @@ export function Section({ title, right, children }) {
   );
 }
 
-export function Img({ src, class: cls = "", alt = "" }) {
+/** `size` = rendered CSS px of the longest side (enables thumbnails). */
+export function Img({ src, size, class: cls = "", alt = "" }) {
   const [bad, setBad] = useState(false);
   if (!src || bad) return <div class={`bg-slate-800 ${cls}`} />;
-  return <img src={src} alt={alt} class={`object-cover ${cls}`} onError={() => setBad(true)} loading="lazy" draggable={false} />;
+  return <img src={thumb(src, size)} alt={alt} class={`object-cover ${cls}`} onError={() => setBad(true)} loading="lazy" decoding="async" draggable={false} />;
 }
 
 /** Renders Foundry HTML and turns inline rolls / content links into deck actions. */

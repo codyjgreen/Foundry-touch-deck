@@ -120,7 +120,7 @@ export function JournalView() {
                 ))}
               </div>
             )}
-            {page.type === "image" && <Img src={page.src} class="w-full rounded-xl mb-3 !object-contain" />}
+            {page.type === "image" && <Img src={page.src} size={900} class="w-full rounded-xl mb-3 !object-contain" />}
             {page.type === "video" && page.src && <video src={page.src} controls playsInline class="w-full rounded-xl mb-3" />}
             {page.type === "pdf" && page.src && <a href={page.src} target="_blank" rel="noopener" class="underline text-amber-300">Open PDF ↗</a>}
             {page.html && <FoundryHtml html={page.html} onRoll={onRoll} onLink={onLink} />}

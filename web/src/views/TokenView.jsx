@@ -1,6 +1,7 @@
 import { useState } from "preact/hooks";
 import { state, act, consumeRollPrefs, journalTarget, setTab, toast } from "../store.js";
 import { Btn, Drawer, Empty, Section, Img, FoundryHtml } from "../components/ui.jsx";
+import { HoldButton } from "../components/DeckButton.jsx";
 import { request } from "../net/socket.js";
 
 const fmt = (n) => (n == null ? "—" : n >= 0 ? `+${n}` : `${n}`);
@@ -17,7 +18,7 @@ export function TokenView() {
             {s.selected.map((x) => (
               <button type="button" key={x.tokenId} onClick={() => setFocusId(x.tokenId)}
                 class={`press flex items-center gap-2 shrink-0 rounded-xl pr-3 border ${x.tokenId === t?.tokenId ? "border-amber-400 bg-slate-800" : "border-slate-700"}`}>
-                <Img src={x.img} class="w-10 h-10 rounded-l-xl" /> <span class="text-sm">{x.name}</span>
+                <Img src={x.img} size={40} class="w-10 h-10 rounded-l-xl" /> <span class="text-sm">{x.name}</span>
               </button>
             ))}
           </div>
@@ -59,10 +60,11 @@ function TokenPicker() {
             {list.map((x) => (
               <button type="button" key={x.id} onClick={() => act("token.control", { tokenId: x.id, pan: true })}
                 class="press flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 p-1.5 text-left min-h-14">
-                <Img src={x.img} class="w-11 h-11 rounded-lg shrink-0" />
+                <Img src={x.img} size={44} class="w-11 h-11 rounded-lg shrink-0" />
                 <span class="min-w-0">
                   <span class="block text-sm font-semibold truncate">{x.label}</span>
-                  <span class="block text-xs text-slate-500">{x.hidden ? "Hidden · " : ""}{DISPO[x.disposition] ?? ""}</span>
+                  <span class="block text-xs text-slate-500">{x.hidden ? "Hidden · " : ""}{DISPO[x.disposition] ?? ""}{x.hp ? ` · ${x.hp[0]}/${x.hp[1]}` : ""}</span>
+                  <HpBar hp={x.hp} />
                 </span>
               </button>
             ))}
@@ -92,7 +94,7 @@ function TokenPanel({ t }) {
   return (
     <div>
       <div class="flex gap-4 items-start mb-4">
-        <Img src={t.img} class="w-28 h-28 rounded-2xl border-2 border-slate-600 shrink-0" />
+        <Img src={t.img} size={112} class="w-28 h-28 rounded-2xl border-2 border-slate-600 shrink-0" />
         <div class="flex-1 min-w-0">
           <div class="flex items-baseline gap-2 flex-wrap">
             <h2 class="text-2xl font-bold truncate">{t.name}</h2>
@@ -133,7 +135,7 @@ function TokenPanel({ t }) {
           <div class="grid sm:grid-cols-2 gap-2">
             {t.attacks.map((a) => (
               <div key={a.id} class="flex items-center gap-2 rounded-xl border border-slate-700 bg-slate-900 p-2">
-                <Img src={a.img} class="w-11 h-11 rounded-lg shrink-0" />
+                <Img src={a.img} size={44} class="w-11 h-11 rounded-lg shrink-0" />
                 <div class="flex-1 min-w-0">
                   <div class="font-semibold leading-tight line-clamp-2">{a.label}</div>
                   {a.detail && <div class="text-xs text-slate-400 leading-snug line-clamp-2">{a.detail}</div>}
@@ -205,7 +207,7 @@ function Statblock({ sb, tokenId }) {
   return (
     <div>
       <div class="flex gap-4 mb-4 items-center">
-        <Img src={sb.img} class="w-24 h-24 rounded-xl" />
+        <Img src={sb.img} size={96} class="w-24 h-24 rounded-xl" />
         <div>
           <div class="text-xl font-bold text-amber-300">{sb.name}</div>
           {sb.subtitle && <div class="text-slate-400 italic">{sb.subtitle}</div>}
@@ -276,12 +278,28 @@ function RollBtn({ c, onClick, wide }) {
   );
 }
 
+/** Thin green→red HP bar (Material Deck style) from a compact [value, max] pair. */
+function HpBar({ hp }) {
+  if (!hp?.[1]) return null;
+  const pct = Math.max(0, Math.min(1, hp[0] / hp[1]));
+  return (
+    <span class="block h-1.5 mt-1 rounded-full bg-slate-800 overflow-hidden" title={`${hp[0]} / ${hp[1]} HP`}>
+      <span class="block h-full rounded-full" style={{ width: `${pct * 100}%`, background: `hsl(${Math.round(pct * 120)} 75% 45%)` }} />
+    </span>
+  );
+}
+
 function CombatPanel() {
   const c = state.value.combat;
   return (
     <aside class="order-first lg:order-none rounded-2xl border border-slate-800 bg-[#0f131a] p-3 h-fit lg:sticky lg:top-0 min-w-0">
       <div class="flex items-center gap-2 mb-2">
         <h3 class="font-semibold flex-1">{c ? (c.started ? `Combat · Round ${c.round}` : "Combat (not started)") : "No combat"}</h3>
+        {c?.started && c.combatants.length > 1 && (() => {
+          const i = c.combatants.findIndex((x) => x.id === c.current);
+          const nx = c.combatants[(i + 1) % c.combatants.length];
+          return <span class="text-xs text-slate-400 truncate">Next: <b class="text-slate-200">{nx?.name}</b></span>;
+        })()}
       </div>
       <div class="flex gap-2 mb-3">
         {!c?.started && <Btn size="sm" tone="red" onClick={() => act("combat.start", {})}>{c ? "Begin" : "Start"}</Btn>}
@@ -290,7 +308,7 @@ function CombatPanel() {
           <Btn size="sm" tone="indigo" class="flex-1" onClick={() => act("combat.next")}>Next turn ⏭</Btn>
         </>}
         {c && <Btn size="sm" onClick={() => act("combat.rollNPC")} title="Roll NPC initiative">🎲 NPC</Btn>}
-        {c && <Btn size="sm" tone="slate" onClick={() => confirm("End combat?") && act("combat.end")}>End</Btn>}
+        {c && <HoldButton tone="slate" onConfirm={() => act("combat.end", {}, { success: "Combat ended" })}>Hold: end</HoldButton>}
       </div>
       {c?.combatants?.length ? (
         <ol class="flex lg:flex-col gap-1.5 overflow-x-auto no-scrollbar lg:overflow-visible">
@@ -298,8 +316,11 @@ function CombatPanel() {
             <li key={x.id} class="shrink-0 w-44 lg:w-auto">
               <button type="button" onClick={() => x.tokenId && act("token.control", { tokenId: x.tokenId, pan: true })}
                 class={`press w-full flex items-center gap-2 rounded-xl p-1.5 border text-left ${x.id === c.current ? "border-amber-400 bg-amber-500/10" : "border-slate-800"} ${x.defeated ? "opacity-40 line-through" : ""}`}>
-                <Img src={x.img} class="w-9 h-9 rounded-lg shrink-0" />
-                <span class="flex-1 truncate text-sm">{x.name}{x.hidden ? " 👁‍🗨" : ""}</span>
+                <Img src={x.img} size={36} class="w-9 h-9 rounded-lg shrink-0" />
+                <span class="flex-1 min-w-0">
+                  <span class="block truncate text-sm">{x.name}{x.hidden ? " 👁‍🗨" : ""}</span>
+                  <HpBar hp={state.value.tokens.find((t) => t.id === x.tokenId)?.hp} />
+                </span>
                 <span class="tabular-nums font-bold w-8 text-right">{x.initiative ?? "—"}</span>
               </button>
             </li>

@@ -79,7 +79,8 @@ test("state.get returns a complete snapshot", async () => {
   assert.deepEqual(s.doors.map((d) => d.label).sort(), ["Front Gate", "Secret door · Throne Room"], "tag label, else nearest map note");
   assert.equal(s.lights.find((l) => l.id === "l3").label, "Light · NW", "no tag/note nearby -> compass area");
   assert.equal(s.tokens[0].name, "Goblin Boss");
-  assert.equal(s.doors.find((d) => d.id === "w1").dist, 3, "50px at 100px/5ft grid ≈ 3ft");
+  assert.deepEqual(s.selPos, [{ x: 150, y: 150 }], "deck computes distances from selected positions");
+  assert.equal(s.scene.gridSize, 100);
   assert.equal(s.doors.find((d) => d.id === "w2").type, "secret");
   assert.deepEqual(s.lightGroups.map((g) => [g.kind, g.name, g.on]), [["tag", "Alarm", false], ["tag", "Torchlight", "mixed"], ["area", "Throne Room", false]]);
   assert.equal(s.tiles[0].label, "Spike Trap");
@@ -104,6 +105,22 @@ test("door.set updates the wall and pushes a doors patch", async () => {
   await assert.rejects(call("door.set", { wallId: "w1", state: "ajar" }), /open, closed or locked/);
   await call("door.reveal", { wallId: "w2" });
   assert.equal(fake.scene.walls.get("w2").door, 1);
+});
+
+test("updates are item-level diffs, and no-ops send nothing", async () => {
+  await call("state.get"); // establishes the baseline
+  msgs = msgs.filter((m) => m.kind !== "evt");
+  await call("light.toggle", { lightId: "l3" });
+  const d = await waitFor((m) => m.topic === "state.diff" && m.data.lights);
+  assert.equal(d.data.lights.upsert.length, 1, "only the toggled light is sent");
+  assert.equal(d.data.lights.upsert[0].id, "l3");
+  await call("light.toggle", { lightId: "l3" }); // restore
+  await waitFor((m) => m.topic === "state.diff" && m.data.lights);
+  // A hook firing without any real change must not produce traffic.
+  msgs = msgs.filter((m) => m.kind !== "evt");
+  Hooks.callAll("updateAmbientLight", fake.scene.lights.get("l3"), {}, {}, "gm");
+  await new Promise((r) => setTimeout(r, 200));
+  assert.equal(msgs.filter((m) => m.kind === "evt").length, 0);
 });
 
 test("light groups toggle as a unit", async () => {

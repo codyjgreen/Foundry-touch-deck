@@ -29,10 +29,18 @@ export function setTab(t) { tab.value = t; localStorage.setItem("ftd.tab", t); }
 function emptyState() {
   return {
     world: null, system: null, capabilities: {},
-    scene: null, scenes: [], tokens: [], selected: [], combat: null,
+    scene: null, scenes: [], tokens: [], selected: [], selPos: [], combat: null,
     doors: [], lights: [], lightGroups: [], sounds: [], playlists: [],
     tiles: [], regions: [], macros: [],
   };
+}
+
+/** Distance (scene units, rounded) from a map point to the nearest selected token; null if none selected. */
+export function distFromSelected(p) {
+  const { selPos, scene } = state.value;
+  if (!selPos?.length || !scene) return null;
+  const px = Math.min(...selPos.map((t) => Math.hypot(t.x - p.x, t.y - p.y)));
+  return Math.round((px / (scene.gridSize || 100)) * (scene.gridDistance || 5));
 }
 
 export const primary = computed(() => state.value.selected?.[0] ?? null);
@@ -77,6 +85,19 @@ export function start() {
   });
   on("state.full", (s) => { state.value = { ...emptyState(), ...s }; });
   on("state.patch", (patch) => { state.value = { ...state.value, ...patch }; });
+  // Item-level updates for big lists: only changed lights/doors/tokens arrive.
+  on("state.diff", (diff) => {
+    const next = { ...state.value };
+    for (const [key, { upsert = [], remove = [] }] of Object.entries(diff)) {
+      const list = next[key] ?? [];
+      const byId = new Map(upsert.map((x) => [x.id, x]));
+      const gone = new Set(remove);
+      const merged = list.filter((x) => !gone.has(x.id)).map((x) => byId.get(x.id) ?? x);
+      for (const x of upsert) if (!list.some((y) => y.id === x.id)) merged.push(x);
+      next[key] = merged;
+    }
+    state.value = next;
+  });
   on("deck.updated", (d) => { deck.value = d; });
   on("pair.updated", (list) => { pairs.value = list; });
   on("notify", (n) => toast(n.text, n.kind ?? "info"));

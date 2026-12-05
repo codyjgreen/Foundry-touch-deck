@@ -10,6 +10,7 @@ import { createHub } from "./hub.js";
 import { isLoopback, isPrivate, lanAddresses } from "./net.js";
 import { loadDecks, saveDecks } from "./decks.js";
 import { mountModuleDist } from "./module-dist.js";
+import { mountThumbs } from "./thumbs.js";
 
 const cfg = loadConfig();
 const auth = createAuth(cfg);
@@ -33,6 +34,7 @@ app.post("/api/login", (req, res) => {
   res.json(r);
 });
 mountModuleDist(app);
+mountThumbs(app, { allowedOrigins: () => hub.allowedOrigins() });
 app.get("/api/health", (_req, res) => res.json({ ok: true, ...hub.status() }));
 
 const PUBLIC = path.join(ROOT, "public");
