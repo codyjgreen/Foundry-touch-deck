@@ -7,6 +7,9 @@ let seq = 0;
 let backoff = 500;
 let reconnectTimer = null;
 let statusCb = () => {};
+let authInfo = () => undefined;
+/** Extra details sent with the handshake (this screen's name and what it's showing). */
+export function setAuthInfo(fn) { authInfo = fn; }
 
 export const getSession = () => localStorage.getItem(SESSION_KEY);
 export const clearSession = () => localStorage.removeItem(SESSION_KEY);
@@ -46,7 +49,11 @@ export function connect(onStatus) {
   statusCb("connecting");
   const proto = location.protocol === "https:" ? "wss" : "ws";
   ws = new WebSocket(`${proto}://${location.host}/ws`);
-  ws.onopen = () => ws.send(JSON.stringify({ v: 1, kind: "auth", role: "deck", session }));
+  ws.onopen = () => {
+    let info;
+    try { info = authInfo(); } catch { info = undefined; }
+    ws.send(JSON.stringify({ v: 1, kind: "auth", role: "deck", session, info }));
+  };
   ws.onmessage = (ev) => {
     let m;
     try { m = JSON.parse(ev.data); } catch { return; }

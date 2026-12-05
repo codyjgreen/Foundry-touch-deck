@@ -9,6 +9,8 @@ import { request } from "../net/socket.js";
 import { liveStatus } from "../lib/live.js";
 import { MODULE_NAMES, keyProblems, versionNotes } from "../lib/status.js";
 import { Btn, Drawer } from "./ui.jsx";
+import { ScreensSection } from "../premium/ScreensSection.jsx";
+import { has } from "../lib/features.js";
 
 /* global __APP_VERSION__ */
 const APP_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : null;
@@ -74,6 +76,8 @@ export function StatusPanel({ onClose }) {
           {queued.value > 0 && <Row ok={null} label="Held taps" value={`${queued.value} waiting to send`} />}
         </div>
       </section>
+
+      {has("namedScreens") && conn.value === "online" && <ScreensSection />}
 
       <section class="leaf mb-4" aria-label="Versions">
         <div class="bar">Versions</div>

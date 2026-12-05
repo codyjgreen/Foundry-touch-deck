@@ -107,7 +107,19 @@ Tap the connection dot in the header. The **Status** page shows:
 - whether the deck reaches the relay, and the relay reaches Foundry, with the delay;
 - the deck, relay and module versions, with a note when they don't match (update the one that's behind; see [Updating](Updating.md));
 - the game system and which optional modules were found;
-- every key that says **Missing**, and why.
+- every key that says **Missing**, and why;
+- **Screens** (Premium): every connected screen (iPad, laptop, a TV browser tab), what each one is showing, and since when.
+
+### Screens (Premium)
+
+Give each screen a name, such as "GM iPad", "Laptop" or "Player TV", so you can tell them apart. On any screen you can:
+
+- **Rename** a screen. It sees a short note saying who renamed it.
+- **Profile**: choose which pages that screen shows (device profiles are set up in the Deck tab's edit mode).
+- **Show name on it**: that screen shows its name in large text for a few seconds. Use this when you're not sure which tablet is which.
+- **Hold: sign out**: sends that screen back to the PIN page. Because they share one sign-in, this also signs out other tabs in the same browser.
+
+Two tabs in one browser start with the same name, but each tab keeps its own name once you rename it.
 
 If the Wi-Fi drops for a moment, taps that change the game are held for up to 30 seconds and sent when Foundry is back.
 

@@ -5,6 +5,7 @@ import { start, state, deck, deckPage, setDeckPage, deckEditing, follow, activit
 import { applyTheme } from "./lib/theme.js";
 import { startSceneFollow } from "./lib/sceneFollow.js";
 import { startLook } from "./lib/look.js";
+import { startScreens } from "./premium/screens.js";
 
 applyTheme();
 
@@ -13,6 +14,7 @@ window.addEventListener("error", (e) => activity.push("app", `Error: ${e.message
 window.addEventListener("unhandledrejection", (e) => activity.push("app", `Unhandled: ${e.reason?.message ?? e.reason}`));
 activity.push("info", `Deck opened (${navigator.userAgent.match(/(iPad|iPhone|Android|Windows|Mac OS X|Linux)/)?.[0] ?? "browser"}, ${window.innerWidth}×${window.innerHeight})`);
 
+startScreens();
 start();
 startLook();
 // Linked pages open by themselves when their scene comes up (never switches tabs).

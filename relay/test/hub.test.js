@@ -164,3 +164,48 @@ test("relay.log: recent connection events for the debug report, without secrets"
   assert.equal(typeof r.data.uptimeSec, "number");
   deck.ws?.close?.(); bad.ws?.close?.();
 });
+
+test("named connections: list, rename another screen, identify, sign out", async () => {
+  const s1 = auth.login("424242", "1.1.2.1", "iPad").session;
+  const s2 = auth.login("424242", "1.1.2.2", "Browser").session;
+  const a = await connect();
+  a.send({ kind: "auth", role: "deck", session: s1, info: { name: "  GM   iPad ", view: { tab: "token", page: "Combat", junk: "x" } } });
+  const helloA = await a.next((m) => m.kind === "auth");
+  assert.ok(helloA.clientId);
+  assert.equal(helloA.clients.find((c) => c.id === helloA.clientId).name, "GM iPad");
+  const b = await connect();
+  b.send({ kind: "auth", role: "deck", session: s2 });
+  const helloB = await b.next((m) => m.kind === "auth");
+  assert.equal(helloB.clients.find((c) => c.id === helloB.clientId).name, "Browser", "falls back to the device kind");
+
+  // A sees B arrive; B reports what it's showing.
+  b.send({ kind: "req", id: 1, action: "relay.clientState", params: { view: { tab: "party", profile: "p1", profileName: "Laptop" } } });
+  await b.next((m) => m.kind === "res" && m.id === 1);
+  const upd = await a.next((m) => m.topic === "clients.updated" && m.data.some((c) => c.view?.tab === "party"));
+  const bRow = upd.data.find((c) => c.id === helloB.clientId);
+  assert.equal(bRow.view.profileName, "Laptop");
+  assert.equal(upd.data.find((c) => c.id === helloA.clientId).view.junk, undefined, "unknown view keys dropped");
+
+  // A renames B and gives it a profile: B is told, everyone sees the new name.
+  a.send({ kind: "req", id: 2, action: "relay.clientSet", params: { clientId: helloB.clientId, name: "Player TV", profile: "p2" } });
+  const set = await b.next((m) => m.topic === "client.set");
+  assert.deepEqual({ name: set.data.name, profile: set.data.profile, by: set.data.by }, { name: "Player TV", profile: "p2", by: "GM iPad" });
+  assert.equal((await a.next((m) => m.kind === "res" && m.id === 2)).ok, true);
+  a.send({ kind: "req", id: 3, action: "relay.clientSet", params: { clientId: helloB.clientId, name: "   " } });
+  assert.equal((await a.next((m) => m.kind === "res" && m.id === 3)).error.code, "BAD_NAME");
+
+  a.send({ kind: "req", id: 4, action: "relay.clientIdentify", params: { clientId: helloB.clientId } });
+  assert.equal((await b.next((m) => m.topic === "client.identify")).data.name, "Player TV");
+
+  a.send({ kind: "req", id: 5, action: "relay.clientSignOut", params: { clientId: helloA.clientId } });
+  assert.equal((await a.next((m) => m.kind === "res" && m.id === 5)).error.code, "SELF");
+  const closed = new Promise((r) => b.ws.on("close", (code) => r(code)));
+  a.send({ kind: "req", id: 6, action: "relay.clientSignOut", params: { clientId: helloB.clientId } });
+  assert.equal((await b.next((m) => m.topic === "client.signout")).data.by, "GM iPad");
+  assert.equal(await closed, 4003);
+  const gone = await a.next((m) => m.topic === "clients.updated" && !m.data.some((c) => c.id === helloB.clientId));
+  assert.equal(gone.data.length >= 1, true);
+  a.send({ kind: "req", id: 7, action: "relay.clientIdentify", params: { clientId: helloB.clientId } });
+  assert.equal((await a.next((m) => m.kind === "res" && m.id === 7)).error.code, "NOT_FOUND");
+  a.ws.close();
+});

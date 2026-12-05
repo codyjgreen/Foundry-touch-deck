@@ -5,7 +5,8 @@
 //   relay  -> bridge: req{id: "<clientId>:<reqId>", action, params, from}
 //   bridge -> relay : res{id, ok, data|error} | evt{topic, data}
 //   relay  -> deck  : res{id: "<reqId>", ...} | evt{topic, data}
-// Actions handled by the relay itself (never forwarded): "deck.get", "deck.save", "relay.info", "relay.log".
+// Actions handled by the relay itself (never forwarded): "deck.get", "deck.save", "relay.info", "relay.log",
+// and the named-connection ones ("relay.clients", "relay.clientState", "relay.clientSet", "relay.clientIdentify", "relay.clientSignOut").
 import crypto from "node:crypto";
 import fs from "node:fs";
 
@@ -37,7 +38,7 @@ const send = (ws, msg) => { if (ws.readyState === 1) ws.send(JSON.stringify({ v:
 
 export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk, isDeckAddrOk, pairingEnabled = true, log = console }) {
   let bridge = null; // { ws, info }
-  const decksClients = new Map(); // clientId -> { ws, device }
+  const decksClients = new Map(); // clientId -> { id, ws, device, name, ip, since, view }
   const pending = new Map(); // relayReqId -> { clientId, reqId, timer }
   const pairRequests = new Map(); // pairId -> { ws, info, ip }
   let deckDoc = decks.load();
@@ -58,6 +59,18 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
   // `origin` is the browser-set Origin header (a web page cannot fake it); user/world are self-reported.
   const pairList = () => [...pairRequests].map(([pairId, r]) => ({ pairId, origin: r.origin, user: str(r.info.user), world: str(r.info.world), system: str(r.info.system) }));
 
+  // Named connections (Premium): every open deck screen with the name it goes by and what it's showing.
+  const VIEW_KEYS = ["tab", "page", "pageName", "profile", "profileName", "look"];
+  const cleanView = (v) => Object.fromEntries(VIEW_KEYS.filter((k) => v?.[k] != null).map((k) => [k, str(v[k], 60)]));
+  const cleanName = (n) => { const t = typeof n === "string" ? n.replace(/\s+/g, " ").trim().slice(0, 40) : ""; return t || null; };
+  const clientList = () => [...decksClients.values()].map((c) => ({ id: c.id, name: c.name ?? c.device ?? "Screen", kind: c.device ?? null, ip: c.ip ?? null, since: c.since, view: c.view ?? {} }));
+  const clientsChanged = () => broadcast({ kind: "evt", topic: "clients.updated", data: clientList() });
+  const target = (client, id, clientId) => {
+    const t = decksClients.get(clientId);
+    if (!t) replyError(client.ws, id, "NOT_FOUND", "That screen has disconnected");
+    return t;
+  };
+
   function replyError(ws, id, code, message) {
     send(ws, { kind: "res", id, ok: false, error: { code, message: message ?? code } });
   }
@@ -73,7 +86,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
         pairRequests.delete(params.pairId);
         if (params.allow) {
           send(req.ws, { kind: "pair", ok: true, secret: auth.bridgeSecret() });
-          log.info?.(`[hub] pairing approved from ${client.device} for ${req.origin ?? "non-browser client"}`);
+          log.info?.(`[hub] pairing approved from ${client.name ?? client.device} for ${req.origin ?? "non-browser client"}`);
         } else {
           send(req.ws, { kind: "pair", ok: false });
           req.ws.close(4003, "pairing denied");
@@ -85,6 +98,40 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
         return send(client.ws, { kind: "res", id, ok: true, data: { events: events.slice(-150), version: RELAY_VERSION, uptimeSec: Math.round(process.uptime()), node: process.version, platform: process.platform } });
       case "relay.info":
         return send(client.ws, { kind: "res", id, ok: true, data: { bridge: bridgeStatus(), decks: decksClients.size, version: RELAY_VERSION, protocol: PROTOCOL_VERSION } });
+      case "relay.clients":
+        return send(client.ws, { kind: "res", id, ok: true, data: { self: client.id, clients: clientList() } });
+      case "relay.clientState": {
+        if (params.name !== undefined) client.name = cleanName(params.name) ?? client.name;
+        if (params.view) client.view = cleanView(params.view);
+        send(client.ws, { kind: "res", id, ok: true, data: { self: client.id } });
+        return clientsChanged();
+      }
+      case "relay.clientSet": {
+        const t = target(client, id, params.clientId);
+        if (!t) return;
+        const change = {};
+        if (params.name !== undefined) { const n = cleanName(params.name); if (!n) return replyError(client.ws, id, "BAD_NAME", "Give the screen a name"); t.name = n; change.name = n; }
+        if (params.profile !== undefined) change.profile = params.profile ? str(params.profile, 40) : null;
+        send(t.ws, { kind: "evt", topic: "client.set", data: { ...change, by: client.name ?? client.device ?? null } });
+        note(`screen ${t.name ?? t.device ?? t.id} changed from ${client.name ?? client.device ?? "another screen"}: ${Object.keys(change).join(", ")}`);
+        send(client.ws, { kind: "res", id, ok: true, data: {} });
+        return clientsChanged();
+      }
+      case "relay.clientIdentify": {
+        const t = target(client, id, params.clientId);
+        if (!t) return;
+        send(t.ws, { kind: "evt", topic: "client.identify", data: { name: t.name ?? t.device ?? "This screen" } });
+        return send(client.ws, { kind: "res", id, ok: true, data: {} });
+      }
+      case "relay.clientSignOut": {
+        const t = target(client, id, params.clientId);
+        if (!t) return;
+        if (t.id === client.id) return replyError(client.ws, id, "SELF", "Sign this screen out from its own menu instead");
+        send(t.ws, { kind: "evt", topic: "client.signout", data: { by: client.name ?? client.device ?? null } });
+        note(`screen ${t.name ?? t.device ?? t.id} signed out from ${client.name ?? client.device ?? "another screen"}`);
+        setTimeout(() => t.ws.close(4003, "signed out"), 300).unref?.();
+        return send(client.ws, { kind: "res", id, ok: true, data: {} });
+      }
       case "deck.get":
         return send(client.ws, { kind: "res", id, ok: true, data: deckDoc });
       case "deck.save":
@@ -108,7 +155,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
       if (pending.delete(relayId)) { note(`timeout: ${msg.action} (from ${client.device ?? "deck"})`); replyError(client.ws, msg.id, "TIMEOUT", "Foundry did not answer in time"); }
     }, Object.hasOwn(LONG_ACTIONS, msg.action) ? Math.max(LONG_ACTIONS[msg.action], requestTimeoutMs) : requestTimeoutMs);
     pending.set(relayId, { clientId: client.id, reqId: msg.id, timer });
-    send(bridge.ws, { kind: "req", id: relayId, action: msg.action, params: msg.params ?? {}, from: client.device });
+    send(bridge.ws, { kind: "req", id: relayId, action: msg.action, params: msg.params ?? {}, from: client.name ?? client.device });
   }
 
   function onBridgeMessage(msg) {
@@ -202,10 +249,11 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
           if (!s) { note(`deck refused: signed out or expired session (${ip})`); send(ws, { kind: "auth", ok: false, error: "BAD_SESSION" }); return ws.close(4003, "bad session"); }
           role = "deck";
           clearTimeout(authTimer);
-          client = { id: crypto.randomUUID().slice(0, 8), ws, device: s.device };
+          client = { id: crypto.randomUUID().slice(0, 8), ws, device: s.device, ip, since: now(), name: cleanName(msg.info?.name), view: cleanView(msg.info?.view) };
           decksClients.set(client.id, client);
-          note(`deck connected: ${s.device ?? "device"} (${decksClients.size} open)`);
-          send(ws, { kind: "auth", ok: true, role, protocol: PROTOCOL_VERSION, bridge: bridgeStatus(), deck: deckDoc, pairs: pairList() });
+          note(`deck connected: ${client.name ?? s.device ?? "device"} (${decksClients.size} open)`);
+          send(ws, { kind: "auth", ok: true, role, protocol: PROTOCOL_VERSION, bridge: bridgeStatus(), deck: deckDoc, pairs: pairList(), clientId: client.id, clients: clientList() });
+          clientsChanged();
           return;
         }
         return ws.close(4001, "unknown role");
@@ -223,7 +271,8 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
       if (role === "bridge") detachBridge(ws);
       if (role === "deck" && client) {
         decksClients.delete(client.id);
-        note(`deck disconnected: ${client.device ?? "device"} (${decksClients.size} open)`);
+        note(`deck disconnected: ${client.name ?? client.device ?? "device"} (${decksClients.size} open)`);
+        clientsChanged();
         for (const [rid, p] of pending) if (p.clientId === client.id) { clearTimeout(p.timer); pending.delete(rid); }
       }
     });

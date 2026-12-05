@@ -1,6 +1,8 @@
 import { useState } from "preact/hooks";
 import { conn, bridge, state, tab, setTab, loginError, rollPrefs, setRollPrefs, deck, pairs, act, partyResults, queued, activity, activityTick } from "./store.js";
 import { login, connect } from "./net/socket.js";
+import { IdentifyOverlay } from "./premium/ScreensSection.jsx";
+import { identifying } from "./premium/screens.js";
 import { Toasts, Segmented, Btn, Img, Drawer, useEdgeFade } from "./components/ui.jsx";
 import { LayoutGrid, Swords, Users, Dices, Map as MapIcon, BookOpen, Lock, RotateCcw, ChevronUp, ChevronDown, Zap, Link2, Share, Delete, ArrowRight, Palette } from "lucide-preact";
 import { themePref } from "./lib/theme.js";
@@ -31,6 +33,7 @@ export function App() {
   return (
     <div class="h-full flex flex-col bg-ground">
       <Toasts />
+      <IdentifyOverlay name={identifying.value} />
       <Header />
       <TabStrip />
       <PairBanner />
