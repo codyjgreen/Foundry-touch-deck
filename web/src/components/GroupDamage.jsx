@@ -107,7 +107,7 @@ function GroupDamageDrawer({ g }) {
             {save?.from && <span class="bar-note">{save.guessed ? `From the save on ${save.from}` : `From ${save.from}`}</span>}
           </div>
           <div class="p-3 flex flex-col gap-3">
-            <label class="inline-flex items-center gap-2 cursor-pointer min-h-10">
+            <label class="inline-flex items-center gap-2 cursor-pointer min-h-11">
               <input type="checkbox" class="w-5 h-5 accent-[var(--ox)]" checked={useSave} disabled={!saveOptions.length} onChange={(e) => setUseSave(e.currentTarget.checked)} />
               <span class="font-semibold">Targets roll a save</span>
               {!saveOptions.length && <span class="text-sm text-ink-2">(not available in this game system)</span>}
@@ -163,11 +163,11 @@ function GroupDamageDrawer({ g }) {
                         : <span class="text-sm text-ink-3 w-9 text-right">—</span>}
                       <button type="button" aria-pressed={pass} aria-label={`${r.name}: ${OUTCOME_LABEL[r.outcome] ?? "no result"}. Tap to change`}
                         onClick={() => set(r.key, (x) => toggleOutcome(x, onSave))}
-                        class={`press cap text-sm rounded-[3px] px-2 min-h-10 min-w-16 inline-flex items-center justify-center gap-1 border ${pass ? "bg-ok-fill text-white border-transparent" : fail ? "bg-bad-fill text-white border-transparent" : "border-rule-strong text-ink-2"}`}>
+                        class={`press cap text-sm rounded-[3px] px-2 min-h-11 min-w-16 inline-flex items-center justify-center gap-1 border ${pass ? "bg-ok-fill text-white border-transparent" : fail ? "bg-bad-fill text-white border-transparent" : "border-rule-strong text-ink-2"}`}>
                         {pass ? <ShieldCheck size={15} aria-hidden="true" /> : fail ? <ShieldX size={15} aria-hidden="true" /> : null}
                         {OUTCOME_LABEL[r.outcome] ?? "Set"}
                       </button>
-                      <button type="button" class="press min-h-10 px-2 text-ink-2 hover:text-ink rounded" aria-label={`Re-roll ${r.name}'s save`} disabled={!!busy} onClick={() => reroll(r)}>
+                      <button type="button" class="press min-h-11 min-w-11 px-2 text-ink-2 hover:text-ink rounded" aria-label={`Re-roll ${r.name}'s save`} disabled={!!busy} onClick={() => reroll(r)}>
                         <RotateCcw size={16} aria-hidden="true" class={busy === r.key ? "animate-spin" : ""} />
                       </button>
                     </div>

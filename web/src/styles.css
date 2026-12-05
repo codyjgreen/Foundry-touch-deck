@@ -165,9 +165,9 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 .scroll-y { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .no-scrollbar { scrollbar-width: none; } .no-scrollbar::-webkit-scrollbar { display: none; }
 /* Sideways-scrolling rows fade the edge that hides more (data-fade set by useEdgeFade). */
-.edge-fade[data-fade="r"] { mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent); }
-.edge-fade[data-fade="l"] { mask-image: linear-gradient(to left, #000 calc(100% - 2rem), transparent); }
-.edge-fade[data-fade="lr"] { mask-image: linear-gradient(to right, transparent, #000 2rem, #000 calc(100% - 2rem), transparent); }
+.edge-fade[data-fade="r"] { mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent); }
+.edge-fade[data-fade="l"] { mask-image: linear-gradient(to left, black calc(100% - 2rem), transparent); }
+.edge-fade[data-fade="lr"] { mask-image: linear-gradient(to right, transparent, black 2rem, black calc(100% - 2rem), transparent); }
 
 /* Condensed caps: section bars, tab labels, big numbers. */
 .cap { font-family: var(--font-caps, var(--font-cond)); font-weight: var(--cap-weight, 700); text-transform: uppercase; letter-spacing: var(--cap-tracking, .06em); }

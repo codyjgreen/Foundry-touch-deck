@@ -6,11 +6,12 @@ Please use GitHub's **private vulnerability reporting** (*Security → Report a 
 ## How Foundry Touch Deck is protected
 | Area | Protection |
 |---|---|
-| Deck sign-in | 6-digit random PIN, constant-time comparison. 5 wrong guesses lock that device out (doubling each time), and more than 50 wrong guesses from anywhere in 10 minutes pause all sign-ins. Sessions are HMAC-signed and expire after 30 days. |
+| Deck sign-in | 6-digit random PIN, constant-time comparison. 5 wrong guesses lock that device out (doubling each time), and more than 50 wrong guesses from anywhere in 10 minutes pause all sign-ins. Sessions are HMAC-signed and expire after 30 days. Signing a screen out from Status revokes its session (kept in `revoked.json`, so it survives a restart). |
 | Network | The relay only answers private/LAN addresses (`lanOnly`) and only host names that belong to this machine (IP, `localhost`, `*.local`, its hostname, or `allowedHosts`), which blocks DNS-rebinding attacks from web pages. The Foundry bridge is accepted only from the same computer. |
 | Pairing | Foundry can request the bridge secret, but only a PIN-signed-in deck can approve it, and the prompt shows the requesting page's real web address (browsers don't let pages fake it). Set `"pairing": false` in the config once paired to turn requests off entirely. |
 | What the deck can do | A fixed list of actions (`module/scripts/actions.js`). No arbitrary code; custom logic runs as an existing Foundry macro. |
 | Foundry HTML | Journal pages and biographies can be written by players, so they're cleaned with DOMPurify before display, and a strict Content-Security-Policy blocks inline and third-party scripts. |
+| Health check | `/api/health` answers other devices with only "up" and whether Foundry is connected; world and GM names are shown to this computer only. |
 | Image proxy | Fetches only from the connected Foundry origin and the Forge's asset CDN, re-checks every redirect, caps downloads at 20 MB and keeps its cache under 500 MB. |
 | Secrets | The PIN and bridge secret live in `config.json` (readable only by your user account). In Foundry the bridge secret is a per-browser client setting, never a world setting, so players can't read it. |
 | Releases | Built by GitHub Actions with pinned action versions; the step that runs npm has a read-only token, and releases include `SHA256SUMS.txt`. Dependabot proposes security updates weekly. |

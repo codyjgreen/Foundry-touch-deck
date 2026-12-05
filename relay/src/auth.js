@@ -1,9 +1,10 @@
 // PIN login -> signed, expiring session tokens (HMAC-SHA256). No database needed.
 import crypto from "node:crypto";
+import fs from "node:fs";
 
 const b64 = (s) => Buffer.from(s).toString("base64url");
 
-export function createAuth({ pin, bridgeSecret, sessionKey, sessionDays }) {
+export function createAuth({ pin, bridgeSecret, sessionKey, sessionDays, revokedFile = null }) {
   const sign = (payload) => crypto.createHmac("sha256", sessionKey).update(payload).digest("base64url");
   const safeEqual = (a, b) => {
     const ab = Buffer.from(String(a)), bb = Buffer.from(String(b));
@@ -33,6 +34,16 @@ export function createAuth({ pin, bridgeSecret, sessionKey, sessionDays }) {
     failures.set(ip, f);
   }
 
+  // Signed-out sessions: their signature -> expiry. Kept on disk (when a file is given) so a sign-out
+  // survives a relay restart; entries drop off once the token would have expired anyway.
+  const revoked = new Map();
+  try { for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(revokedFile, "utf8")))) if (v > Date.now()) revoked.set(k, v); } catch { /* none yet */ }
+  const saveRevoked = () => {
+    if (!revokedFile) return;
+    for (const [k, v] of revoked) if (v < Date.now()) revoked.delete(k);
+    try { fs.writeFileSync(revokedFile, JSON.stringify(Object.fromEntries(revoked)), { mode: 0o600 }); } catch { /* still revoked in memory */ }
+  };
+
   return {
     /** @returns {{ok:true, session:string} | {ok:false, error:string, retryAfter?:number}} */
     login(inputPin, ip, deviceName = "deck") {
@@ -52,8 +63,15 @@ export function createAuth({ pin, bridgeSecret, sessionKey, sessionDays }) {
       try {
         const data = JSON.parse(Buffer.from(payload, "base64url").toString());
         if (data.r !== "deck" || data.exp < Date.now()) return null;
-        return { device: data.d, exp: data.exp };
+        if (revoked.has(sig)) return null;
+        return { device: data.d, exp: data.exp, id: sig };
       } catch { return null; }
+    },
+    /** Sign one session out for good (until it would have expired). `id` comes from verifySession. */
+    revoke(id, exp) {
+      if (!id) return;
+      revoked.set(id, exp ?? Date.now() + sessionDays * 86_400_000);
+      saveRevoked();
     },
     verifyBridge(secret) { return safeEqual(secret ?? "", bridgeSecret); },
     bridgeSecret: () => bridgeSecret,

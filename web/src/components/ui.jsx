@@ -85,6 +85,18 @@ export function useEdgeFade() {
   return ref;
 }
 
+/** Scroll a sideways strip (only sideways, never the page) so its selected tab is in view, when `key` changes. */
+export function useRevealSelected(ref, key) {
+  useEffect(() => {
+    const el = ref.current;
+    const on = el?.querySelector('[aria-selected="true"]');
+    if (!on) return;
+    const l = on.getBoundingClientRect().left - el.getBoundingClientRect().left + el.scrollLeft, r = l + on.offsetWidth;
+    if (l < el.scrollLeft) el.scrollLeft = l - 16;
+    else if (r > el.scrollLeft + el.clientWidth) el.scrollLeft = r - el.clientWidth + 16;
+  }, [key]);
+}
+
 /** Segmented control. `variant="band"` sits on the oxblood header band. `scroll`: may scroll sideways on narrow screens. */
 export function Segmented({ value, options, onChange, class: cls = "", variant, label, scroll = false }) {
   const band = variant === "band";

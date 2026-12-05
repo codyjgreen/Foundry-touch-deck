@@ -150,18 +150,22 @@ function ApplyBar({ m, rolls, total, healing }) {
   const apply = (o) => applyDamage({ parts, total, who, ...o });
   return (
     <div class="mt-2">
-      <div class="text-sm text-ink-2 mb-1 truncate">{recipientsLabel(who)}</div>
+      <div class="flex flex-wrap items-center gap-1.5 mb-1.5" aria-label={recipientsLabel(who)}>
+        <span class="text-sm text-ink-2">{who.to === "roll" ? "Apply to" : who.to === "targets" ? "Apply to targets" : "Apply to selected"}</span>
+        {who.names.map((n, i) => <span key={i} class="text-sm font-semibold rounded-[3px] border border-rule-strong bg-leaf-2 px-2 py-0.5">{n}</span>)}
+        {who.self && <span class="text-sm text-ink-3">(who made this roll)</span>}
+      </div>
       <div class="flex flex-wrap gap-2">
         {healing ? (
-          <Btn size="sm" tone="emerald" onClick={() => apply({})}>Heal +{total}</Btn>
+          <Btn tone="emerald" onClick={() => apply({})}>Heal +{total}</Btn>
         ) : (
           <>
-            <Btn size="sm" tone="damage" onClick={() => apply({})}>−{total}</Btn>
-            <Btn size="sm" onClick={() => apply({ multiplier: 0.5 })}>Half −{Math.floor(total / 2)}</Btn>
-            <Btn size="sm" onClick={() => apply({ multiplier: 2 })}>Double −{total * 2}</Btn>
-            <Btn size="sm" tone="emerald" onClick={() => apply({ heal: true })}>Heal +{total}</Btn>
+            <Btn tone="damage" onClick={() => apply({})}>Damage −{total}</Btn>
+            <Btn onClick={() => apply({ multiplier: 0.5 })}>Half −{Math.floor(total / 2)}</Btn>
+            <Btn onClick={() => apply({ multiplier: 2 })}>Double −{total * 2}</Btn>
+            <Btn tone="emerald" onClick={() => apply({ heal: true })}>Heal +{total}</Btn>
             {(who.ids.length + who.uuids.length > 0) && (
-              <Btn size="sm" onClick={() => openGroupDamage({ parts, total, who, save: m.save ?? null, label: m.flavor || m.alias || "Damage" })}
+              <Btn onClick={() => openGroupDamage({ parts, total, who, save: m.save ?? null, label: m.flavor || m.alias || "Damage" })}
                 title="Roll each target's save, then apply">{m.save ? `Saves… ${m.save.abilities[0]?.toUpperCase()}${m.save.dc ? ` DC ${m.save.dc}` : ""}` : "Per target…"}</Btn>
             )}
           </>

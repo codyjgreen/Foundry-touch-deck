@@ -18,6 +18,7 @@ const STATE_TO_DS = { closed: 0, open: 1, locked: 2 };
 
 // Plain-text cache for journal search (big worlds have thousands of pages).
 const textCache = new Map();
+const TEXT_CACHE_MAX = 4000;
 /** Journals a module created to store its own data, not something a GM reads. */
 export function isInternalJournal(j) {
   const name = String(j.name ?? "");
@@ -29,7 +30,12 @@ function pageText(p) {
   if (!content) return "";
   const key = `${p.uuid}@${p._stats?.modifiedTime ?? content.length}`;
   let t = textCache.get(key);
-  if (t === undefined) { t = stripHtml(content).toLowerCase(); textCache.set(key, t); }
+  if (t === undefined) {
+    t = stripHtml(content).toLowerCase();
+    // Bounded: an edited page leaves its old key behind, so drop the oldest entries past the cap.
+    if (textCache.size >= TEXT_CACHE_MAX) for (const k of [...textCache.keys()].slice(0, TEXT_CACHE_MAX / 4)) textCache.delete(k);
+    textCache.set(key, t);
+  }
   return t;
 }
 

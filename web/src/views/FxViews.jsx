@@ -96,7 +96,7 @@ function TokenChooser({ at }) {
     <label class="inline-flex flex-wrap items-center gap-2 text-sm font-semibold">
       {onTargets ? <Crosshair size={15} aria-hidden="true" /> : <MousePointerClick size={15} aria-hidden="true" />}
       <span>Plays on</span>
-      <select class="inp !w-auto max-w-[18rem] !min-h-10 !py-1 text-sm" aria-label={onTargets ? "Plays on: the targeted token. Pick one to target it" : "Plays on: the selected token. Pick one to select it"}
+      <select class="inp !w-auto max-w-[18rem] !min-h-11 !py-1 text-sm" aria-label={onTargets ? "Plays on: the targeted token. Pick one to target it" : "Plays on: the selected token. Pick one to select it"}
         value={ids.length === 1 ? ids[0] : ""} onChange={(e) => choose(e.currentTarget.value)}>
         <option value="">{current.length > 1 ? `${current.length} tokens (${current.slice(0, 2).join(", ")}${current.length > 2 ? "…" : ""})` : onTargets ? "No target: pick one" : "Nothing selected: pick one"}</option>
         {s.tokens.map((t) => <option key={t.id} value={t.id}>{t.name}{t.hidden ? " (hidden)" : ""}</option>)}
@@ -190,7 +190,7 @@ export function Effects() {
           )}
           {pages.length > 0 && (
             <label class="flex flex-wrap items-center gap-2 text-sm text-ink-2">“Key” buttons add to
-              <select class="inp !w-auto !min-h-10 !py-1" aria-label="Page for new effect keys" value={keyTarget}
+              <select class="inp !w-auto !min-h-11 !py-1" aria-label="Page for new effect keys" value={keyTarget}
                 onChange={(e) => { setKeyPage(e.currentTarget.value); localStorage.setItem("ftd.fxkeypage", e.currentTarget.value); }}>
                 {pages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                 <option value="__hotbar">Pinned hotbar</option>

@@ -54,7 +54,7 @@ function usePress({ hold, onFire, disabled }) {
     fired.current = false;
     setHolding(true);
     timer.current = setTimeout(() => { fired.current = true; setHolding(false); navigator.vibrate?.(20); onFire(); }, HOLD_MS);
-    e.currentTarget.setPointerCapture?.(e.pointerId);
+    if (e.pointerId != null) e.currentTarget.setPointerCapture?.(e.pointerId);
   };
   const cancel = () => { clearTimeout(timer.current); setHolding(false); };
   const click = () => {
@@ -62,7 +62,16 @@ function usePress({ hold, onFire, disabled }) {
     if (!hold) return onFire();
     if (!fired.current) toast("Hold to confirm", "info", 1200);
   };
-  return { holding, handlers: { onPointerDown: start, onPointerUp: cancel, onPointerCancel: cancel, onPointerLeave: cancel, onClick: click } };
+  // Keyboard: hold Enter or Space the same way as a finger. Swallow the key so it doesn't also "click".
+  const isKey = (e) => hold && (e.key === "Enter" || e.key === " ");
+  const keyDown = (e) => { if (!isKey(e)) return; e.preventDefault(); if (!e.repeat) start(e); };
+  const keyUp = (e) => {
+    if (!isKey(e)) return;
+    e.preventDefault();
+    if (!fired.current) toast("Keep holding the key until the fill reaches the end", "info", 1600);
+    cancel();
+  };
+  return { holding, handlers: { onPointerDown: start, onPointerUp: cancel, onPointerCancel: cancel, onPointerLeave: cancel, onClick: click, onKeyDown: keyDown, onKeyUp: keyUp, onBlur: cancel } };
 }
 
 export function DeckButton({ button: b, compact, editing, onEdit }) {
@@ -116,7 +125,7 @@ export function DeckButton({ button: b, compact, editing, onEdit }) {
       )}
       {hold && !compact && <span class="absolute bottom-1 right-1.5 cap text-xs opacity-75 pointer-events-none">Hold</span>}
       {live.missing && !editing && tag("Missing", "bg-leaf-3 text-ink-2")}
-      {editing && !compact && <span class="absolute top-1 right-1 cap text-[11px] bg-brass text-brass-ink rounded-[3px] px-1.5 py-0.5">Edit</span>}
+      {editing && !compact && <span class="absolute top-1 right-1 cap text-xs bg-brass text-brass-ink rounded-[3px] px-1.5 py-0.5">Edit</span>}
     </button>
   );
 }

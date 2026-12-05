@@ -207,5 +207,18 @@ test("named connections: list, rename another screen, identify, sign out", async
   assert.equal(gone.data.length >= 1, true);
   a.send({ kind: "req", id: 7, action: "relay.clientIdentify", params: { clientId: helloB.clientId } });
   assert.equal((await a.next((m) => m.kind === "res" && m.id === 7)).error.code, "NOT_FOUND");
+
+  // The signed-out session is revoked: reconnecting with it is refused.
+  assert.equal(auth.verifySession(s2), null, "signed-out token no longer verifies");
+  assert.ok(auth.verifySession(s1), "other screens keep their sign-in");
+  const c = await connect();
+  c.send({ kind: "auth", role: "deck", session: s2 });
+  assert.equal((await c.next((m) => m.kind === "auth")).error, "BAD_SESSION");
+
+  // Clearing your own name goes back to the device kind.
+  a.send({ kind: "req", id: 8, action: "relay.clientState", params: { name: "" } });
+  await a.next((m) => m.kind === "res" && m.id === 8);
+  const cleared = await a.next((m) => m.topic === "clients.updated" && m.data.some((x) => x.id === helloA.clientId && x.name === "iPad"));
+  assert.ok(cleared);
   a.ws.close();
 });

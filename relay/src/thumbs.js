@@ -10,7 +10,8 @@ import { DATA_DIR } from "./config.js";
 
 const CACHE_DIR = path.join(DATA_DIR, "img-cache");
 const SIZES = [48, 96, 160, 256, 384, 640];
-const STATIC_HOSTS = [/^assets\.forge-vtt\.com$/i, /(^|\.)forge-vtt\.com$/i];
+// The Forge asset CDN only; a Forge game server is already allowed as the bridge origin.
+const STATIC_HOSTS = [/^assets\.forge-vtt\.com$/i];
 const MAX_BYTES = 20 * 1024 * 1024;
 const MAX_CACHE_BYTES = 500 * 1024 * 1024;
 const MAX_REDIRECTS = 3;

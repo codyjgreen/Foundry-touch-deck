@@ -101,7 +101,8 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
       case "relay.clients":
         return send(client.ws, { kind: "res", id, ok: true, data: { self: client.id, clients: clientList() } });
       case "relay.clientState": {
-        if (params.name !== undefined) client.name = cleanName(params.name) ?? client.name;
+        // An empty name clears it, so the list falls back to the device kind.
+        if (params.name !== undefined) client.name = cleanName(params.name);
         if (params.view) client.view = cleanView(params.view);
         send(client.ws, { kind: "res", id, ok: true, data: { self: client.id } });
         return clientsChanged();
@@ -129,6 +130,8 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
         if (t.id === client.id) return replyError(client.ws, id, "SELF", "Sign this screen out from its own menu instead");
         send(t.ws, { kind: "evt", topic: "client.signout", data: { by: client.name ?? client.device ?? null } });
         note(`screen ${t.name ?? t.device ?? t.id} signed out from ${client.name ?? client.device ?? "another screen"}`);
+        // Revoke the token too, or a sleeping tab would simply sign back in when it reconnects.
+        auth.revoke?.(t.session, t.exp);
         setTimeout(() => t.ws.close(4003, "signed out"), 300).unref?.();
         return send(client.ws, { kind: "res", id, ok: true, data: {} });
       }
@@ -249,7 +252,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
           if (!s) { note(`deck refused: signed out or expired session (${ip})`); send(ws, { kind: "auth", ok: false, error: "BAD_SESSION" }); return ws.close(4003, "bad session"); }
           role = "deck";
           clearTimeout(authTimer);
-          client = { id: crypto.randomUUID().slice(0, 8), ws, device: s.device, ip, since: now(), name: cleanName(msg.info?.name), view: cleanView(msg.info?.view) };
+          client = { id: crypto.randomUUID().slice(0, 8), ws, device: s.device, session: s.id, exp: s.exp, ip, since: now(), name: cleanName(msg.info?.name), view: cleanView(msg.info?.view) };
           decksClients.set(client.id, client);
           note(`deck connected: ${client.name ?? s.device ?? "device"} (${decksClients.size} open)`);
           send(ws, { kind: "auth", ok: true, role, protocol: PROTOCOL_VERSION, bridge: bridgeStatus(), deck: deckDoc, pairs: pairList(), clientId: client.id, clients: clientList() });

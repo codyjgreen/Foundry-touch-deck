@@ -1,10 +1,12 @@
 import { useState, useEffect } from "preact/hooks";
-import { conn, bridge, state, tab, setTab, loginError, rollPrefs, setRollPrefs, deck, pairs, act, partyResults, queued, activity, activityTick } from "./store.js";
+import { conn, bridge, state, tab, setTab, loginError, rollPrefs, setRollPrefs, deck, pairs, act, partyResults, queued, activity, activityTick, deckEditing } from "./store.js";
 import { login, connect } from "./net/socket.js";
 import { IdentifyOverlay } from "./premium/ScreensSection.jsx";
 import { identifying } from "./premium/screens.js";
 import { statusRequest } from "./lib/shortcuts.js";
-import { Toasts, Segmented, Btn, Img, Drawer, useEdgeFade } from "./components/ui.jsx";
+import { keyProblems } from "./lib/status.js";
+import { liveStatus } from "./lib/live.js";
+import { Toasts, Segmented, Btn, Img, Drawer, useEdgeFade, useRevealSelected } from "./components/ui.jsx";
 import { LayoutGrid, Swords, Users, Dices, Map as MapIcon, BookOpen, Lock, RotateCcw, ChevronUp, ChevronDown, Zap, Link2, Share, Delete, ArrowRight, Palette } from "lucide-preact";
 import { themePref } from "./lib/theme.js";
 import { DeckButton } from "./components/DeckButton.jsx";
@@ -42,7 +44,7 @@ export function App() {
       <main class="flex-1 min-h-0 scroll-y" role="tabpanel" id="ftd-panel" aria-labelledby={`ftd-tab-${tab.value}`}>
         <View />
       </main>
-      <Hotbar />
+      {!deckEditing.value && <Hotbar />}
       <PartyResults />
       <GroupDamage />
       <ConcentrationChecks />
@@ -85,9 +87,11 @@ function PartyResults() {
 function TabStrip() {
   const unread = unreadRolls();
   const fade = useEdgeFade();
+  useRevealSelected(fade, tab.value);
   return (
     <nav class="flex items-end gap-1 px-2 pt-1.5 bg-ground border-b-2 border-ink" aria-label="Main">
-      <div ref={fade} class="flex items-end gap-1 overflow-x-auto no-scrollbar edge-fade" role="tablist" aria-label="Sections"
+      {/* Phones: six equal tabs, icon over label, so all of them fit. Wider: a scrolling strip. */}
+      <div ref={fade} class="max-sm:grid max-sm:grid-cols-6 max-sm:flex-1 sm:flex items-end gap-1 overflow-x-auto no-scrollbar edge-fade" role="tablist" aria-label="Sections"
         onKeyDown={(e) => {
           // Arrow keys move between tabs, as the tab pattern expects.
           if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
@@ -104,12 +108,12 @@ function TabStrip() {
               type="button" key={t.id} onClick={() => setTab(t.id)} role="tab" id={`ftd-tab-${t.id}`} aria-selected={on}
               aria-controls="ftd-panel" tabIndex={on ? 0 : -1}
               aria-label={t.id === "rolls" && unread > 0 && !on ? `${t.label}, ${unread} new` : t.label}
-              class={`press relative flex items-center gap-2 px-3 sm:px-4 min-h-12 rounded-t cap text-[17px] whitespace-nowrap ${on ? "bg-ink text-leaf" : "text-ink-2 hover:text-ink hover:bg-leaf-2"}`}
+              class={`press relative flex items-center max-sm:flex-col max-sm:justify-center gap-2 max-sm:gap-0.5 max-sm:px-0.5 sm:px-4 min-h-12 rounded-t cap text-[17px] whitespace-nowrap ${on ? "bg-ink text-leaf" : "text-ink-2 hover:text-ink hover:bg-leaf-2"}`}
             >
               <Icon size={20} strokeWidth={2} aria-hidden="true" />
-              <span class="max-sm:text-[0.75rem] max-sm:leading-none max-sm:tracking-[.02em]">{t.label}</span>
+              <span class="max-sm:text-xs max-sm:leading-none max-sm:tracking-normal">{t.label}</span>
               {t.id === "rolls" && unread > 0 && !on && (
-                <span class="num text-sm leading-none rounded-[3px] bg-brass text-brass-ink px-1.5 py-0.5" aria-label={`${unread} new`}>{Math.min(9, unread)}{unread > 9 ? "+" : ""}</span>
+                <span class="num text-sm leading-none rounded-[3px] bg-brass text-brass-ink px-1.5 py-0.5 max-sm:absolute max-sm:top-0.5 max-sm:right-0.5" aria-label={`${unread} new`}>{Math.min(9, unread)}{unread > 9 ? "+" : ""}</span>
               )}
             </button>
           );
@@ -146,9 +150,10 @@ function LastRoll() {
   const crit = m.rolls[0]?.crit, fumble = m.rolls[0]?.fumble;
   return (
     <button type="button" onClick={() => setTab("rolls")} title="Latest roll · open Rolls"
-      class="press ml-auto mb-1 hidden xl:flex items-center gap-2.5 min-w-0 max-w-[26rem] min-h-11 pl-3 pr-1 rounded border border-rule bg-leaf text-left">
+      aria-label={`Latest roll: ${m.alias || m.author}${m.flavor ? `, ${m.flavor}` : ""}: ${total}. Open Rolls`}
+      class="press ml-auto mb-1 hidden md:flex items-center gap-2.5 min-w-0 max-w-[14rem] xl:max-w-[26rem] min-h-11 pl-3 pr-1 rounded border border-rule bg-leaf text-left">
       <Dices size={16} class={unread ? "text-brass-text" : "text-ink-3"} aria-hidden="true" />
-      <span class="truncate text-sm"><b class="font-semibold">{m.alias || m.author}</b>{m.flavor ? <span class="text-ink-2"> · {m.flavor}</span> : null}</span>
+      <span class="truncate text-sm max-lg:hidden"><b class="font-semibold">{m.alias || m.author}</b>{m.flavor ? <span class="text-ink-2"> · {m.flavor}</span> : null}</span>
       <span class={`num text-xl leading-none px-2 py-1 rounded-[3px] ${crit ? "bg-brass text-brass-ink" : fumble ? "bg-bad-fill text-white" : "bg-leaf-2"}`}>{total}</span>
     </button>
   );
@@ -170,7 +175,11 @@ function Header() {
   useEffect(() => { if (statusRequest.value) setStatusOpen(statusRequest.value); }, [statusRequest.value]);
   activityTick.value;
   // A small marker on the dot: taps waiting, or something went wrong in the last 10 minutes.
-  const attention = queued.value > 0 || activity.entries.some((x) => (x.kind === "error" || x.kind === "app") && Date.now() - x.at < 10 * 60_000 && x.code !== "BRIDGE_OFFLINE");
+  const failed = activity.entries.filter((x) => (x.kind === "error" || x.kind === "app") && Date.now() - x.at < 10 * 60_000 && x.code !== "BRIDGE_OFFLINE").length;
+  const missing = b.online ? keyProblems(deck.value, s, liveStatus).length : 0;
+  // One short word beside the dot says what needs a look; the dot alone was easy to miss.
+  const attentionWord = queued.value > 0 ? `${queued.value} waiting` : failed ? `${failed} failed` : missing ? `${missing} key${missing === 1 ? "" : "s"} missing` : "";
+  const attention = !!attentionWord;
   const [bandOpen, setBandOpen] = useState(false);
   const [lookOpen, setLookOpen] = useState(false);
   return (
@@ -182,22 +191,24 @@ function Header() {
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5 min-h-14">
         {/* The whole status block opens the status page (connection, versions, activity log, debug report). */}
         <button type="button" onClick={() => setStatusOpen(true)} title="Status, activity and debug report"
-          aria-label={`${status[1]}. Open the status page${attention ? ", something needs attention" : ""}`}
+          aria-label={`${status[1]}. Open the status page${attention ? `. Needs attention: ${attentionWord}` : ""}`}
           class="press flex items-center gap-2.5 min-w-0 flex-1 basis-full sm:basis-0 text-left -mx-1.5 px-1.5 -my-1 py-1 rounded hover:bg-black/15">
           <span class="relative shrink-0 grid place-items-center w-5 h-5" aria-hidden="true">
             <span class={`block w-2.5 h-2.5 rounded-full ring-2 ring-ox-ink/40 ${status[0]}`} />
-            {attention && <span class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-brass ring-2 ring-ox" />}
+            {attention && <span class="absolute -top-1 -right-1 w-2.5 h-2.5 rounded-full bg-warn ring-2 ring-ox" />}
           </span>
           <span class="min-w-0">
-            <span class="block cap text-lg leading-tight truncate">{status[1]}</span>
+            <span class="flex items-center gap-2 min-w-0">
+              <span class="cap text-lg leading-tight truncate">{status[1]}</span>
+              {attention && <span class="shrink-0 rounded-[3px] border border-ox-ink/60 text-ox-ink text-xs font-semibold leading-none px-1.5 py-1">{attentionWord}</span>}
+            </span>
             <span class="block text-sm text-ox-ink/80 truncate">{s.scene ? s.scene.name : b.system ?? ""}{s.combat?.started ? ` · Round ${s.combat.round}` : ""}</span>
           </span>
-          {queued.value > 0 && <span class="sr-only">{queued.value} taps waiting</span>}
         </button>
         {/* Phones: the roll settings fold behind one summary button so the page gets the room. */}
-        <button type="button" class="sm:hidden press inline-flex items-center gap-1.5 rounded min-h-10 px-3 text-sm font-semibold border border-ox-ink/35"
+        <button type="button" class="sm:hidden press inline-flex items-center gap-1.5 rounded min-h-11 px-3 text-sm font-semibold border border-ox-ink/35"
           aria-expanded={bandOpen} aria-controls="ftd-roll-settings" onClick={() => setBandOpen(!bandOpen)}>
-          {MODE_LABEL[p.mode]} · {WHO_LABEL[p.rollMode]}{p.sticky ? " · Keep" : ""}
+          {MODE_LABEL[p.mode]} · {WHO_LABEL[p.rollMode]}{p.sticky ? " · Stays" : ""}
           {bandOpen ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
         </button>
         <div id="ftd-roll-settings" class={`${bandOpen ? "flex" : "hidden"} sm:contents flex-wrap items-center gap-x-3 gap-y-1.5 basis-full sm:basis-auto`}>
@@ -214,7 +225,7 @@ function Header() {
         <button type="button" onClick={() => setRollPrefs({ sticky: !p.sticky })} aria-pressed={p.sticky}
           class={`press inline-flex items-center gap-1.5 rounded min-h-11 px-2.5 text-sm font-semibold border ${p.sticky ? "bg-ox-ink text-ox border-ox-ink" : "border-ox-ink/35 text-ox-ink/85"}`}
           title={p.sticky ? "Adv./Disadv. stays on after each roll" : "Adv./Disadv. goes back to Normal after each roll"}>
-          {p.sticky ? <Lock size={15} aria-hidden="true" /> : <RotateCcw size={15} aria-hidden="true" />}{p.sticky ? "Keep" : "Once"}
+          {p.sticky ? <Lock size={15} aria-hidden="true" /> : <RotateCcw size={15} aria-hidden="true" />}{p.sticky ? "Adv. stays" : "Adv. resets"}
         </button>
         <Segmented
           variant="band" label="Who sees rolls"
@@ -228,7 +239,7 @@ function Header() {
           ]}
         />
         <button type="button" onClick={() => setLookOpen(true)} title="Appearance: theme, light or dark, accent, text size" aria-label={`Appearance (${THEME_LABEL[themePref.value]})`}
-          class="press inline-flex items-center justify-center rounded min-h-10 w-10 border border-ox-ink/35 text-ox-ink/90">
+          class="press inline-flex items-center justify-center rounded min-h-11 w-11 border border-ox-ink/35 text-ox-ink/90">
           <Palette size={18} aria-hidden="true" />
         </button>
         </div>
@@ -322,7 +333,7 @@ function FoundryHotbar({ macros, page, turn }) {
       {slots.map((slot) => {
         const m = bySlot.get(slot);
         const key = slot % 10;
-        if (!m) return <div key={slot} class="shrink-0 w-20 h-14 rounded bg-leaf-2 num text-xs text-ink-3 p-1">{key}</div>;
+        if (!m) return <div key={slot} class="shrink-0 w-7 h-14 rounded bg-leaf-2 num text-xs text-ink-3 grid place-items-center" aria-hidden="true">{key}</div>;
         return (
           <button type="button" key={slot} title={m.name} onClick={() => act("macro.execute", { id: m.id }, { success: m.name })}
             class="press relative shrink-0 w-20 h-14 rounded border border-rule-strong bg-leaf-2 overflow-hidden flex flex-col items-center justify-end">

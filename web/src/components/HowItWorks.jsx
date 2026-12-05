@@ -4,8 +4,8 @@ import { SHORTCUTS } from "../lib/shortcutKeys.js";
 
 const TOPICS = [
   ["Keys", <>Tap a key to run it. Keys marked <b>Hold</b> change something big (end combat, move the players): keep your finger down until the fill reaches the end. <b>On</b> means it's running now, <b>Turn</b> marks whose turn it is, and a dashed <b>Missing</b> key can't find what it points at (it's listed under Needs attention).</>],
-  ["The roll band", <><b>Disadv. / Normal / Adv.</b> sets the next roll. <b>Once</b> goes back to Normal after one roll; <b>Keep</b> holds it until you change it. <b>Public / GM / Blind / Self</b> is who sees the roll in Foundry. On a phone, tap the summary under the header to open it.</>],
-  ["Latest roll", <>The pill beside the tabs (wide screens) is the newest roll in Foundry. Tap it to open Rolls.</>],
+  ["The roll band", <><b>Disadv. / Normal / Adv.</b> sets the next roll. <b>Adv. resets</b> goes back to Normal after one roll; <b>Adv. stays</b> holds it until you change it. <b>Public / GM / Blind / Self</b> is who sees the roll in Foundry. On a phone, tap the summary under the header to open it.</>],
+  ["Latest roll", <>The pill beside the tabs (tablets and wider) is the newest roll in Foundry: its total, plus who rolled on wide screens. Tap it to open Rolls.</>],
   ["Token", <>Works on the token selected in Foundry, or the one you tap in Quick pick. <b>Dmg</b> and <b>Heal</b> show an Undo for 8 seconds. In combat, <b>Roll NPCs</b> rolls initiative for monsters only and <b>Roll all</b> for everyone.</>],
   ["Pages and profiles", <>Deck pages hold your keys. Pages linked to a scene open by themselves when that scene comes up. A profile picks which pages a screen shows: set them up in the Deck tab's edit mode.</>],
   ["Your look", <>The palette button (top right) picks a theme pack, light or dark, an accent colour and the text size, for this screen or as the deck default.</>],

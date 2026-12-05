@@ -320,7 +320,7 @@ function Volume({ value, onSet, label, title }) {
   const [v, setV] = useState(null); // while dragging
   const shown = v ?? value ?? 0.5;
   return (
-    <label class="flex items-center gap-2 min-h-10">
+    <label class="flex items-center gap-2 min-h-11">
       {title && <span class="text-sm font-semibold text-ink-2 shrink-0">{title}</span>}
       <Volume2 size={16} class="text-ink-3 shrink-0" aria-hidden="true" />
       <input type="range" min="0" max="1" step="0.05" class="flex-1 accent-[var(--brass)] min-h-8" aria-label={label} value={shown}

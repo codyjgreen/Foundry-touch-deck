@@ -42,7 +42,7 @@ export function TokenView() {
         )}
         {t ? <TokenPanel t={t} /> : <TokenPicker />}
       </div>
-      <aside class="min-w-0 lg:col-start-2 xl:col-start-auto">
+      <aside class="min-w-0">
         <TargetsLeaf selfId={t?.tokenId} />
         {t && !t.pile && <ConditionsLeaf t={t} />}
         {t && !t.pile && <LootControls t={t} />}
@@ -234,7 +234,7 @@ function TargetHp() {
     <div class="flex items-center gap-2 p-3 border-b border-rule bg-leaf-2">
       <span class="text-sm text-ink-2 flex-1">{v ? "HP to every target" : "Type an amount for every target"}</span>
       <Btn size="sm" tone="damage" disabled={!v} onClick={() => go(false)} title="Damage targets" aria-label="Damage targets"><Minus size={16} aria-hidden="true" />Dmg</Btn>
-      <input class="inp !w-16 !min-h-10 !py-1 text-center num !text-lg" inputMode="numeric" placeholder="0" aria-label="HP amount for targets" value={n} onInput={(e) => setN(e.currentTarget.value.replace(/[^\d]/g, ""))} />
+      <input class="inp !w-16 !min-h-11 !py-1 text-center num !text-lg" inputMode="numeric" placeholder="0" aria-label="HP amount for targets" value={n} onInput={(e) => setN(e.currentTarget.value.replace(/[^\d]/g, ""))} />
       <Btn size="sm" tone="emerald" disabled={!v} onClick={() => go(true)} title="Heal targets" aria-label="Heal targets"><Plus size={16} aria-hidden="true" />Heal</Btn>
       <Btn size="sm" disabled={!v || !targets.length} onClick={saves} title="Roll each target's save, then apply" aria-label="Damage targets with saving throws">Saves…</Btn>
     </div>
@@ -846,9 +846,13 @@ function CombatPanel() {
           {hasSelection && <Btn size="sm" onClick={() => act("combat.add", {}, { success: (d) => (d?.added ? `Added ${d.added}` : "Already in combat") })}><Plus size={16} aria-hidden="true" />Add selected</Btn>}
           {c && <Btn size="sm" onClick={() => act("combat.rollNPC")} title="Roll initiative for NPCs only"><Dices size={16} aria-hidden="true" />Roll NPCs</Btn>}
           {c && <Btn size="sm" onClick={() => act("combat.rollAll", {}, { success: (d) => `Rolled ${d?.rolled ?? 0}` })} title="Roll initiative for everyone who hasn't rolled"><Dices size={16} aria-hidden="true" />Roll all</Btn>}
-          {c && <HoldButton tone="slate" onConfirm={() => act("combat.reset", {}, { success: "Initiative cleared" })}>Hold: reset</HoldButton>}
-          {c && <HoldButton tone="slate" onConfirm={() => act("combat.end", {}, { success: "Combat ended" })}>Hold: end</HoldButton>}
         </div>
+        {c && (
+          <div class="flex flex-wrap gap-2 pt-2 border-t border-rule">
+            <HoldButton tone="slate" onConfirm={() => act("combat.reset", {}, { success: "Initiative cleared" })}>Hold: reset initiative</HoldButton>
+            <HoldButton tone="slate" class="ml-auto" onConfirm={() => act("combat.end", {}, { success: "Combat ended" })}>Hold: end combat</HoldButton>
+          </div>
+        )}
       </div>
       <Drawer open={!!menuFor} onClose={() => setMenu(null)} title={menuFor?.name}>
         {menuFor && <CombatantMenu x={menuFor} close={() => setMenu(null)} />}

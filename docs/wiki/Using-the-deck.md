@@ -10,7 +10,7 @@ The bar at the top is always there.
 
 - **Connection dot and text.** Your world's name when everything is connected. Tap the dot to open the [Status page](#the-status-page).
 - **Roll mode:** **Disadv.**, **Normal** or **Adv.** for rolls you make from the deck.
-- **Once / Keep:** with **Once**, Adv. and Disadv. go back to Normal after each roll. Switch it to **Keep** to leave them on.
+- **Adv. resets / Adv. stays:** with **Adv. resets**, Adv. and Disadv. go back to Normal after each roll. Switch it to **Adv. stays** to leave them on.
 - **Who sees rolls:** **Public**, **GM**, **Blind** or **Self**.
 - **Appearance** (the sun/moon button, top right): light, dark or match the device; a **theme** (GM Screen, Parchment & Ink, Arcane Night, Neon Terminal, Verdant Grove, Gothic Horror, Frostbound, High contrast), each with a live preview; an **accent** colour (any colour, and text on it stays readable); and **text size** (Normal, Large, Larger). Picking a theme changes this device only; **Make … the deck default** changes every device that has **This device follows the deck default** ticked. Light/dark and text size are always per device.
 
@@ -117,7 +117,7 @@ Give each screen a name, such as "GM iPad", "Laptop" or "Player TV", so you can 
 - **Rename** a screen. It sees a short note saying who renamed it.
 - **Profile**: choose which pages that screen shows (device profiles are set up in the Deck tab's edit mode).
 - **Show name on it**: that screen shows its name in large text for a few seconds. Use this when you're not sure which tablet is which.
-- **Hold: sign out**: sends that screen back to the PIN page. Because they share one sign-in, this also signs out other tabs in the same browser.
+- **Hold: sign out**: sends that screen back to the PIN page and cancels its sign-in for good, so it can't quietly reconnect later; it needs the PIN again. Other tabs in the same browser share that sign-in, so they are signed out too.
 
 Two tabs in one browser start with the same name, but each tab keeps its own name once you rename it.
 

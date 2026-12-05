@@ -98,7 +98,7 @@ export function JournalView() {
                       <div class="pb-1.5">
                         {j.pages.map((p) => (
                           <button type="button" key={p.uuid} onClick={() => open(p.uuid)}
-                            class={`press w-full flex items-center gap-1.5 text-left text-sm pl-5 pr-3 min-h-10 ${page?.uuid === p.uuid ? "bg-brass-soft" : "text-ink-2"}`}>
+                            class={`press w-full flex items-center gap-1.5 text-left text-sm pl-5 pr-3 min-h-11 ${page?.uuid === p.uuid ? "bg-brass-soft" : "text-ink-2"}`}>
                             <CornerDownRight size={14} class="shrink-0 text-ink-3" aria-hidden="true" /><span class="truncate">{p.name}</span>
                           </button>
                         ))}
@@ -148,7 +148,7 @@ export function JournalView() {
                 <div class="flex gap-1.5 overflow-x-auto no-scrollbar mb-5 pb-1" role="tablist" aria-label="Pages">
                   {page.pages.map((p) => (
                     <button type="button" role="tab" aria-selected={p.uuid === page.uuid} key={p.uuid} onClick={() => open(p.uuid)}
-                      class={`press shrink-0 rounded border px-3 min-h-10 text-sm font-semibold ${p.uuid === page.uuid ? "bg-ink text-leaf border-ink" : "bg-leaf-2 border-rule-strong text-ink-2"}`}>{p.name}</button>
+                      class={`press shrink-0 rounded border px-3 min-h-11 text-sm font-semibold ${p.uuid === page.uuid ? "bg-ink text-leaf border-ink" : "bg-leaf-2 border-rule-strong text-ink-2"}`}>{p.name}</button>
                   ))}
                 </div>
               )}

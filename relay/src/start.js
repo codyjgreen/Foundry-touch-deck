@@ -6,7 +6,7 @@ import path from "node:path";
 import fs from "node:fs";
 import express from "express";
 import { WebSocketServer } from "ws";
-import { loadConfig, ROOT } from "./config.js";
+import { loadConfig, ROOT, DATA_DIR } from "./config.js";
 import { createAuth } from "./auth.js";
 import { createHub } from "./hub.js";
 import { isLoopback, isPrivate, lanAddresses, isAllowedHost } from "./net.js";
@@ -21,7 +21,7 @@ import { mountThumbs } from "./thumbs.js";
  */
 export async function startRelay() {
   const cfg = loadConfig();
-  const auth = createAuth(cfg);
+  const auth = createAuth({ ...cfg, revokedFile: path.join(DATA_DIR, "revoked.json") });
   const deckAddrOk = (ip) => !cfg.lanOnly || isPrivate(ip);
   const hub = createHub({
     auth,
@@ -71,7 +71,12 @@ export async function startRelay() {
   });
   mountModuleDist(app);
   mountThumbs(app, { allowedOrigins: () => hub.allowedOrigins() });
-  app.get("/api/health", (_req, res) => res.json({ ok: true, ...hub.status() }));
+  // Anyone on the network can reach this without a PIN, so it only says "up" and whether Foundry is
+  // connected. The full summary (world, GM name) is for this computer only.
+  app.get("/api/health", (req, res) => {
+    const st = hub.status();
+    res.json(isLoopback(req.socket.remoteAddress) ? { ok: true, ...st } : { ok: true, bridge: { online: !!st.bridge?.online } });
+  });
 
   const PUBLIC = path.join(ROOT, "public");
   const INDEX = path.join(PUBLIC, "index.html");

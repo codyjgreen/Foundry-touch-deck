@@ -71,7 +71,7 @@ export function SyrinscapePanel() {
           <input class="inp !pl-9" type="search" placeholder="Search moods and sounds" aria-label="Search Syrinscape" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
         </label>
         <label class="inline-flex items-center gap-1.5 text-sm text-ink-2">Key buttons add to
-          <select class="inp !w-auto !min-h-10" value={keyPage} onChange={(e) => { setKeyPage(e.currentTarget.value); localStorage.setItem("ftd.fxkeypage", e.currentTarget.value); }}>
+          <select class="inp !w-auto !min-h-11" value={keyPage} onChange={(e) => { setKeyPage(e.currentTarget.value); localStorage.setItem("ftd.fxkeypage", e.currentTarget.value); }}>
             {pages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
             <option value="__hotbar">Bottom bar</option>
           </select>
@@ -110,14 +110,14 @@ export function TableDisplay() {
       <div class="flex items-center gap-2 mb-2"><Monitor size={16} class="text-ink-3" aria-hidden="true" /><span class="cap text-ink-2">Table display</span><span class="text-sm text-ink-3">Monk's Common Display</span></div>
       <div class="grid gap-2">
         <div class="flex flex-wrap items-center gap-2">
-          <label class="inline-flex items-center gap-2 cursor-pointer min-h-10 w-28">
+          <label class="inline-flex items-center gap-2 cursor-pointer min-h-11 w-28">
             <input type="checkbox" class="w-5 h-5 accent-[var(--ox)]" checked={d.screenOn} onChange={(e) => set({ screenOn: e.currentTarget.checked })} />
             <span class="font-semibold">Follow</span>
           </label>
           <Segmented label="What the display shows" value={known(d.screen) ? d.screen : null} onChange={(v) => set({ screen: v, screenOn: true })} options={SCREEN} />
         </div>
         <div class="flex flex-wrap items-center gap-2">
-          <label class="inline-flex items-center gap-2 cursor-pointer min-h-10 w-28">
+          <label class="inline-flex items-center gap-2 cursor-pointer min-h-11 w-28">
             <input type="checkbox" class="w-5 h-5 accent-[var(--ox)]" checked={d.focusOn} onChange={(e) => set({ focusOn: e.currentTarget.checked })} />
             <span class="font-semibold">Focus</span>
           </label>

@@ -8,7 +8,7 @@ import {
 import { deck, state, act, toast, deckPage, setDeckPage, deckEditing, follow, setFollow, profile, setProfile, bridge } from "../store.js";
 import { layoutsFor } from "../lib/layouts.js";
 import { DeckButton, HoldButton, runButton } from "../components/DeckButton.jsx";
-import { Btn, Menu, Drawer, Empty, Segmented, IconGrid, ColorRow, thumb, useEdgeFade } from "../components/ui.jsx";
+import { Btn, Menu, Drawer, Empty, Segmented, IconGrid, ColorRow, thumb, useEdgeFade, useRevealSelected } from "../components/ui.jsx";
 import { ActionForm } from "../components/ActionForm.jsx";
 import { SequenceEditor } from "../components/SequenceEditor.jsx";
 import { catalogFor } from "../lib/catalog.js";
@@ -31,6 +31,7 @@ export function DeckView() {
   useEffect(() => () => { deckEditing.value = false; }, []); // leaving the tab ends editing, so following resumes
   const [wizard, setWizard] = useState(false);
   const pagesFade = useEdgeFade();
+  useRevealSelected(pagesFade, pageId);
   const [wizardFirstRun, setWizardFirstRun] = useState(false);
   const openWizard = (firstRun) => { setWizardFirstRun(!!firstRun); setWizard(true); };
   const [library, setLibrary] = useState(false);
@@ -204,8 +205,8 @@ export function DeckView() {
         <div class="flex items-center gap-1.5 shrink-0">
           {!editing && profile.value && profiles.some((pr) => pr.id === profile.value) && <span class="text-sm text-ink-2 hidden sm:inline">Profile: {profiles.find((pr) => pr.id === profile.value).name}</span>}
           {editing && history.value.length > 0 && <Btn size="sm" onClick={undo}><Undo2 size={16} aria-hidden="true" />Undo</Btn>}
-          <Btn size="sm" tone={editing ? "amber" : "slate"} onClick={() => { setEditing(!editing); setNaming(null); }}>
-            {editing ? <><Check size={16} aria-hidden="true" />Done</> : <><Pencil size={16} aria-hidden="true" />Edit deck</>}
+          <Btn size="sm" tone={editing ? "red" : "slate"} aria-label={editing ? "Done editing" : "Edit deck"} onClick={() => { setEditing(!editing); setNaming(null); }}>
+            {editing ? <><Check size={16} aria-hidden="true" />Done</> : <><Pencil size={16} aria-hidden="true" /><span class="max-sm:sr-only">Edit deck</span></>}
           </Btn>
         </div>
       </div>
@@ -215,7 +216,7 @@ export function DeckView() {
           <div class="bar">Edit deck<span class="bar-note">Drag a key by its grip to move it. Tap a key to change it.</span></div>
           <div class="p-2.5 flex flex-wrap items-center gap-2">
             {naming ? <NameInput initial={naming === "rename" ? page?.name : ""} label={naming === "new" ? "New page name" : naming === "profile" ? "Profile name (e.g. iPad, Laptop, Curse of Strahd)" : "Page name"} onDone={saveName} onCancel={() => setNaming(null)} /> : <>
-              <Btn size="sm" tone="red" onClick={() => setNaming("new")}><Plus size={16} aria-hidden="true" />New page</Btn>
+              <Btn size="sm" onClick={() => setNaming("new")}><Plus size={16} aria-hidden="true" />New page</Btn>
               <Menu label="Add pages" icon={WandSparkles} items={[
                 { label: "Page from this scene", icon: Sparkles, note: "Keys for its doors, lights, sounds and tokens", run: generatePage },
                 { label: "Copy Foundry hotbar", icon: Zap, note: "Your macro bar as a page", run: importHotbar },
@@ -278,7 +279,7 @@ export function DeckView() {
               {profiles.map((pr) => {
                 const on = !page.profiles?.length || page.profiles.includes(pr.id);
                 return (
-                  <label key={pr.id} class="inline-flex items-center gap-2 cursor-pointer min-h-10 mr-2">
+                  <label key={pr.id} class="inline-flex items-center gap-2 cursor-pointer min-h-11 mr-2">
                     <input type="checkbox" class="w-5 h-5 accent-[var(--ox)]" checked={on} onChange={(e) => {
                       const want = e.currentTarget.checked;
                       mutate((d) => {
@@ -310,13 +311,13 @@ export function DeckView() {
               {isLinked(page) ? page.scenes.map((id, i) => (
                 <span key={id} class="inline-flex items-center gap-1 rounded border border-rule-strong bg-leaf-2 pl-2.5 min-h-10 text-sm font-semibold">
                   <MapPin size={15} aria-hidden="true" />Linked to {linkName(page, i)}
-                  <button type="button" class="press min-h-10 px-2 text-ink-2 hover:text-ink" aria-label={`Unlink ${linkName(page, i)}`} onClick={() => unlinkScene(i)}><X size={15} aria-hidden="true" /></button>
+                  <button type="button" class="press min-h-11 px-2 text-ink-2 hover:text-ink" aria-label={`Unlink ${linkName(page, i)}`} onClick={() => unlinkScene(i)}><X size={15} aria-hidden="true" /></button>
                 </span>
               )) : <span class="text-sm text-ink-2">Not linked: this page never opens by itself.</span>}
               {s.scene && !page.scenes?.includes(s.scene.id) && <Btn size="sm" title={`Link to ${s.scene.name}`} onClick={() => linkScene(s.scene.id, s.scene.name)}><Link2 size={15} aria-hidden="true" />Link to this scene</Btn>}
               <ScenePicker scenes={(s.scenes ?? []).filter((x) => !page.scenes?.includes(x.id))} onPick={(x) => linkScene(x.id, x.name)} />
               {isLinked(page) && (
-                <label class="inline-flex items-center gap-2 cursor-pointer min-h-10">
+                <label class="inline-flex items-center gap-2 cursor-pointer min-h-11">
                   <input type="checkbox" class="w-5 h-5 accent-[var(--ox)]" checked={!!page.hideOffScene}
                     onChange={(e) => { const on = e.currentTarget.checked; mutate((d) => { const p = pageOf(d); if (on) p.hideOffScene = true; else delete p.hideOffScene; }); }} />
                   <span class="text-sm font-semibold">Hide on other scenes</span>
@@ -661,7 +662,7 @@ function ScenePicker({ scenes, onPick }) {
   return (
     <label class="inline-flex items-center gap-1.5">
       <MapPin size={16} class="text-ink-3" aria-hidden="true" />
-      <select class="inp !w-auto !min-h-10" aria-label="Link to a scene" value="" onChange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ""; const x = scenes.find((y) => y.id === v); if (x) onPick(x); }}>
+      <select class="inp !w-auto !min-h-11" aria-label="Link to a scene" value="" onChange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ""; const x = scenes.find((y) => y.id === v); if (x) onPick(x); }}>
         <option value="">Scenes…</option>
         {scenes.map((x) => <option key={x.id} value={x.id}>{x.name}{x.active ? " (players are here)" : ""}</option>)}
       </select>

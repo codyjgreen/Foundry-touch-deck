@@ -135,7 +135,7 @@ function RestDrawer({ kind, onClose }) {
               ))}
               {!prev.actors.length && <p class="px-3 py-3 text-ink-2">No player characters. Assign characters to players in Foundry.</p>}
             </div>
-            <label class="inline-flex items-center gap-2 cursor-pointer min-h-10 mb-3">
+            <label class="inline-flex items-center gap-2 cursor-pointer min-h-11 mb-3">
               <input type="checkbox" class="w-5 h-5 accent-[var(--ox)]" checked={advance} onChange={(e) => { const v = e.currentTarget.checked; setAdvance(v); localStorage.setItem("ftd.restAdvance", v ? "on" : "off"); }} />
               <span class="font-semibold">Move time on {long ? "8 hours" : "1 hour"}</span>
             </label>
@@ -178,8 +178,8 @@ function PauseKey() {
   const paused = state.value.gm?.paused;
   return (
     <button type="button" onClick={() => actNow("game.pause", { paused: "toggle" })} aria-pressed={!!paused}
-      class={`press inline-flex items-center gap-2.5 rounded border px-5 min-h-14 cap text-xl ${paused ? "bg-brass text-brass-ink border-brass" : "bg-leaf border-rule-strong"}`}>
-      {paused ? <Play size={22} aria-hidden="true" /> : <Pause size={22} aria-hidden="true" />}
+      class={`press inline-flex items-center gap-2 rounded border px-4 min-h-12 cap text-lg ${paused ? "bg-brass text-brass-ink border-brass" : "bg-leaf border-rule-strong"}`}>
+      {paused ? <Play size={20} aria-hidden="true" /> : <Pause size={20} aria-hidden="true" />}
       {paused ? "Paused · tap to resume" : "Pause game"}
     </button>
   );
@@ -189,8 +189,8 @@ function BreakKey() {
   const on = state.value.gm?.onBreak;
   return (
     <button type="button" onClick={() => act(on ? "break.end" : "break.start", {}, { success: on ? "Break over" : "Break called" })} aria-pressed={!!on}
-      class={`press inline-flex items-center gap-2.5 rounded border px-5 min-h-14 cap text-xl ${on ? "bg-brass text-brass-ink border-brass" : "bg-leaf border-rule-strong"}`}>
-      <Coffee size={22} aria-hidden="true" />
+      class={`press inline-flex items-center gap-2 rounded border px-4 min-h-12 cap text-lg ${on ? "bg-brass text-brass-ink border-brass" : "bg-leaf border-rule-strong"}`}>
+      <Coffee size={20} aria-hidden="true" />
       {on ? "On break · tap to end" : "Call a break"}
     </button>
   );
