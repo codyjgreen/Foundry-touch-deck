@@ -10,6 +10,7 @@ export const pairs = signal([]); // pending Foundry pairing requests
 export const toasts = signal([]);
 export const tab = signal(localStorage.getItem("ftd.tab") ?? "deck");
 export const journalTarget = signal(null); // { entryId, pageId } to open in Journals tab
+export const partyResults = signal(null); // { label, results, at } from a party-roll deck key, shown in a drawer
 
 // Roll preferences shared by every roll button.
 export const rollPrefs = signal(JSON.parse(localStorage.getItem("ftd.roll2") ?? "null") ?? { mode: "normal", rollMode: "public", sticky: false });

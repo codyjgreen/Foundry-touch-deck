@@ -2,7 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import { CATALOG, FIELD_TYPES, coerceField } from "../web/src/lib/catalog.js";
+import { CATALOG, FIELD_TYPES, coerceField, catalogFor, entryId } from "../web/src/lib/catalog.js";
+import { moveItem } from "../web/src/lib/listops.js";
 
 const actionsSrc = fs.readFileSync(new URL("../module/scripts/actions.js", import.meta.url), "utf8");
 
@@ -11,7 +12,7 @@ test("every catalog action exists in the module", () => {
 });
 
 test("catalog entries are unique and well formed", () => {
-  assert.equal(new Set(CATALOG.map((c) => c.action)).size, CATALOG.length);
+  assert.equal(new Set(CATALOG.map(entryId)).size, CATALOG.length, "entry ids are unique");
   for (const c of CATALOG) {
     assert.ok(c.group && c.label, `${c.action} needs a group and label`);
     assert.equal(typeof c.params, "object", `${c.action} params`);
@@ -48,4 +49,27 @@ test("coerceField", () => {
   assert.equal(coerceField({ type: "toggle3" }, true), true);
   assert.equal(coerceField({ type: "toggle3" }, false), false);
   assert.equal(coerceField({ type: "text" }, undefined), "");
+});
+
+test("entries sharing an action are told apart by params", () => {
+  assert.equal(entryId(catalogFor("light.group", { group: "Hall", kind: "area" })), "light.group:area");
+  assert.equal(entryId(catalogFor("light.group", { group: "Torchlight" })), "light.group");
+  assert.equal(entryId(catalogFor("light.group")), "light.group");
+  assert.equal(catalogFor("weather.toggle").cap, "fxmaster");
+  assert.equal(catalogFor("nope.nope"), undefined);
+});
+
+test("pickers replace hand-typed ids for conditions, regions and weather", () => {
+  assert.equal(catalogFor("actor.condition").picker, "condition");
+  assert.ok(!catalogFor("actor.condition").fields.some((f) => f.key === "statusId"), "no raw condition id field");
+  assert.equal(catalogFor("region.behavior").picker, "region");
+  assert.ok(!catalogFor("region.behavior").fields.some((f) => /Id$/.test(f.key)), "no raw region/behavior id fields");
+  assert.deepEqual(catalogFor("macro.execute").fields.find((f) => f.key === "name").clears, ["id"]);
+});
+
+test("moveItem reorders in place and ignores out-of-range moves", () => {
+  assert.deepEqual(moveItem(["a", "b", "c"], 0, 2), ["b", "c", "a"]);
+  assert.deepEqual(moveItem(["a", "b", "c"], 2, 1), ["a", "c", "b"]);
+  assert.deepEqual(moveItem(["a", "b"], 0, -1), ["a", "b"]);
+  assert.deepEqual(moveItem(["a", "b"], 1, 2), ["a", "b"]);
 });

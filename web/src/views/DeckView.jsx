@@ -1,43 +1,21 @@
 // Deck: pages of keys you lay out yourself. Edit mode adds drag-to-reorder, a form-based key editor,
 // undo, and layout export/import.
 import { useEffect, useRef, useState } from "preact/hooks";
-import { signal } from "@preact/signals";
 import {
   Pencil, Check, Plus, Sparkles, Download, Upload, Undo2, RefreshCw, GripVertical, Zap, Search, Copy, Play,
-  ChevronLeft, ChevronRight, FileJson, X, LayoutGrid,
+  ChevronLeft, ChevronRight, FileJson, X, LayoutGrid, ArrowLeftRight,
 } from "lucide-preact";
 import { deck, state, act, toast } from "../store.js";
 import { request } from "../net/socket.js";
 import { DeckButton, HoldButton } from "../components/DeckButton.jsx";
 import { Btn, Drawer, Empty, Segmented, colorNames, COLORS, thumb } from "../components/ui.jsx";
-import { CATALOG, CATALOG_GROUPS, catalogFor, coerceField } from "../lib/catalog.js";
+import { CATALOG, CATALOG_GROUPS, catalogFor, catalogById, entryId, coerceField } from "../lib/catalog.js";
 import { ICONS, ICON_NAMES, iconFor, isImageIcon } from "../lib/icons.js";
+import { needsHold } from "../lib/live.js";
+import { uid, history, mutate, undo, moveItem } from "../lib/deckEdit.js";
 
-const uid = () => Math.random().toString(36).slice(2, 9);
-const history = signal([]); // previous deck docs, newest last
-const HISTORY_MAX = 25;
-
-async function save(next) {
-  try { deck.value = await request("deck.save", { doc: next }); return true; }
-  catch (e) {
-    toast(e.message, "error");
-    if (e.code === "CONFLICT") deck.value = await request("deck.get");
-    return false;
-  }
-}
-function mutate(fn) {
-  const doc = deck.value;
-  const next = structuredClone(doc);
-  fn(next);
-  history.value = [...history.value, doc].slice(-HISTORY_MAX);
-  return save(next);
-}
-async function undo() {
-  const prev = history.value.at(-1);
-  if (!prev) return;
-  history.value = history.value.slice(0, -1);
-  if (await save({ ...structuredClone(prev), rev: deck.value.rev })) toast("Undone", "info", 1200);
-}
+// Keys grow to fill big screens but stop at a comfortable size (and never shrink below a touch target).
+const KEY_MAX_PX = 240;
 
 /** Live keys for the scene being viewed: lights, darkness, playlists, combatants. */
 function sceneButtons(s) {
@@ -123,11 +101,28 @@ export function DeckView() {
     else mutate((d) => { pageOf(d).name = n; });
     setNaming(null);
   };
-  const reorder = (where, from, to) => mutate((d) => {
-    const list = where === "hotbar" ? d.hotbar : pageOf(d).buttons;
-    const [item] = list.splice(from, 1);
-    list.splice(to, 0, item);
-  });
+  const reorder = (where, from, to) => mutate((d) => { moveItem(where === "hotbar" ? d.hotbar : pageOf(d).buttons, from, to); });
+  const pageIndex = page ? doc.pages.findIndex((p) => p.id === page.id) : -1;
+  const movePage = (dir) => {
+    if (pageIndex < 0 || pageIndex + dir < 0 || pageIndex + dir >= doc.pages.length) return;
+    mutate((d) => { moveItem(d.pages, pageIndex, pageIndex + dir); });
+  };
+  /** Copy or move a key to another page ("__hotbar" = the pinned hotbar). */
+  const sendKey = (button, from, toPage, moveIt) => {
+    const { _new, ...clean } = button;
+    const copy = { ...structuredClone(clean), id: uid() };
+    const target = toPage === "__hotbar" ? "the pinned hotbar" : `“${doc.pages.find((p) => p.id === toPage)?.name ?? "page"}”`;
+    mutate((d) => {
+      const dest = toPage === "__hotbar" ? d.hotbar : d.pages.find((p) => p.id === toPage)?.buttons;
+      if (!dest) return;
+      dest.push(copy);
+      if (moveIt) {
+        if (from === "hotbar") d.hotbar = d.hotbar.filter((x) => x.id !== clean.id);
+        else { const p = pageOf(d); p.buttons = p.buttons.filter((x) => x.id !== clean.id); }
+      }
+    }).then((ok) => { if (ok) toast(`${moveIt ? "Moved" : "Copied"} to ${target}. Undo is in the toolbar.`, "ok", 2200); });
+    if (moveIt) setEdit(null);
+  };
   const cols = page ? colsFor(page.columns) : 5;
 
   return (
@@ -178,6 +173,12 @@ export function DeckView() {
             <div class="px-2.5 py-2 border-t border-rule flex flex-wrap items-center gap-2">
               <span class="cap text-ink-2 mr-1">This page</span>
               <Btn size="sm" onClick={() => setNaming("rename")}><Pencil size={15} aria-hidden="true" />Rename</Btn>
+              {doc.pages.length > 1 && (
+                <span class="inline-flex gap-1" role="group" aria-label="Page order">
+                  <Btn size="sm" disabled={pageIndex <= 0} onClick={() => movePage(-1)} aria-label="Move page left"><ChevronLeft size={16} aria-hidden="true" />Move left</Btn>
+                  <Btn size="sm" disabled={pageIndex >= doc.pages.length - 1} onClick={() => movePage(1)} aria-label="Move page right">Move right<ChevronRight size={16} aria-hidden="true" /></Btn>
+                </span>
+              )}
               <Segmented label="Columns" value={page.columns} onChange={(n) => mutate((d) => { pageOf(d).columns = n; })}
                 options={[3, 4, 5, 6, 8].map((n) => ({ value: n, label: `${n} across` }))} />
               {page.source?.kind === "scene" && <Btn size="sm" onClick={refreshPage}><RefreshCw size={15} aria-hidden="true" />Rebuild from this scene</Btn>}
@@ -193,7 +194,7 @@ export function DeckView() {
           items={page.buttons}
           onMove={(from, to) => reorder("page", from, to)}
           class="grid gap-3 mx-auto"
-          style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, maxWidth: `${cols * 180}px` }}
+          style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, maxWidth: `calc(${cols * KEY_MAX_PX}px + ${(cols - 1) * 0.75}rem)` }}
           render={(b) => <DeckButton button={b} editing={editing} onEdit={(button) => setEdit({ where: "page", button })} />}
           tail={editing && (
             <button type="button" onClick={() => setEdit({ where: "page", button: { id: uid(), label: "New key", icon: "lucide:sparkles", color: "slate", action: "macro.execute", params: { name: "" }, _new: true } })}
@@ -247,6 +248,10 @@ export function DeckView() {
           setEdit(null);
           toast("Key deleted. Undo is in the toolbar.", "info");
         }}
+        pages={doc.pages}
+        where={edit?.where}
+        currentPageId={page?.id}
+        onSendTo={(button, toPage, moveIt) => sendKey(button, edit.where, toPage, moveIt)}
         onMove={(button, dir) => {
           const list = edit.where === "hotbar" ? doc.hotbar : page.buttons;
           const i = list.findIndex((x) => x.id === button.id);
@@ -307,7 +312,7 @@ function SortableGrid({ editing, items, onMove, render, tail, empty, class: cls,
         const dragged = drag?.from === i;
         const over = drag && drag.over === i && drag.from !== i;
         return (
-          <div key={b.id} data-sort-idx={i} class={`relative ${inline ? "flex items-stretch" : ""} ${dragged ? "opacity-40" : ""} ${over ? "outline-[3px] outline-brass outline-offset-2 rounded" : ""}`}>
+          <div key={b.id} data-sort-idx={i} style={inline ? undefined : { containerType: "inline-size" }} class={`relative ${inline ? "flex items-stretch" : ""} ${dragged ? "opacity-40" : ""} ${over ? "outline-[3px] outline-brass outline-offset-2 rounded" : ""}`}>
             {!inline && render(b)}
             {editing && (
               <button type="button" aria-label={`Move ${b.label}. Drag, or use the arrow keys.`}
@@ -362,12 +367,13 @@ function colsFor(n) {
   return n;
 }
 
-function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove }) {
+function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove, onSendTo, pages = [], where, currentPageId }) {
   const [b, setB] = useState(null);
   const [paramsText, setParamsText] = useState("");
   const [err, setErr] = useState(null);
   const [pickQ, setPickQ] = useState("");
   const [iconQ, setIconQ] = useState("");
+  const [weather, setWeather] = useState(null); // FXMaster presets, loaded when the weather picker opens
   const open = !!edit;
   if (open && (!b || b.id !== edit.button.id)) {
     setB(edit.button);
@@ -377,7 +383,7 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove }) 
   }
   if (!open || !b) return null;
   const s = state.value;
-  const entry = catalogFor(b.action);
+  const entry = catalogFor(b.action, params0(paramsText));
   const set = (patch) => setB({ ...b, ...patch });
   const parsed = () => { try { return JSON.parse(paramsText || "{}"); } catch { return null; } };
   const params = parsed();
@@ -386,6 +392,8 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove }) 
     const next = { ...(params ?? {}) };
     const v = coerceField(f, raw);
     if (v === "" && f.type === "select") delete next[f.key]; else next[f.key] = v;
+    // Typing a name after picking from the list unlinks the pick, so the key runs what you typed.
+    for (const k of f.clears ?? []) delete next[k];
     setParams(next);
   };
 
@@ -396,7 +404,18 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove }) 
     tile: s.tiles?.map((t) => ({ label: t.label, icon: t.img, on: params?.tileId === t.id, apply: () => { setParams({ ...params, tileId: t.id }); set({ label: fresh(t.label) }); } })),
     table: s.gm?.tables?.map((t) => ({ label: t.name, icon: t.img, on: params?.tableId === t.id, apply: () => { setParams({ ...params, tableId: t.id }); set({ label: fresh(t.name) }); } })),
     token: s.tokens?.map((t) => ({ label: t.name, icon: t.img, on: params?.tokenId === t.id, apply: () => { setParams({ ...params, tokenId: t.id, name: t.name }); set({ label: fresh(t.name), icon: "" }); } })),
+    condition: s.statuses?.map((st) => ({ label: st.name, sub: st.kind === "dfreds" ? "Convenient Effect" : null, icon: st.img, on: params?.statusId === st.id, apply: () => { setParams({ ...params, statusId: st.id }); set({ label: fresh(st.name), icon: b.icon === "lucide:sparkles" && st.img ? st.img : b.icon }); } })),
+    region: (s.regions ?? []).flatMap((r) => r.behaviors.map((x) => ({ label: `${r.name} · ${x.name}`, sub: x.disabled ? "Off now" : "On now", on: params?.regionId === r.id && params?.behaviorId === x.id, apply: () => { setParams({ ...params, regionId: r.id, behaviorId: x.id }); set({ label: fresh(`${r.name} · ${x.name}`.slice(0, 40)) }); } }))),
+    area: (s.lightGroups ?? []).filter((g) => g.kind === "area").map((g) => ({ label: g.name, sub: `${g.count} light${g.count === 1 ? "" : "s"}`, on: params?.group === g.name, apply: () => { setParams({ ...params, group: g.name, kind: "area" }); set({ label: fresh(g.name), icon: b.icon === "lucide:sparkles" ? "lucide:castle" : b.icon }); } })),
+    lightTag: (s.lightGroups ?? []).filter((g) => g.kind !== "area").map((g) => ({ label: g.name, sub: `${g.count} light${g.count === 1 ? "" : "s"}`, on: params?.group === g.name, apply: () => { const { kind, ...rest } = params ?? {}; setParams({ ...rest, group: g.name }); set({ label: fresh(g.name), icon: b.icon === "lucide:sparkles" ? "lucide:lightbulb" : b.icon }); } })),
+    weather: (weather ?? []).map((w) => ({ label: w.label, on: params?.name === w.name, apply: () => { setParams({ ...params, name: w.name }); set({ label: fresh(w.label), icon: b.icon === "lucide:sparkles" ? "lucide:rain" : b.icon }); } })),
   };
+  if (entry?.picker === "weather" && weather == null && s.capabilities?.fxmaster) {
+    setWeather([]);
+    request("weather.list").then((r) => setWeather(r?.presets ?? [])).catch(() => setWeather([]));
+  }
+  const caps = s.capabilities ?? {};
+  const hold = needsHold(b);
   const options = (entry?.picker ? pickers[entry.picker] ?? [] : []).filter((o) => !pickQ || o.label.toLowerCase().includes(pickQ.toLowerCase()));
   const icons = ICON_NAMES.filter((n) => !iconQ || n.includes(iconQ.toLowerCase()));
   const customIcon = b.icon && !b.icon.startsWith("lucide:") ? b.icon : "";
@@ -406,7 +425,7 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove }) 
       <div class="grid gap-5 md:grid-cols-[180px_minmax(0,1fr)]">
         <div class="md:sticky md:top-0 self-start">
           <div class="cap text-ink-2 mb-1.5">Preview</div>
-          <div class="w-40"><DeckButton button={b} onEdit={() => {}} editing={false} /></div>
+          <div class="w-40" style={{ containerType: "inline-size" }}><DeckButton button={b} onEdit={() => {}} editing={false} /></div>
           <Btn size="sm" class="w-40 mt-2" onClick={() => act(b.action, params ?? {}, { success: "Sent to Foundry" })}><Play size={15} aria-hidden="true" />Try it</Btn>
         </div>
         <div class="flex flex-col gap-5 min-w-0">
@@ -414,15 +433,16 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove }) 
 
           <fieldset>
             <legend class="cap text-ink-2 mb-1.5">What it does</legend>
-            <select class="inp" aria-label="Action" value={b.action} onChange={(e) => {
-              const c = catalogFor(e.currentTarget.value);
-              set({ action: e.currentTarget.value });
-              if (c) setParams(c.params);
+            <select class="inp" aria-label="Action" value={entry ? entryId(entry) : b.action} onChange={(e) => {
+              const c = catalogById(e.currentTarget.value);
+              if (!c) return;
+              set({ action: c.action });
+              setParams(c.params);
               setPickQ("");
             }}>
               {CATALOG_GROUPS.map((g) => (
                 <optgroup key={g} label={g}>
-                  {CATALOG.filter((c) => c.group === g).map((c) => <option key={c.action} value={c.action}>{c.label}</option>)}
+                  {CATALOG.filter((c) => c.group === g && (!c.cap || caps[c.cap] || c === entry)).map((c) => <option key={entryId(c)} value={entryId(c)}>{c.label}</option>)}
                 </optgroup>
               ))}
               {!entry && <option value={b.action}>{b.action} (custom)</option>}
@@ -431,17 +451,18 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove }) 
 
           {entry?.picker && (
             <fieldset>
-              <legend class="cap text-ink-2 mb-1.5">Choose a {entry.picker}</legend>
-              <input class="inp mb-2" type="search" aria-label={`Search ${entry.picker}s`} placeholder={`Search ${entry.picker}s`} value={pickQ} onInput={(e) => setPickQ(e.currentTarget.value)} />
+              <legend class="cap text-ink-2 mb-1.5">Choose {PICKER_NAME[entry.picker] ?? `a ${entry.picker}`}</legend>
+              <input class="inp mb-2" type="search" aria-label={`Search: ${PICKER_NAME[entry.picker] ?? entry.picker}`} placeholder="Search" value={pickQ} onInput={(e) => setPickQ(e.currentTarget.value)} />
               <div class="ruled border border-rule rounded max-h-56 scroll-y">
                 {options.length ? options.map((o, i) => (
                   <button type="button" key={i} onClick={o.apply} aria-pressed={!!o.on}
                     class={`press w-full flex items-center gap-2 text-left px-3 min-h-11 ${o.on ? "bg-brass-soft font-semibold" : ""}`}>
                     {o.icon && isImageIcon(o.icon) && <img src={thumb(o.icon, 28)} alt="" class="w-7 h-7 object-contain shrink-0" loading="lazy" />}
                     <span class="truncate flex-1">{o.label}</span>
+                    {o.sub && <span class="text-sm text-ink-3 shrink-0">{o.sub}</span>}
                     {o.on && <Check size={16} aria-hidden="true" />}
                   </button>
-                )) : <p class="p-3 text-ink-2">Nothing to choose from{pickQ ? ` for “${pickQ}”` : " in this world"}.</p>}
+                )) : <p class="p-3 text-ink-2">{PICKER_EMPTY[entry.picker] && !pickQ ? PICKER_EMPTY[entry.picker] : `Nothing to choose from${pickQ ? ` for “${pickQ}”` : " in this world"}.`}</p>}
               </div>
             </fieldset>
           )}
@@ -484,6 +505,14 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove }) 
             </div>
           </fieldset>
 
+          <label class="flex items-start gap-3 cursor-pointer">
+            <input type="checkbox" class="w-6 h-6 mt-0.5 accent-[var(--ox)] shrink-0" checked={hold} onChange={(e) => set({ hold: e.currentTarget.checked })} />
+            <span>
+              <span class="font-semibold">Hold to confirm</span>
+              <span class="block text-sm text-ink-2">The key only fires after a press and hold, so a stray tap can't trigger it.{b.hold == null && hold ? " On by default for this action." : ""}</span>
+            </span>
+          </label>
+
           <details class="border border-rule rounded">
             <summary class="cursor-pointer px-3 min-h-11 flex items-center cap text-ink-2">Advanced: raw parameters</summary>
             <div class="p-3 pt-0">
@@ -499,6 +528,8 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove }) 
               <Btn onClick={() => onDuplicate({ ...b, params: params ?? b.params })}><Copy size={16} aria-hidden="true" />Duplicate</Btn>
               <Btn aria-label="Move earlier" onClick={() => onMove(b, -1)}><ChevronLeft size={18} /></Btn>
               <Btn aria-label="Move later" onClick={() => onMove(b, 1)}><ChevronRight size={18} /></Btn>
+              <SendTo label="Copy to page…" pages={pages} skip={where === "hotbar" ? "__hotbar" : null} onPick={(to) => onSendTo({ ...b, params: params ?? b.params }, to, false)} />
+              <SendTo label="Move to page…" pages={pages} skip={where === "hotbar" ? "__hotbar" : currentPageId} onPick={(to) => onSendTo({ ...b, params: params ?? b.params }, to, true)} />
               <div class="flex-1" />
               <HoldButton class="min-h-11" onConfirm={() => onDelete(b)}>Hold: delete key</HoldButton>
             </>}
@@ -506,6 +537,30 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove }) 
         </div>
       </div>
     </Drawer>
+  );
+}
+
+const params0 = (text) => { try { return JSON.parse(text || "{}"); } catch { return null; } };
+const PICKER_NAME = { condition: "a condition", region: "a region behavior", area: "an area", lightTag: "a light group", weather: "a weather preset" };
+const PICKER_EMPTY = {
+  region: "No regions with behaviors on the scene you're viewing.",
+  area: "No map-note areas with lights on the scene you're viewing.",
+  lightTag: "No tagged light groups on this scene. You can still type a group name below.",
+  weather: "No presets yet. FXMaster may still be loading, or not active.",
+};
+
+/** "Copy to page…" / "Move to page…": a native select, so it works the same everywhere. */
+function SendTo({ label, pages, skip, onPick }) {
+  const targets = [...pages.filter((p) => p.id !== skip).map((p) => ({ id: p.id, name: p.name })), ...(skip === "__hotbar" ? [] : [{ id: "__hotbar", name: "Pinned hotbar" }])];
+  if (!targets.length) return null;
+  return (
+    <label class="inline-flex items-center gap-1.5">
+      <ArrowLeftRight size={16} class="text-ink-3" aria-hidden="true" />
+      <select class="inp !w-auto !min-h-11" aria-label={label} value="" onChange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ""; if (v) onPick(v); }}>
+        <option value="">{label}</option>
+        {targets.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+      </select>
+    </label>
   );
 }
 

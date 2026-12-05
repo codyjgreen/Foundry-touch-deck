@@ -69,8 +69,12 @@ export function JournalView() {
                   {notes.map((n) => (
                     <div key={n.uuid + n.x} class={`flex items-stretch ${page?.uuid === n.uuid ? "bg-brass-soft" : ""}`}>
                       <button type="button" onClick={() => open(n.uuid)} aria-current={page?.uuid === n.uuid ? "page" : undefined}
-                        class="press flex-1 min-w-0 text-left px-3 min-h-11 truncate">{n.label}</button>
-                      <button type="button" aria-label={`Pan the GM view to ${n.label}`} onClick={() => act("canvas.pan", { x: n.x, y: n.y })}
+                        class="press flex-1 min-w-0 text-left px-3 py-1.5 min-h-11">
+                        {/* Linked page title first; the pin's own label ("02.1") as the secondary line. */}
+                        <span class="block font-semibold truncate">{n.title ?? n.label}</span>
+                        {n.note && <span class="block text-sm text-ink-2 truncate">Pin {n.note}</span>}
+                      </button>
+                      <button type="button" aria-label={`Pan the GM view to ${n.title ?? n.label}`} onClick={() => act("canvas.pan", { x: n.x, y: n.y })}
                         class="press w-12 grid place-items-center border-l border-rule text-ink-3"><LocateFixed size={17} /></button>
                     </div>
                   ))}

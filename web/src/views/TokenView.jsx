@@ -1,5 +1,5 @@
 // Token = the fight, laid out like a GM screen: initiative leaf | the selected token | targets & conditions.
-import { useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import {
   Crosshair, Eye, EyeOff, ScrollText, ShieldAlert, LocateFixed, X, Info, SkipBack, SkipForward, Dices, Plus,
   Ellipsis, Skull, HeartPulse, Package, Lock, LockOpen, Undo2, Coins, Vibrate, DoorOpen, DoorClosed, Minus,
@@ -10,6 +10,7 @@ import { HoldButton } from "../components/DeckButton.jsx";
 import { request } from "../net/socket.js";
 import { actNow, conditionKey } from "../lib/optimistic.js";
 import { applyDamage } from "../lib/damage.js";
+import { nextUp } from "../lib/combat.js";
 
 const fmt = (n) => (n == null ? "—" : n >= 0 ? `+${n}` : `${n}`);
 const I = { size: 18, "aria-hidden": "true" };
@@ -147,41 +148,46 @@ function TargetsLeaf({ selfId }) {
 
 /** Type a number, hit − or + : damage or heal every target (saves, area spells, falling…). */
 function TargetHp() {
+  // The amount stays after applying, so "Dmg 5" then "Heal 5" undoes a slip without retyping.
   const [n, setN] = useState("");
+  const v = Number(n) || 0;
   const go = (heal) => {
-    const v = Number(n);
     if (!v) return;
     act("targets.damage", { amount: v, heal }, { success: (d) => `${heal ? "+" : "−"}${d.total} → ${d.applied.map((a) => a.name).join(", ")}` });
-    setN("");
   };
   return (
     <div class="flex items-center gap-2 p-3 border-b border-rule bg-leaf-2">
-      <span class="text-sm text-ink-2 flex-1">HP to every target</span>
-      <Btn size="sm" tone="red" onClick={() => go(false)} title="Damage targets"><Minus size={16} aria-hidden="true" />Dmg</Btn>
-      <input class="inp !w-16 !min-h-10 !py-1 text-center num !text-lg" inputMode="numeric" placeholder="0" aria-label="Amount" value={n} onInput={(e) => setN(e.currentTarget.value.replace(/[^\d]/g, ""))} />
-      <Btn size="sm" tone="emerald" onClick={() => go(true)} title="Heal targets"><Plus size={16} aria-hidden="true" />Heal</Btn>
+      <span class="text-sm text-ink-2 flex-1">{v ? "HP to every target" : "Type an amount for every target"}</span>
+      <Btn size="sm" tone="red" disabled={!v} onClick={() => go(false)} title="Damage targets" aria-label="Damage targets"><Minus size={16} aria-hidden="true" />Dmg</Btn>
+      <input class="inp !w-16 !min-h-10 !py-1 text-center num !text-lg" inputMode="numeric" placeholder="0" aria-label="HP amount for targets" value={n} onInput={(e) => setN(e.currentTarget.value.replace(/[^\d]/g, ""))} />
+      <Btn size="sm" tone="emerald" disabled={!v} onClick={() => go(true)} title="Heal targets" aria-label="Heal targets"><Plus size={16} aria-hidden="true" />Heal</Btn>
     </div>
   );
 }
 
 /**
- * What the last attack/damage key produced, pinned at the foot of the token leaf:
+ * The newest roll made from this tab (attack, damage, check, save, inline roll), in the page flow
+ * between the token leaf and its actions, so it never covers the action list:
  * attack → total and hit/miss per target, with a shortcut to roll damage; damage → apply to targets.
  */
 function RollResult({ r, onDamage, onClose }) {
   const targets = state.value.targets ?? [];
+  const ref = useRef(null);
+  // A new result scrolls into view only if it's off screen (block: "nearest" leaves it alone otherwise).
+  useEffect(() => { ref.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" }); }, [r.seq]);
   const typeText = (r.parts ?? []).map((p) => p.type).filter(Boolean).join(", ");
   const apply = (multiplier, heal = false) => applyDamage({ parts: r.parts, total: r.total, multiplier, heal });
+  const kindText = r.kind === "attack" ? "Attack" : r.kind === "damage" ? (r.crit ? "Critical damage" : "Damage") : "Roll";
   return (
-    <div class="sticky bottom-2 z-10 mt-3 leaf shadow-[var(--shadow)] overflow-hidden" role="status">
+    <div ref={ref} class="mb-4 leaf overflow-hidden scroll-mb-3" role="status" aria-label="Latest roll">
       <div class="bar !bg-ox !text-ox-ink">
-        <span class="flex-1 truncate">{r.label} · {r.kind === "attack" ? "Attack" : r.crit ? "Critical damage" : "Damage"}</span>
+        <span class="flex-1 truncate">{r.label}{r.kind === "check" ? "" : ` · ${kindText}`}</span>
         <button type="button" class="press inline-flex items-center justify-center w-10 h-9 rounded-[3px] hover:bg-black/15" onClick={onClose} aria-label="Dismiss"><X size={18} /></button>
       </div>
       <div class="p-3">
         <div class="flex items-baseline gap-3 flex-wrap">
-          <span class={`num text-5xl leading-none ${r.crit ? "text-brass-text" : r.fumble ? "text-ink-3" : ""}`}>{r.total}</span>
-          {r.crit && <span class="cap text-lg bg-brass text-brass-ink rounded-[3px] px-2">{r.kind === "attack" ? "Critical hit" : "Crit"}</span>}
+          <span class={`num text-5xl leading-none ${r.crit ? "text-brass-text" : r.fumble ? "text-ink-3" : ""}`}>{r.total ?? "?"}</span>
+          {r.crit && <span class="cap text-lg bg-brass text-brass-ink rounded-[3px] px-2">{r.kind === "attack" ? "Critical hit" : r.kind === "check" ? "Natural 20" : "Crit"}</span>}
           {r.fumble && <span class="cap text-lg text-ink-2">Natural 1</span>}
           <span class="text-ink-2">{[typeText, r.formula].filter(Boolean).join(" · ")}</span>
         </div>
@@ -227,17 +233,22 @@ function TokenPanel({ t }) {
   const [conditionsOpen, setConditionsOpen] = useState(false);
   const targeted = state.value.targets.some((x) => x.id === t.tokenId);
   const [skillFilter, setSkillFilter] = useState("");
-  const roll = (kind, key, label) => act("roll.check", { tokenId: t.tokenId, kind, key, ...consumeRollPrefs() }, { success: `${t.name}: ${label}` });
+  const [last, setLast] = useState(null); // newest roll made from this tab, shown in RollResult
+  const seq = useRef(0);
+  const show = (r) => setLast({ ...r, seq: ++seq.current });
+  const roll = async (kind, key, label) => {
+    const r = await act("roll.check", { tokenId: t.tokenId, kind, key, ...consumeRollPrefs() }, { success: `${t.name}: ${label}` });
+    if (r && r.total != null) show({ kind: "check", total: r.total, formula: r.formula, crit: r.crit, fumble: r.fumble, label, tokenId: t.tokenId });
+  };
   const [info, setInfo] = useState(null); // description popup: { loading } | item.describe result
   async function openInfo(a) {
     setInfo({ loading: true, name: a.label, attack: a });
     try { setInfo({ ...(await request("item.describe", { tokenId: t.tokenId, itemId: a.id })), attack: a }); }
     catch (e) { toast(e.message, "error"); setInfo(null); }
   }
-  const [last, setLast] = useState(null); // result of the last attack/damage key, shown in RollResult
   const attack = async (a, part) => {
     const r = await act("roll.attack", { tokenId: t.tokenId, attackId: a.id, part, ...consumeRollPrefs() }, { success: `${a.label}: ${PART_LABEL[part] ?? part}` });
-    if (r?.kind) setLast({ ...r, label: a.label, attack: a, tokenId: t.tokenId });
+    if (r?.kind) show({ ...r, label: a.label, attack: a, tokenId: t.tokenId });
   };
   async function openStatblock() {
     setStatblock({ loading: true, name: t.name });
@@ -262,9 +273,9 @@ function TokenPanel({ t }) {
               {t.hidden && <span class="cap text-sm bg-magic-fill text-white rounded-[3px] px-1.5 py-0.5 inline-flex items-center gap-1"><EyeOff size={14} aria-hidden="true" />Hidden</span>}
             </div>
             {t.hp && <HpLine hp={t.hp} />}
-            {t.conditions?.length > 0 && (
+            {headerConditions(t).length > 0 && (
               <div class="flex flex-wrap gap-1.5 mt-2">
-                {t.conditions.map((c) => <span key={c.id ?? c.label} class="text-sm font-semibold bg-ox-soft border border-ox/60 rounded-[3px] px-2 py-0.5">{c.label}</span>)}
+                {headerConditions(t).map((c) => <span key={c.id ?? c.label} class="text-sm font-semibold bg-ox-soft border border-ox/60 rounded-[3px] px-2 py-0.5">{c.label}</span>)}
               </div>
             )}
           </div>
@@ -290,6 +301,8 @@ function TokenPanel({ t }) {
         </div>
       </Section>
 
+      {last && last.tokenId === t.tokenId && <RollResult r={last} onDamage={(part) => attack(last.attack, part)} onClose={() => setLast(null)} />}
+
       {t.attacks?.length > 0 && (
         <Section title="Actions" note="Tap a name for details" pad={false}>
           <div class="ruled">
@@ -312,8 +325,6 @@ function TokenPanel({ t }) {
           </div>
         </Section>
       )}
-
-      {last && last.tokenId === t.tokenId && <RollResult r={last} onDamage={(part) => attack(last.attack, part)} onClose={() => setLast(null)} />}
 
       {(t.checks?.abilities?.length > 0 || t.checks?.saves?.length > 0) && (
         <Section title={t.checks?.abilities?.length ? "Abilities" : "Saving throws"} note={t.checks?.abilities?.length ? "Check or save" : null} pad={false}>
@@ -362,7 +373,8 @@ function TokenPanel({ t }) {
 
       <Drawer open={!!info} onClose={() => setInfo(null)} title={info?.name}>
         {info?.loading ? <Empty>Loading…</Empty> : info && (
-          <ItemInfo info={info} tokenId={t.tokenId} onPart={(part) => { attack(info.attack, part); setInfo(null); }} />
+          <ItemInfo info={info} tokenId={t.tokenId} onPart={(part) => { attack(info.attack, part); setInfo(null); }}
+            onResult={(r) => show({ kind: "roll", ...r, tokenId: t.tokenId })} />
         )}
       </Drawer>
       <Drawer open={conditionsOpen} onClose={() => setConditionsOpen(false)} title={`Conditions · ${state.value.selected.length > 1 ? `${state.value.selected.length} selected tokens` : t.name}`} wide>
@@ -374,6 +386,11 @@ function TokenPanel({ t }) {
     </div>
   );
 }
+
+const isBloodied = (c) => c.id === "bloodied" || /^bloodied$/i.test(c.label ?? "");
+const isDown = (t) => !!t.hp && t.hp.max > 0 && t.hp.value <= 0;
+/** Header chips: the HP line already prints "Bloodied"/"Down" in words, so the status isn't repeated. */
+const headerConditions = (t) => (t.conditions ?? []).filter((c) => !isBloodied(c));
 
 function HpLine({ hp }) {
   const pct = hp.max ? Math.max(0, Math.min(100, (hp.value / hp.max) * 100)) : 0;
@@ -394,20 +411,37 @@ function HpLine({ hp }) {
   );
 }
 
-/** Active conditions at a glance, one tap to clear; the full library opens in a drawer from the token leaf. */
+/**
+ * Active conditions at a glance, one tap to clear; the full library opens in a drawer from the token leaf.
+ * Statuses the deck can't toggle (Bloodied, module effects like "Magical") are listed read-only.
+ */
 function ConditionsLeaf({ t }) {
   const s = state.value;
   const statuses = s.statuses ?? [];
-  const active = statuses.filter((st) => (t.applied ?? []).includes(conditionKey(st.id)));
+  const down = isDown(t);
+  const active = statuses.filter((st) => (t.applied ?? []).includes(conditionKey(st.id)) && !(down && isBloodied({ id: st.id, label: st.name })));
+  const activeIds = new Set(active.map((st) => st.id));
+  const activeNames = new Set(active.map((st) => String(st.name).toLowerCase()));
+  // Bloodied is dropped at 0 HP: the token is Down, not Bloodied.
+  const readOnly = (t.conditions ?? []).filter((c) => !activeIds.has(c.id) && !activeNames.has(String(c.label).toLowerCase()) && !(down && isBloodied(c)));
   const common = ["prone", "poisoned", "frightened", "restrained", "grappled", "stunned"]
     .map((id) => statuses.find((st) => st.id === id)).filter((st) => st && !active.includes(st)).slice(0, 4);
-  if (!statuses.length) return null;
+  if (!statuses.length && !readOnly.length) return null;
+  const count = active.length + readOnly.length + (down ? 1 : 0);
   const toggle = (st, on) => {
     const tokens = s.selected.length ? s.selected : [t];
     for (const tok of tokens) actNow("actor.condition", { tokenId: tok.tokenId, statusId: st.id, on });
   };
   return (
-    <Section title="Conditions" note={active.length ? `${active.length} active` : "none"} pad={false}>
+    <Section title="Conditions" note={count ? `${count} active` : "none"} pad={false}>
+      {(down || readOnly.length > 0) && (
+        <div class="flex flex-wrap gap-1.5 px-3 py-2.5 border-b border-rule" aria-label="Other active statuses">
+          {down && <span class="cap text-sm bg-bad-fill text-white rounded-[3px] px-2 py-0.5">Down · 0 HP</span>}
+          {readOnly.map((c) => (
+            <span key={c.id ?? c.label} class="text-sm font-semibold bg-ox-soft border border-ox/60 rounded-[3px] px-2 py-0.5" title="Set by the system or a module; change it in Foundry">{c.label}</span>
+          ))}
+        </div>
+      )}
       <div class="grid grid-cols-2">
         {[...active.map((st) => [st, true]), ...common.map((st) => [st, false])].map(([st, on], i) => (
           <button type="button" key={st.id} onClick={() => toggle(st, !on)} aria-pressed={on}
@@ -427,6 +461,10 @@ function LootControls({ t }) {
   const caps = state.value.capabilities ?? {};
   if (!caps.itempiles && !caps.tokenbar) return null;
   const p = t.pile;
+  // Player characters aren't loot: no "make pile" keys for them (an existing pile keeps its controls).
+  const tok = state.value.tokens.find((x) => x.id === t.tokenId);
+  const pc = !!tok?.pc || tok?.type === "character";
+  if (!p && pc) return null;
   const op = (o, success) => act("pile.op", { tokenId: t.tokenId, op: o }, { success });
   if (p) {
     return (
@@ -453,8 +491,11 @@ function LootControls({ t }) {
 }
 
 /** "What does this do?": quick facts, the description (inline rolls tappable), and the same roll keys. */
-function ItemInfo({ info, tokenId, onPart }) {
-  const onRoll = (formula, flavor) => act("roll.formula", { formula, flavor: flavor || info.name, tokenId, ...consumeRollPrefs() }, { success: formula });
+function ItemInfo({ info, tokenId, onPart, onResult }) {
+  const onRoll = async (formula, flavor) => {
+    const r = await act("roll.formula", { formula, flavor: flavor || info.name, tokenId, ...consumeRollPrefs() }, { success: formula });
+    if (r && r.total != null) onResult?.({ total: r.total, formula: r.formula, label: flavor || info.name });
+  };
   const onLink = (uuid) => {
     if (/JournalEntry/.test(uuid)) { journalTarget.value = { uuid }; setTab("journal"); }
     else act("document.open", { uuid });
@@ -586,18 +627,18 @@ function ConditionsPicker({ focus }) {
 }
 
 function HpAdjust({ t }) {
+  // The amount stays after applying, so "Dmg 5" then "Heal 5" undoes a slip without retyping.
   const [amount, setAmount] = useState("");
+  const n = Number(amount) || 0;
   const apply = (sign) => {
-    const n = Number(amount);
     if (!n) return;
-    act("actor.hp", { tokenId: t.tokenId, delta: sign * Math.abs(n) }, { success: `${sign < 0 ? "−" : "+"}${Math.abs(n)} HP` });
-    setAmount("");
+    act("actor.hp", { tokenId: t.tokenId, delta: sign * Math.abs(n) }, { success: `${t.name} ${sign < 0 ? "−" : "+"}${Math.abs(n)} HP` });
   };
   return (
     <div class="flex items-center gap-1.5 ml-auto">
-      <Btn tone="red" onClick={() => apply(-1)}><Minus {...I} />Dmg</Btn>
-      <input class="inp !w-20 text-center num !text-xl" inputMode="numeric" placeholder="0" aria-label="HP amount" value={amount} onInput={(e) => setAmount(e.currentTarget.value.replace(/[^\d]/g, ""))} />
-      <Btn tone="emerald" onClick={() => apply(1)}><Plus {...I} />Heal</Btn>
+      <Btn tone="red" disabled={!n} onClick={() => apply(-1)} title="Damage selected token" aria-label="Damage selected token"><Minus {...I} />Dmg</Btn>
+      <input class="inp !w-20 text-center num !text-xl" inputMode="numeric" placeholder="0" aria-label="HP amount for selected token" value={amount} onInput={(e) => setAmount(e.currentTarget.value.replace(/[^\d]/g, ""))} />
+      <Btn tone="emerald" disabled={!n} onClick={() => apply(1)} title="Heal selected token" aria-label="Heal selected token"><Plus {...I} />Heal</Btn>
     </div>
   );
 }
@@ -629,8 +670,9 @@ function CombatPanel() {
   const [menu, setMenu] = useState(null); // combatant id with its menu open
   const hasSelection = state.value.selected.length > 0;
   const menuFor = c?.combatants.find((x) => x.id === menu);
-  const i = c?.started ? c.combatants.findIndex((x) => x.id === c.current) : -1;
-  const nextId = i >= 0 && c.combatants.length > 1 ? c.combatants[(i + 1) % c.combatants.length]?.id : null;
+  // "Next" = where Foundry's Next turn will land (lib/combat.js mirrors Combat#nextTurn).
+  const upNext = nextUp(c);
+  const nextId = upNext && upNext.id !== c?.current ? upNext.id : null;
   return (
     <aside class="leaf min-w-0 lg:sticky lg:top-3 overflow-hidden" aria-label="Initiative">
       <div class="bar">
@@ -697,6 +739,7 @@ function CombatantButton({ x, now, next }) {
         </span>
         {tok?.hp ? <span class={`block text-sm ${now ? "text-ox-ink/85" : "text-ink-2"}`}>{tok.hp[0]} / {tok.hp[1]} HP</span> : null}
       </span>
+      {(x.defeated || x.down) && <span class={`cap text-xs rounded-[3px] px-1.5 py-0.5 shrink-0 ${now ? "border border-ox-ink/70" : "border border-bad text-bad"}`}>{x.defeated ? "Defeated" : "Down"}</span>}
       {now && <span class="cap text-xs bg-ox-ink text-ox rounded-[3px] px-1.5 py-0.5 shrink-0">Turn</span>}
       {next && <span class="cap text-xs border border-ox text-ox-hi rounded-[3px] px-1.5 py-0.5 shrink-0">Next</span>}
     </button>

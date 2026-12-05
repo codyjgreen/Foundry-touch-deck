@@ -2,6 +2,8 @@
 
 A touch-friendly control deck for **Foundry VTT v14**, laid out like a GM screen with dark and light themes (Auto follows your device; the button at the top right switches), served from your own computer to an **iPad** or **any browser** on your network. It runs rolls, doors, lights, darkness, audio, Monk's Active Tiles, Regions, journals, and macros, and the deck stays in sync with Foundry in real time.
 
+**New here?** 1. [Install](#install) the relay and the Foundry module. 2. [Connect a tablet](#connect-a-tablet). 3. [Build your deck](#build-your-deck).
+
 ```
  GM's Chrome tab (Foundry on The Forge / AMP / anywhere)
    └─ foundry-touch-deck module ──ws://127.0.0.1:30500──┐
@@ -9,19 +11,24 @@ A touch-friendly control deck for **Foundry VTT v14**, laid out like a GM screen
  iPad Safari / any browser ──http://<laptop-ip>:30500 ───┘   serves the deck + routes messages
 ```
 
-The module runs **inside the GM's browser tab** and connects out to the relay on the **same computer**. That works even when Foundry itself is hosted remotely over HTTPS: browsers allow `ws://127.0.0.1` from secure pages, and Chrome asks once for **local network access** (click *Allow*). The iPad only talks to the relay over your LAN, so you don't need certificates or CORS setup.
+There are three pieces: a **relay** (a small program on the GM's computer), a **Foundry module**, and the **deck** web page the relay serves to your tablet. The module runs **inside the GM's browser tab** and connects out to the relay on the **same computer**. That works even when Foundry itself is hosted remotely over HTTPS: browsers allow `ws://127.0.0.1` from secure pages, and Chrome asks once for **local network access** (click *Allow*). The iPad only talks to the relay over your LAN, so you don't need certificates or CORS setup.
 
-## Easiest: portable version (nothing to install)
+## Install
+
+### Step 1: run the relay
+
+Run it on the computer where you'll be logged in to Foundry as GM.
+
+**Easiest: portable version (nothing to install)**
 
 1. From the [latest release](https://github.com/codyjgreen/Foundry-touch-deck/releases/latest), download the ZIP for your GM computer: `foundry-touch-deck-win-x64.zip`, `-mac-arm64` (Apple Silicon), `-mac-x64` (Intel Mac) or `-linux-x64`.
 2. Extract it anywhere (Desktop, a USB stick…).
-3. Double-click **Start Foundry Touch Deck** (`.bat` on Windows; on a Mac, right-click the `.command` file and choose **Open** the first time). The window shows the deck address, the PIN and a **QR code**. Keep it open while you play.
+3. Double-click **Start Foundry Touch Deck** (`.bat` on Windows; on a Mac, right-click the `.command` file and choose **Open** the first time). The window shows the deck address, the PIN, the module's Manifest URL and a **QR code**. Keep it open while you play.
    - Windows may say *"Windows protected your PC"*: click **More info → Run anyway**. If the firewall asks about Node.js, allow **Private networks**.
-4. On the iPad, scan the QR code and enter the PIN. Then continue from step 3 below to install and pair the module.
 
 It bundles its own Node.js. Your PIN, layouts and settings are kept in your user profile (`%APPDATA%\FoundryTouchDeck`, `~/Library/Application Support/FoundryTouchDeck` or `~/.config/foundry-touch-deck`), so updating is just extracting the new ZIP. Build them yourself with `npm run package:portable`.
 
-## Quick start from source (Windows + Chrome)
+**Or from source (Windows + Chrome shown)**
 
 1. **Install Node.js 20+** (from nodejs.org).
 2. Set up the relay and web app:
@@ -34,17 +41,46 @@ It bundles its own Node.js. Your PIN, layouts and settings are kept in your user
    ```
    The relay prints the **deck URL**, a **PIN** and a QR code. They're saved in `relay/data/config.json`, along with the bridge secret.
    The first time, Windows Firewall asks whether to allow Node on **private networks**. Allow it, otherwise the iPad can't connect.
-3. **Install the module** in Foundry. On the setup screen, go to *Add-on Modules → Install Module* and paste the **Manifest URL** the relay printed, for example `http://192.168.1.50:30500/module/module.json`. The relay serves the module itself, so you don't need GitHub, and Foundry's **Update** button keeps it current. This works for self-hosted and AMP servers that can reach the relay's computer. On The Forge or any other remote host, use the GitHub manifest instead (see [Playing on The Forge](#playing-on-the-forge-or-another-remote-host)).
-4. Enable **Foundry Touch Deck** in your world and log in as GM **on the computer running the relay**.
-5. **Pair Foundry with the relay** (you only do this once per browser):
-   1. Open the deck on the iPad and enter the PIN.
-   2. Foundry asks to connect, and the deck shows **"Foundry wants to connect → Allow"**. Tap **Allow**.
-
-   The secret is stored only in that GM browser, so players never see it. You can paste the bridge secret into *Configure Settings → Foundry Touch Deck* instead if you prefer. If the relay is reset, Foundry simply asks to pair again.
-6. If Chrome shows *"… wants to access other apps and services on this device"*, click **Allow**. Firefox doesn't ask.
-7. **Make it an app (no URL bar):** open the deck on the iPad and tap **Share** → **Add to Home Screen**. In Safari, Share is in the toolbar (or **••• → Share**; keep **Open as Web App** on); in Chrome it's the ⬆︎ icon at the right of the address bar. Launch **Touch Deck** from the Home Screen: it runs full screen whichever browser added it. It has its own storage, so enter the PIN once more. Tip: add it from the **"Or by computer name"** address the relay prints (`http://<computer>.local:30500`) so the icon keeps working if your laptop's IP changes.
 
 You can try the deck without Foundry: run `npm start` in one terminal and `npm run demo` in another. The demo connects the real module code to a fake world.
+
+### Step 2: install the Foundry module
+
+1. On Foundry's setup screen, go to *Add-on Modules → Install Module* and paste the **Manifest URL** the relay printed, for example `http://192.168.1.50:30500/module/module.json`. The relay serves the module itself, so you don't need GitHub, and Foundry's **Update** button keeps it current. This works for self-hosted and AMP servers that can reach the relay's computer. On The Forge or any other remote host, use the GitHub manifest instead (see [Playing on The Forge](#playing-on-the-forge-or-another-remote-host)).
+2. Enable **Foundry Touch Deck** in your world and log in as GM **on the computer running the relay**.
+
+### Step 3: pair Foundry with the relay
+
+You only do this once per browser.
+
+1. Open the deck on the iPad (see [Connect a tablet](#connect-a-tablet)) and enter the PIN.
+2. Foundry asks to connect, and the deck shows **"Foundry wants to connect → Allow"**. Tap **Allow**.
+3. If Chrome shows *"… wants to access other apps and services on this device"*, click **Allow**. Firefox doesn't ask.
+
+The secret is stored only in that GM browser, so players never see it. You can paste the bridge secret into *Configure Settings → Foundry Touch Deck* instead if you prefer. If the relay is reset, Foundry simply asks to pair again.
+
+Module settings (*Configure Settings → Foundry Touch Deck*, GM only): **Enable Touch Deck bridge on this browser**, **Relay URL** (normally `ws://127.0.0.1:30500/ws`), **Bridge secret**, and **Use Midi-QOL for attacks**. Only the active GM's browser connects.
+
+## Connect a tablet
+
+1. Put the tablet on the same Wi-Fi as the GM computer.
+2. Scan the relay's QR code with the camera, or type the deck address it printed (`http://<laptop-ip>:30500`).
+3. Enter the PIN. The header shows your world's name when everything is connected.
+4. **Make it an app (no URL bar):** tap **Share** → **Add to Home Screen**. In Safari, Share is in the toolbar (or **••• → Share**; keep **Open as Web App** on); in Chrome it's the ⬆︎ icon at the right of the address bar. Launch **Touch Deck** from the Home Screen: it runs full screen whichever browser added it. It has its own storage, so enter the PIN once more. Tip: add it from the **"Or by computer name"** address the relay prints (`http://<computer>.local:30500`) so the icon keeps working if your laptop's IP changes.
+
+Any browser works: a phone, a second laptop, or another tab. Every device shares the same deck layout.
+
+## Build your deck
+
+The deck works in an empty world: tokens, combat, the party, rolls, doors, lights, audio, journals and every macro show up with no setup. On top of that you build your own **pages of keys** for the things you do every session.
+
+- Tap **Edit deck** on the Deck tab, then **New page** and **Add key**. Each key has a plain form: pick what it does, an icon and a colour.
+- **Page from this scene** makes a page of live keys (lights, darkness, light groups, map-note areas, playlists, combatants) for the scene you're viewing.
+- Any Foundry macro can be a key, and the **All macros** page lists every macro with no setup.
+- The Scene tab's Effects browser (Sequencer) has a **Key** button that adds an effect key to the page you choose.
+- Map notes, light groups (Tagger or the light's *Touch Deck group* field) and assigned player characters make the Scene and Party tabs much richer.
+
+**Read the full guide: [docs/BUILD-YOUR-DECK.md](docs/BUILD-YOUR-DECK.md).** It covers every key action, macros, scene setup, recipes for common pages and troubleshooting. Starter layouts to import are in [docs/examples](docs/examples).
 
 ## Playing on The Forge (or another remote host)
 
@@ -65,25 +101,25 @@ Good to know:
 
 | Tab | What it does |
 |---|---|
-| **Deck** | Pages of keys, each with an icon (pick from the built-in icon set, or use an image or emoji), a colour and an action. Tap **Edit deck** to add keys, drag them by their grip to reorder, and set each key up with plain form fields (an *Advanced* box still takes raw JSON). Keys can be duplicated, every change can be undone, and **Export / Import layout** saves the whole deck as a JSON file. **Page from this scene** builds live keys for the current scene, and **Rebuild from this scene** refreshes that page later. You can also edit the **pinned hotbar** that shows on every tab; its **Macros** switch swaps it for your Foundry macro hotbar (all 5 pages, kept in sync), and **Copy Foundry hotbar** turns those macros into a deck page. Layouts are stored on the relay and shared by every device. |
-| **Party** | The GM screen: every PC with HP, AC, passive Perception/Insight/Investigation, spell DC, conditions, concentration, inspiration and whether their player is online. Tap a PC for a damage/heal keypad (works even when they're not on the scene), select & pan, or their sheet. **Secret party roll** rolls a check or save for the whole party at once (blind by default) and lists the results on the deck, with optional DC pass/fail. **Roll tables** with search, a **Pause** key, and (with those modules) **Call a break** (Monk's Break Time) and **Award XP** (Monk's TokenBar). |
-| **Token** | If nothing is selected, a **token picker** lists PCs, hostiles and others on the scene, with search and numbered duplicates like "Skum #3". Otherwise it shows the GM's selected token(s): portrait, HP bar, AC, defenses, resources, conditions, and damage/heal buttons. It has buttons for saves, ability checks, skills, initiative and attacks (Hit / Dmg / Crit; PF2e shows each multiple-attack-penalty step). The **Statblock** drawer shows the full monster with traits, actions, spells and lore; tapping an inline roll in it rolls in Foundry. **🎯 Target**, **Hide/Show** and a searchable **Conditions** drawer (system conditions, plus every DFReds Convenient Effect when that module is on — Bless, Haste, Hunter's Mark…) act on all selected tokens; current targets sit in a strip at the top, with a quick −/+ HP box that hits every target. **Press and hold** a token in the picker or the combat tracker to target it, or tap one in the **Tap to target** row under a selected token. **Hit** then shows the total and HIT/MISS against each target's AC, with a one-tap **Roll damage**; the damage card applies **−N, ½, ×2 or heal** to the targets (on dnd5e with damage types, so resistances count). The live **combat tracker** is alongside: add selected tokens, roll everyone's initiative, and per combatant target, roll or set initiative, mark defeated or remove. |
+| **Deck** | Pages of keys, each with an icon (pick from the built-in icon set, or use an image or emoji), a colour and an action. Tap **Edit deck** to add keys, drag them by their grip to reorder, and set each key up with plain form fields and pick lists (macros, playlists, tables, tokens, conditions, light groups, map-note areas, region behaviors, weather presets; an *Advanced* box still takes raw JSON). Keys can be duplicated, copied or moved to another page, and set to **Hold to confirm**; pages can be moved left or right; keys grow to fill the screen; every change can be undone, and **Export / Import layout** saves the whole deck as a JSON file. **Page from this scene** builds live keys for the current scene, and **Rebuild from this scene** refreshes that page later. You can also edit the **pinned hotbar** that shows on every tab; its **Macros** switch swaps it for your Foundry macro hotbar (all 5 pages, kept in sync), and **Copy Foundry hotbar** turns those macros into a deck page. Layouts are stored on the relay and shared by every device. The **All macros** page, always the last page tab, lists every world macro with search; one tap runs it, no setup needed. How-to: [Build your deck](docs/BUILD-YOUR-DECK.md). |
+| **Party** | The GM screen: every PC with HP, AC, passive Perception/Insight/Investigation, spell DC, conditions, concentration, inspiration and whether their player is online. Tap a PC for a damage/heal keypad (works even when they're not on the scene), select & pan, or their sheet. **Party roll** rolls a check or save for the whole party at once and lists the results on the deck, with optional DC pass/fail; who sees it follows the header unless you override it (pick Blind for a secret roll). A **Secret party roll** deck key opens the same results in a panel. **Roll tables** with search, a **Pause** key, and (with those modules) **Call a break** (Monk's Break Time) and **Award XP** (Monk's TokenBar). |
+| **Token** | If nothing is selected, a **token picker** lists PCs, hostiles and others on the scene, with search and numbered duplicates like "Skum #3". Otherwise it shows the GM's selected token(s): portrait, HP bar, AC, defenses, resources, conditions, and damage/heal buttons. It has buttons for saves, ability checks, skills, initiative and attacks (Hit / Dmg / Crit; PF2e shows each multiple-attack-penalty step). The **Statblock** drawer shows the full monster with traits, actions, spells and lore; tapping an inline roll in it rolls in Foundry. **🎯 Target**, **Hide/Show** and a searchable **Conditions** drawer (system conditions, plus every DFReds Convenient Effect when that module is on — Bless, Haste, Hunter's Mark…) act on all selected tokens; current targets sit in a strip at the top, with a quick −/+ HP box that hits every target. **Press and hold** a token in the picker or the combat tracker to target it, or tap one in the **Tap to target** row under a selected token. **Hit** then shows the total and HIT/MISS against each target's AC, with a one-tap **Roll damage**; the damage card applies **−N, ½, ×2 or heal** to the targets (on dnd5e with damage types, so resistances count). The live **combat tracker** is alongside: add selected tokens, roll everyone's initiative, and per combatant target, roll or set initiative, mark defeated or remove. The "Next" marker (and the Next turn key) skips defeated combatants only when Foundry's **Skip Defeated** combat setting is on, like Foundry itself. |
 | **Rolls** | Every roll made in Foundry, newest first: who rolled, what for, the total and formula, crits, damage types, and Blind / whisper badges. Damage and healing rolls get **−N, ½, ×2 and heal** buttons that apply to your targets (or the selected token). A **dice tray** builds rolls by tapping dice (Adv/Dis from the header applies to a single d20). A one-line strip under the header always shows the latest roll, with an unread badge on the tab. |
-| **Scene** | **Doors:** the doors nearest the selected token, with Open / Closed / Locked, secret-door reveal, and Close/Lock all. **Lights:** darkness slider and presets, Tagger light groups, **automatic area groups** (the lights near each map note, e.g. "J13. Coral Maze", toggle together), and every light sorted by distance from the selected token, with search. **Audio:** playlists, tracks, ambient sounds, stop all. **Triggers:** Monk's Active Tiles and Region behavior toggles. **Weather** (FXMaster): every weather and atmosphere preset as a toggle, several at once, plus Clear all. **Effects** (Sequencer): search the JB2A / psfx database in any word order and tap to play on the selected or targeted tokens; sounds play for everyone; recent picks are kept. **Scenes:** view or activate a scene. |
-| **Journals** | **On this scene** lists the map's room notes; tap one to read it, or ⌖ to pan the GM view there. You can also search titles and page text, read pages with clean formatting (with a page picker for long chapters), follow links between journals, and **Show to players**. |
-| **⚡ All macros** | Every world macro, searchable; one tap runs it. You don't need to set up deck buttons first. |
+| **Scene** | **Doors:** the doors nearest the selected token, with Open / Closed / Locked, secret-door reveal, and Close/Lock all. **Lights:** darkness slider and presets, light groups (Tagger tags or the light's *Touch Deck group* field), **automatic area groups** (the lights near each map note, e.g. "J13. Coral Maze", toggle together), and every light sorted by distance from the selected token, with search. **Audio:** playlists, tracks, ambient sounds, stop all. **Triggers:** Monk's Active Tiles and Region behavior toggles. **Weather** (FXMaster): every weather and atmosphere preset as a toggle, several at once, plus Clear all. **Effects** (Sequencer): search the JB2A / psfx database in any word order and tap to play on the selected or targeted tokens (an **On:** line shows who, with a token chooser); sounds play for everyone; recent picks are kept; **Key** adds an effect key to the page you choose. **Scenes:** view or activate a scene. |
+| **Journals** | **On this scene** lists the map's room notes by their linked page title; tap one to read it, or ⌖ to pan the GM view there. You can also search titles and page text, read pages with clean formatting (with a page picker for long chapters), follow links between journals, and **Show to players**. |
 
 The header sets the **roll mode** (Dis / Normal / Adv) and **who sees the roll** (Public / GM / Blind / Self). Adv/Dis resets after each roll unless you switch it to **Keep**.
 
 ### Module integrations (all optional)
 - **Tagger**: tags on lights and doors become one-tap groups ("Torchlight", "Alarm") and door labels. Without Tagger, use the *Touch Deck group* field the module adds to the light config.
 - **Monk's Active Tiles**: the Triggers tab lists active tiles; `tile.trigger` fires them with the selected tokens.
-- **Sequencer / JB2A**: the Scene tab's Effects browser, and `fx.play` deck buttons, play effects on selected or targeted tokens; `fx.stop` ends lingering ones.
+- **Sequencer / JB2A**: the Scene tab's Effects browser, and `fx.play` deck buttons (make one with the browser's **Key** button), play effects on selected or targeted tokens; `fx.stop` ends lingering ones.
 - **Monk's TokenBar**: `tokenbar.request` asks players for a group roll; the Party tab awards XP, and the Token tab can make a defeated monster lootable.
-- **FXMaster**: the Scene tab's Weather view toggles presets on the viewed scene.
+- **FXMaster**: the Scene tab's Weather view toggles presets on the viewed scene, and **Weather preset** / **Clear all weather** deck keys do the same.
 - **Item Piles**: the Token tab makes a token a loot pile, then opens/closes, locks, rattles, shows it to the players or reverts it.
 - **Monk's Break Time**: a Call a break key beside Pause on the Party tab, lit while the break runs.
 - **Midi-QOL**: when it's enabled (module setting), D&D 5e attack buttons run the full Midi workflow, falling back to a plain roll if that fails. Note that the latest Midi-QOL release declares compatibility with dnd5e 5.x only, while dnd5e 6.x is the v14 system.
+- **DFReds Convenient Effects**: every convenient effect appears in the Token tab's Conditions drawer and in the condition key's list.
 - **Monk's Enhanced Journal**: works as-is, because journals are shown through core Foundry.
 
 ### Supported systems

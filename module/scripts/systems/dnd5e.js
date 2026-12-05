@@ -98,23 +98,33 @@ export class Dnd5eAdapter extends BaseAdapter {
       if (!wanted.includes(item.type)) continue;
       if (item.type === "spell" && item.system.level > 0 && item.system.preparation?.mode === "prepared" && !item.system.preparation?.prepared) continue;
       if (item.type === "equipment" && !item.system.activities?.size) continue;
-      const activities = item.system.activities?.contents ?? [];
-      for (const a of activities) {
-        if (!["attack", "save", "damage", "heal", "utility", "cast"].includes(a.type)) continue;
+      const activities = (item.system.activities?.contents ?? []).filter((a) => ["attack", "save", "damage", "heal", "utility", "cast"].includes(a.type));
+      const rows = activities.map((a) => {
         const isAttack = a.type === "attack";
         const hasDamage = !!a.damage?.parts?.length || a.type === "damage";
-        const toHit = a.labels?.toHit ?? (isAttack ? "" : "");
+        const toHit = a.labels?.toHit ?? "";
         const dmg = (a.labels?.damage ?? []).map((d) => d.formula ?? d.label).filter(Boolean).join(" + ");
         const save = a.type === "save" && a.save?.dc?.value ? `DC ${a.save.dc.value} ${[...(a.save.ability ?? [])].map((k) => abilityLabel(k)).join("/")}` : "";
-        // Item name stays the title; the activity name (e.g. "Attack: 2d8 Piercing") goes in the detail line.
-        const variant = activities.length > 1 ? String(a.name || a.type).replace(/^(Attack|Save|Damage|Utility|Cast)[:\s-]*/i, "").replace(/\s*Damage$/i, "") : "";
+        return {
+          a, isAttack, hasDamage, toHit, dmg, save,
+          // "Attack: 2d8 Piercing" -> "2d8 Piercing"; "Damage vs Undead" -> "vs Undead".
+          variant: String(a.name || "").replace(/^(Attack|Save|Damage|Healing|Heal|Utility|Cast)\b[:\s-]*/i, "").replace(/\s*Damage$/i, "").trim(),
+        };
+      });
+      // One item, several activities (Divine Smite: base damage and "vs Undead"): give each row its own
+      // name so the list never shows the same title twice.
+      const multi = rows.length > 1;
+      const names = rows.map((r) => r.variant || String(r.a.name || "").trim() || r.dmg || r.a.type);
+      for (const [i, r] of rows.entries()) {
+        let suffix = names[i];
+        if (multi && names.filter((n) => n === suffix).length > 1) suffix = `${suffix} ${names.slice(0, i + 1).filter((n) => n === suffix).length}`;
         out.push({
-          id: `${item.id}:${a.id}`,
-          label: item.name,
+          id: `${item.id}:${r.a.id}`,
+          label: multi ? `${item.name} · ${suffix}` : item.name,
           img: absUrl(item.img),
-          detail: [variant, toHit && `${toHit} to hit`, save, dmg].filter(Boolean).join(" · "),
-          parts: isAttack ? ["attack", "damage", "crit"] : hasDamage ? ["use", "damage"] : ["use"],
-          sort: isAttack ? 0 : item.type === "weapon" ? 1 : item.type === "spell" ? 3 : 2,
+          detail: [r.toHit && `${r.toHit} to hit`, r.save, r.dmg].filter(Boolean).join(" · "),
+          parts: r.isAttack ? ["attack", "damage", "crit"] : r.hasDamage ? ["use", "damage"] : ["use"],
+          sort: r.isAttack ? 0 : item.type === "weapon" ? 1 : item.type === "spell" ? 3 : 2,
         });
       }
     }

@@ -1,5 +1,5 @@
 // Shared helpers + the generic adapter every system adapter extends.
-import { absUrl, appliedKeys, enrich, messageOptions, normalizeMode } from "../compat.js";
+import { absUrl, appliedKeys, enrich, messageOptions, normalizeMode, userSpeaker } from "../compat.js";
 
 export const num = (v) => (v == null || v === "" || Number.isNaN(Number(v)) ? null : Number(v));
 export const signed = (n) => (n == null ? "—" : n >= 0 ? `+${n}` : `${n}`);
@@ -129,7 +129,9 @@ export class BaseAdapter {
   async rollFormula({ formula, flavor, actor, token, mode }) {
     const roll = new Roll(formula, actor?.getRollData?.() ?? {});
     await roll.evaluate();
-    return roll.toMessage({ flavor, speaker: ChatMessage.getSpeaker({ actor, token: token?.document }) }, messageOptions(mode));
+    // No actor (dice tray): speak as the GM user, not whatever token happens to be selected.
+    const speaker = actor || token ? ChatMessage.getSpeaker({ actor, token: token?.document }) : userSpeaker();
+    return roll.toMessage({ flavor, speaker }, messageOptions(mode));
   }
 
   async adjustHp(actor, token, delta) {

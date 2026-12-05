@@ -57,7 +57,7 @@ function Doors() {
   const hasSel = s.selPos.length > 0;
   let doors = useMemo(() => s.doors.map((d) => ({ ...d, dist: distFromSelected(d) })), [s.doors, s.selPos, s.scene]);
   if (near && hasSel) doors = [...doors].sort((a, b) => a.dist - b.dist).slice(0, 12);
-  else doors = [...doors].sort((a, b) => (a.label ?? "").localeCompare(b.label ?? ""));
+  else doors = [...doors].sort((a, b) => (a.label ?? "").localeCompare(b.label ?? "", undefined, { numeric: true }));
   const setDoor = (d, st) => actNow("door.set", { wallId: d.id, state: st });
   const counts = s.doors.reduce((m, d) => ((m[d.state] = (m[d.state] ?? 0) + 1), m), {});
 
@@ -165,7 +165,7 @@ function LightList() {
   const hasSel = s.selPos.length > 0;
   const withDist = useMemo(() => s.lights.map((l) => ({ ...l, dist: distFromSelected(l) })), [s.lights, s.selPos, s.scene]);
   let list = withDist.filter((l) => (show === "all" || (show === "on") === l.on) && (!q || `${l.label} ${l.tags.join(" ")}`.toLowerCase().includes(q.toLowerCase())));
-  list = hasSel ? [...list].sort((a, b) => (a.dist ?? 1e9) - (b.dist ?? 1e9)) : [...list].sort((a, b) => a.label.localeCompare(b.label));
+  list = hasSel ? [...list].sort((a, b) => (a.dist ?? 1e9) - (b.dist ?? 1e9)) : [...list].sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
   const onCount = s.lights.filter((l) => l.on).length;
   return (
     <Section title="Every light" note={`${onCount} on of ${s.lights.length}`} pad={false}>

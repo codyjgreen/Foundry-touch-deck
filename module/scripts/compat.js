@@ -22,6 +22,18 @@ export function systemRollMode(mode) {
   return CONFIG.ChatMessage?.modes && m in CONFIG.ChatMessage.modes ? m : LEGACY_ROLL_MODES[m];
 }
 
+/**
+ * A chat speaker for the GM user themself. ChatMessage.getSpeaker() with no actor falls back to the
+ * *controlled token*, which made deck dice-tray rolls and table draws speak as the selected token.
+ */
+export function userSpeaker(user = game.user) {
+  const fromUser = globalThis.ChatMessage?._getSpeakerFromUser;
+  if (typeof fromUser === "function") {
+    try { return fromUser.call(globalThis.ChatMessage, { scene: canvas?.scene ?? null, user, alias: user?.name }); } catch { /* fall through */ }
+  }
+  return { scene: canvas?.scene?.id ?? null, actor: null, token: null, alias: user?.name ?? "Gamemaster" };
+}
+
 export async function enrich(html, { relativeTo, rollData } = {}) {
   if (!html) return "";
   const TE = foundry.applications?.ux?.TextEditor?.implementation ?? globalThis.TextEditor;

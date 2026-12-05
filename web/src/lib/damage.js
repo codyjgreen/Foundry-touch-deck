@@ -1,18 +1,23 @@
-// Applying rolled damage/healing from the deck: to the GM's targets, else the selected tokens.
+// Applying rolled damage/healing from the deck: to the roll's own targets, else the GM's targets,
+// else the selected tokens (see recipients.js).
 import { state, act } from "../store.js";
+import { pickRecipients, recipientsLabel } from "./recipients.js";
 
-/** Who "apply" will hit right now: { ids, names, to: "targets" | "selected" | null }. */
-export function applyRecipients() {
+export { recipientsLabel };
+
+/**
+ * Who "apply" will hit right now for a roll: { ids, uuids, names, to: "roll" | "targets" | "selected" | null, self }.
+ * rollTargets: the chat message's targets ([{ tokenId, uuid, name }]); speakerTokenId: who rolled it.
+ */
+export function applyRecipients({ rollTargets, speakerTokenId } = {}) {
   const s = state.value;
-  if (s.targets?.length) return { ids: s.targets.map((t) => t.id), names: s.targets.map((t) => t.name), to: "targets" };
-  if (s.selected?.length) return { ids: s.selected.map((t) => t.tokenId), names: s.selected.map((t) => t.name), to: "selected" };
-  return { ids: [], names: [], to: null };
+  return pickRecipients({ rollTargets, targets: s.targets, selected: s.selected, speakerTokenId });
 }
 
 /** parts: [{ total, type, properties }] from a damage roll (keeps resistances); falls back to `total`. */
-export function applyDamage({ parts, total, multiplier = 1, heal = false }) {
-  const { ids } = applyRecipients();
-  return act("targets.damage", { tokenIds: ids, parts, amount: total, multiplier, heal }, {
+export function applyDamage({ parts, total, multiplier = 1, heal = false, who }) {
+  const { ids, uuids } = who ?? applyRecipients();
+  return act("targets.damage", { tokenIds: ids, uuids, parts, amount: total, multiplier, heal }, {
     success: (d) => d.applied.map((a) => `${a.name}: ${heal ? "+" : "−"}${d.total}${a.hp ? ` → ${a.hp.value}/${a.hp.max}` : ""}`).join(" · "),
   });
 }

@@ -1,6 +1,7 @@
 // "Live" key state, Material Deck style: a key reflects Foundry's current state, not just its label.
 // Returns { on: true|false|"mixed"|null, badge?, img?, hp? } for a deck button.
 import { state } from "../store.js";
+import { nextUp } from "./combat.js";
 
 const near = (a, b) => Math.abs((a ?? -1) - (b ?? -2)) < 0.02;
 const lower = (x) => String(x ?? "").toLowerCase();
@@ -38,11 +39,11 @@ export function liveStatus(b) {
     case "combat.prev": {
       const c = s.combat;
       if (!c?.started) return { on: null };
-      const i = c.combatants.findIndex((x) => x.id === c.current);
-      const next = c.combatants[(i + 1) % c.combatants.length];
+      const next = nextUp(c);
       return { on: null, badge: `R${c.round}`, sub: b.action === "combat.next" ? `→ ${next?.name ?? ""}` : null };
     }
-    case "combat.start": return { on: !!s.combat?.started };
+    // State in words, not "On": a lit Start Combat key read like an instruction.
+    case "combat.start": return s.combat?.started ? { on: true, tag: `In combat · R${s.combat.round}` } : { on: null, sub: s.combat ? "Not started yet" : null };
     case "actor.condition": {
       const t = s.selected[0];
       if (!t) return { on: null };

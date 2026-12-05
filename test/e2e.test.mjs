@@ -448,3 +448,109 @@ test("TokenBar XP and lootable, Break Time on/off reaches the deck", async () =>
     assert.equal((await call("state.get")).gm.onBreak, false);
   } finally { fake.mods.tokenBar.active = false; fake.mods.breakTime.active = false; }
 });
+
+test("roll feed: damage rolls carry their own targets; apply goes to them by id and uuid", async () => {
+  const s = await call("state.get");
+  const cm2 = s.chat.find((m) => m.id === "cm2");
+  assert.deepEqual(cm2.targets, [
+    { uuid: "Scene.scene1.Token.tok1", name: "Goblin Boss", tokenId: "tok1" },
+    { uuid: "Actor.pc1", name: "Seraphine", tokenId: null },
+  ], "token target resolved to its id; an off-scene linked PC keeps only its uuid");
+  assert.deepEqual(s.chat.find((m) => m.id === "cm1").targets, [], "no targets flag -> empty list");
+
+  game.user.targets.clear(); // the roll's targets are used even with no GM targets
+  const gob = fake.tokenActor.system.attributes.hp, sera = fake.pc.system.attributes.hp;
+  gob.value = 21; sera.value = 30;
+  const r = await call("targets.damage", { tokenIds: ["tok1"], uuids: ["Actor.pc1"], parts: [{ total: 7, type: "slashing", properties: [] }] });
+  assert.deepEqual(r.applied.map((a) => [a.tokenId, a.name]), [["tok1", "Goblin Boss"], [null, "Seraphine"]]);
+  assert.equal(gob.value, 14);
+  assert.equal(sera.value, 23, "off-scene PC damaged through its actor");
+  await call("targets.damage", { uuids: ["Actor.pc1", "Scene.scene1.Token.tok1"], amount: 7, heal: true });
+  assert.equal(sera.value, 30);
+  assert.equal(gob.value, 21, "token uuid on the viewed scene resolves to that token");
+  await assert.rejects(call("targets.damage", { uuids: ["Actor.nobody"], amount: 3 }), /could be found/);
+});
+
+test("roll feed: table draws show the drawn text", async () => {
+  const s = await call("state.get");
+  const cm4 = s.chat.find((m) => m.id === "cm4");
+  assert.deepEqual(cm4.drawn, ["Dancer"]);
+  assert.deepEqual(s.chat.find((m) => m.id === "cm2").drawn, []);
+});
+
+test("dice tray rolls and table draws speak as the GM user, not the selected token", async () => {
+  await call("roll.formula", { formula: "1d20 + 1d6 + 1", rollMode: "gm" });
+  const tray = fake.rolls.findLast((x) => x.fn === "formula");
+  assert.equal(tray.speaker.alias, "Gamemaster");
+  assert.equal(tray.speaker.token, null);
+  await call("table.roll", { tableId: "rt1", rollMode: "blind" });
+  const draw = fake.rolls.findLast((x) => x.fn === "draw");
+  assert.equal(draw.opts.displayChat, false, "Foundry's own card would speak as the selected token");
+  const card = fake.rolls.findLast((x) => x.fn === "tableMessage");
+  assert.equal(card.opts.messageData.speaker.alias, "Gamemaster");
+  assert.equal(card.opts.messageData.speaker.token, null);
+  assert.equal(card.opts.messageOptions.messageMode, "blind");
+  assert.equal(card.opts.roll.total, 42);
+});
+
+test("roll.check returns the total for the Token tab's result card", async () => {
+  const origSkill = fake.tokenActor.rollSkill;
+  fake.tokenActor.rollSkill = async () => [{ total: 15, formula: "1d20 + 6", isCritical: false, isFumble: false }];
+  try {
+    const r = await call("roll.check", { tokenId: "tok1", kind: "skill", key: "ste" });
+    assert.deepEqual(r, { ok: true, kind: "check", total: 15, formula: "1d20 + 6", crit: false, fumble: false });
+  } finally { fake.tokenActor.rollSkill = origSkill; }
+});
+
+test("journal pins: linked page title first, pin label second", async () => {
+  fake.scene.notes.set("n2", { id: "n2", x: 10, y: 10, text: "02.1", entryId: "j1", pageId: "p1" });
+  try {
+    const notes = await call("journal.sceneNotes");
+    const n = notes.find((x) => x.note === "02.1");
+    assert.equal(n.title, "Arrival");
+    assert.equal(n.uuid, "JournalEntry.j1.JournalEntryPage.p1");
+  } finally { fake.scene.notes.delete("n2"); }
+});
+
+test("combat state: down flag per combatant and Foundry's Skip Defeated setting", async () => {
+  const hp = fake.tokenActor.system.attributes.hp;
+  hp.value = 0;
+  try {
+    const s = await call("state.get");
+    assert.equal(s.combat.combatants.find((c) => c.id === "c1").down, true);
+    assert.equal(s.combat.combatants.find((c) => c.id === "c2").down, false, "no actor -> not down");
+    assert.equal(s.combat.skipDefeated, false, "core Skip Defeated off by default");
+    fake.settings.set("combatTrackerConfig", { skipDefeated: true });
+    assert.equal((await call("state.get")).combat.skipDefeated, true);
+  } finally { hp.value = 21; fake.settings.delete("combatTrackerConfig"); }
+});
+
+test("doors/lights sharing an area are numbered in reading order", async () => {
+  const { placeLabels } = await import("../module/scripts/state.js");
+  const labels = placeLabels([
+    { kind: "Door", tags: [], area: "O2.1", x: 900, y: 120 },
+    { kind: "Door", tags: [], area: "O2.1", x: 100, y: 110 },
+    { kind: "Door", tags: [], area: "O2.1", x: 500, y: 800 },
+    { kind: "Door", tags: ["Front Gate"], area: "O2.1", x: 0, y: 0 },
+    { kind: "Secret door", tags: [], area: "O2.1", x: 0, y: 0 },
+    { kind: "Door", tags: [], area: "NW", x: 0, y: 0 },
+  ], 100);
+  assert.deepEqual(labels, ["Door 2 · O2.1", "Door 1 · O2.1", "Door 3 · O2.1", "Front Gate", "Secret door · O2.1", "Door · NW"]);
+});
+
+test("condition keys (no token given) apply to every selected token, matching the first one", async () => {
+  const other = { statuses: new Set(["prone"]), uuid: "Actor.other", toggleStatusEffect: async (id, { active }) => { if (active) other.statuses.add(id); else other.statuses.delete(id); } };
+  const tok2 = { id: "tok2", name: "Goblin 2", actor: other, document: { hidden: false } };
+  const controlled = globalThis.canvas.tokens.controlled;
+  controlled.push(tok2);
+  fake.tokenActor.statuses.delete("prone");
+  try {
+    const r = await call("actor.condition", { statusId: "prone", on: "toggle" });
+    assert.deepEqual(r, { statusId: "prone", on: true, count: 2 }, "first token had it off -> both on");
+    assert.ok(fake.tokenActor.statuses.has("prone") && other.statuses.has("prone"));
+    await call("actor.condition", { statusId: "prone", on: false });
+    assert.ok(!fake.tokenActor.statuses.has("prone") && !other.statuses.has("prone"));
+    assert.deepEqual(await call("actor.condition", { tokenId: "tok1", statusId: "prone", on: true }), { statusId: "prone", on: true }, "an explicit token still means just that one");
+    assert.ok(!other.statuses.has("prone"));
+  } finally { controlled.splice(controlled.indexOf(tok2), 1); fake.tokenActor.statuses.add("prone"); }
+});

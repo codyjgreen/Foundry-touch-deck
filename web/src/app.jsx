@@ -1,7 +1,7 @@
 import { useState } from "preact/hooks";
-import { conn, bridge, state, tab, setTab, loginError, rollPrefs, setRollPrefs, deck, pairs, act } from "./store.js";
+import { conn, bridge, state, tab, setTab, loginError, rollPrefs, setRollPrefs, deck, pairs, act, partyResults } from "./store.js";
 import { login, connect } from "./net/socket.js";
-import { Toasts, Segmented, Btn, Img } from "./components/ui.jsx";
+import { Toasts, Segmented, Btn, Img, Drawer } from "./components/ui.jsx";
 import { LayoutGrid, Swords, Users, Dices, Map as MapIcon, BookOpen, Sun, Moon, SunMoon, Lock, RotateCcw, ChevronUp, ChevronDown, Zap, Link2, Share, Delete, ArrowRight } from "lucide-preact";
 import { themePref, cycleTheme } from "./lib/theme.js";
 import { DeckButton } from "./components/DeckButton.jsx";
@@ -31,11 +31,43 @@ export function App() {
       <TabStrip />
       <PairBanner />
       <InstallHint />
-      <main class="flex-1 min-h-0 scroll-y">
+      <main class="flex-1 min-h-0 scroll-y" role="tabpanel" id="ftd-panel" aria-labelledby={`ftd-tab-${tab.value}`}>
         <View />
       </main>
       <Hotbar />
+      <PartyResults />
     </div>
+  );
+}
+
+/** Totals from a "Secret party roll" deck key, highest first, with an optional DC to mark pass/fail. */
+function PartyResults() {
+  const r = partyResults.value;
+  const [dc, setDc] = useState("");
+  if (!r) return null;
+  const dcN = Number(dc) || null;
+  return (
+    <Drawer open onClose={() => { partyResults.value = null; setDc(""); }} title={r.label}>
+      <label class="flex items-center gap-2 mb-3 font-semibold">vs DC
+        <input class="inp !w-20 text-center num !text-xl" inputMode="numeric" placeholder="—" aria-label="DC" value={dc} onInput={(e) => setDc(e.currentTarget.value.replace(/\D/g, ""))} />
+      </label>
+      {r.results.length ? (
+        <div class="leaf ruled" role="status">
+          {r.results.map((x) => {
+            const pass = dcN && x.total != null ? x.total >= dcN : null;
+            return (
+              <div key={x.actorId} class="flex items-center gap-3 px-3 min-h-12">
+                <span class="flex-1 truncate font-semibold">{x.name}</span>
+                {x.error ? <span class="text-sm text-bad truncate max-w-48">{x.error}</span> : <>
+                  {pass != null && <span class={`cap text-sm rounded-[3px] px-1.5 ${pass ? "bg-ok-fill text-white" : "bg-leaf-3 text-ink-2"}`}>{pass ? "Pass" : "Fail"}</span>}
+                  <span class="num text-3xl w-12 text-right">{x.total ?? "?"}</span>
+                </>}
+              </div>
+            );
+          })}
+        </div>
+      ) : <p class="text-ink-2">No player characters rolled. Assign characters to players in Foundry.</p>}
+    </Drawer>
   );
 }
 
@@ -43,14 +75,24 @@ export function App() {
 function TabStrip() {
   const unread = unreadRolls();
   return (
-    <nav class="flex items-end gap-1 px-2 pt-1.5 bg-ground border-b-2 border-ink" aria-label="Sections">
-      <div class="flex items-end gap-1 overflow-x-auto no-scrollbar">
+    <nav class="flex items-end gap-1 px-2 pt-1.5 bg-ground border-b-2 border-ink" aria-label="Main">
+      <div class="flex items-end gap-1 overflow-x-auto no-scrollbar" role="tablist" aria-label="Sections"
+        onKeyDown={(e) => {
+          // Arrow keys move between tabs, as the tab pattern expects.
+          if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+          const i = TABS.findIndex((t) => t.id === tab.value);
+          const next = TABS[(i + (e.key === "ArrowRight" ? 1 : TABS.length - 1)) % TABS.length];
+          setTab(next.id);
+          document.getElementById(`ftd-tab-${next.id}`)?.focus();
+        }}>
         {TABS.map((t) => {
           const on = tab.value === t.id;
           const Icon = t.icon;
           return (
             <button
-              type="button" key={t.id} onClick={() => setTab(t.id)} aria-current={on ? "page" : undefined} aria-label={t.label}
+              type="button" key={t.id} onClick={() => setTab(t.id)} role="tab" id={`ftd-tab-${t.id}`} aria-selected={on}
+              aria-controls="ftd-panel" tabIndex={on ? 0 : -1}
+              aria-label={t.id === "rolls" && unread > 0 && !on ? `${t.label}, ${unread} new` : t.label}
               class={`press relative flex items-center gap-2 px-3 sm:px-4 min-h-12 rounded-t cap text-[17px] whitespace-nowrap ${on ? "bg-ink text-leaf" : "text-ink-2 hover:text-ink hover:bg-leaf-2"}`}
             >
               <Icon size={20} strokeWidth={2} aria-hidden="true" />

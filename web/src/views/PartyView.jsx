@@ -40,11 +40,11 @@ export function PartyView() {
       </Section>
 
       <div class="grid gap-3 lg:grid-cols-2 items-start">
-        <GroupRoll />
         <div>
-          <Tables />
+          <GroupRoll />
           {s.capabilities?.tokenbar && <AwardXp />}
         </div>
+        <Tables />
       </div>
 
       <PcDrawer p={s.party.find((x) => x.id === focus)} onClose={() => setFocus(null)} />
@@ -99,6 +99,35 @@ function AwardXp() {
   );
 }
 
+const MODE_LABEL = { public: "Public", gm: "GM", blind: "Blind", self: "Self" };
+const MODE_OPTIONS = Object.entries(MODE_LABEL).map(([value, label]) => ({ value, label }));
+
+/**
+ * Who sees a roll: follows the band's "Who sees rolls" unless changed here. An override is remembered
+ * (per control) until "Use band" clears it; picking the band's own mode also clears it.
+ */
+function useWhoSees(storageKey) {
+  const band = rollPrefs.value.rollMode ?? "public";
+  const [override, setOverride] = useState(() => localStorage.getItem(storageKey));
+  const set = (v) => {
+    if (v === band) { setOverride(null); localStorage.removeItem(storageKey); }
+    else { setOverride(v); localStorage.setItem(storageKey, v); }
+  };
+  const reset = () => { setOverride(null); localStorage.removeItem(storageKey); };
+  return { mode: override ?? band, band, override: override && override !== band ? override : null, set, reset };
+}
+
+function WhoSees({ w, class: cls = "" }) {
+  return (
+    <div class={`flex flex-wrap items-center gap-2 ${cls}`}>
+      <Segmented label="Who sees it" value={w.mode} onChange={w.set} options={MODE_OPTIONS} />
+      {w.override
+        ? <span class="text-sm text-ink-2 inline-flex items-center gap-2">Overrides band ({MODE_LABEL[w.band] ?? w.band})<Btn size="sm" onClick={w.reset}>Use band</Btn></span>
+        : <span class="text-sm text-ink-2">Uses band: {MODE_LABEL[w.band] ?? w.band}</span>}
+    </div>
+  );
+}
+
 export function HpBar({ hp, thick }) {
   if (!hp?.[1]) return null;
   const pct = Math.max(0, Math.min(1, hp[0] / hp[1]));
@@ -134,7 +163,8 @@ function RosterRow({ p, cols, passLabels, onOpen }) {
   const status = [
     p.concentrating && { k: "conc", label: "Concentrating", c: "border-magic text-magic" },
     p.exhaustion > 0 && { k: "exh", label: `Exhaustion ${p.exhaustion}`, c: "border-warn text-warn" },
-    ...p.conditions.filter((c) => !/concentrat/i.test(c)).map((c) => ({ k: c, label: c, c: "border-ox/70 bg-ox-soft" })),
+    // A Down PC isn't "Bloodied": the HP column already says Down.
+    ...p.conditions.filter((c) => !/concentrat/i.test(c) && !(down && /^bloodied$/i.test(c))).map((c) => ({ k: c, label: c, c: "border-ox/70 bg-ox-soft" })),
   ].filter(Boolean);
   return (
     <button type="button" onClick={onOpen} class={`press w-full grid items-center gap-x-3 px-3 py-2 min-h-16 text-left ${down ? "bg-bad-soft" : ""}`} style={{ gridTemplateColumns: cols }}>
@@ -172,8 +202,8 @@ function PcDrawer({ p, onClose }) {
   const hp = (sign, n = Number(amount)) => {
     if (!n) return;
     act("actor.hp", { ...target, delta: sign * Math.abs(n) }, { success: `${p.name} ${sign < 0 ? "−" : "+"}${Math.abs(n)} HP` });
-    setAmount("");
   };
+  const typed = Number(amount) || 0; // kept after applying, so Damage then Heal of the same amount works
   const loadSb = async () => {
     setSb({ loading: true });
     try { setSb(await request("actor.statblock", target)); } catch (e) { toast(e.message, "error"); setSb(null); }
@@ -193,10 +223,10 @@ function PcDrawer({ p, onClose }) {
           {p.hp && (
             <div class="flex flex-col gap-2">
               <div class="flex items-center gap-2">
-                <Btn tone="red" size="lg" class="flex-1" onClick={() => hp(-1)}><Minus size={20} aria-hidden="true" />Damage</Btn>
+                <Btn tone="red" size="lg" class="flex-1" disabled={!typed} aria-label={`Damage ${p.name}`} onClick={() => hp(-1)}><Minus size={20} aria-hidden="true" />Damage</Btn>
                 <input class="inp !w-24 text-center num !text-2xl !min-h-14" inputMode="numeric" placeholder="0" aria-label="HP amount" value={amount}
                   onInput={(e) => setAmount(e.currentTarget.value.replace(/[^\d]/g, ""))} />
-                <Btn tone="emerald" size="lg" class="flex-1" onClick={() => hp(1)}><Plus size={20} aria-hidden="true" />Heal</Btn>
+                <Btn tone="emerald" size="lg" class="flex-1" disabled={!typed} aria-label={`Heal ${p.name}`} onClick={() => hp(1)}><Plus size={20} aria-hidden="true" />Heal</Btn>
               </div>
               <div class="grid grid-cols-6 gap-2">
                 {[1, 5, 10].map((n) => <Btn key={`d${n}`} class="num !text-lg" onClick={() => hp(-1, n)}>−{n}</Btn>)}
@@ -218,7 +248,8 @@ function PcDrawer({ p, onClose }) {
 function GroupRoll() {
   const s = state.value;
   const list = CHECKS[s.system?.id] ?? CHECKS.dnd5e;
-  const [mode, setMode] = useState("blind");
+  const who = useWhoSees("ftd.partyRollMode");
+  const mode = who.mode;
   const [dc, setDc] = useState("");
   const [res, setRes] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -231,11 +262,9 @@ function GroupRoll() {
   };
   const dcN = Number(dc) || null;
   return (
-    <Section title="Secret party roll" right={
-      <Segmented label="Who sees it" value={mode} onChange={setMode} options={[
-        { value: "blind", label: "Blind" }, { value: "gm", label: "GM" }, { value: "public", label: "Public" },
-      ]} />}>
-      <p class="text-ink-2 mb-3">Rolls for every PC at once and lists the results here. With Blind, players see nothing. Uses Adv./Disadv. from the band.</p>
+    <Section title="Party roll">
+      <WhoSees w={who} class="mb-2" />
+      <p class="text-ink-2 mb-3">Rolls for every PC at once and lists the results here. Pick Blind for a secret roll: players see nothing. Uses Adv./Disadv. from the band.</p>
       {res && (
         <div class="leaf mb-3 overflow-hidden" role="status">
           <div class="bar !bg-ox !text-ox-ink">
@@ -274,15 +303,16 @@ function Tables() {
   const tables = state.value.gm?.tables ?? [];
   const [q, setQ] = useState("");
   const [last, setLast] = useState(null);
-  const [mode, setMode] = useState("gm");
+  const who = useWhoSees("ftd.tableRollMode");
+  const mode = who.mode;
   const shown = useMemo(() => tables.filter((t) => !q || `${t.name} ${t.folder ?? ""}`.toLowerCase().includes(q.toLowerCase())).slice(0, 40), [tables, q]);
   const roll = async (t) => {
     const data = await act("table.roll", { tableId: t.id, rollMode: mode });
     if (data) setLast(data);
   };
   return (
-    <Section title="Roll tables" note={tables.length ? `${tables.length}` : null} pad={false} right={
-      <Segmented label="Who sees it" value={mode} onChange={setMode} options={[{ value: "gm", label: "GM" }, { value: "public", label: "Public" }]} />}>
+    <Section title="Roll tables" note={tables.length ? `${tables.length}` : null} pad={false}>
+      <WhoSees w={who} class="p-3 border-b border-rule bg-leaf-2" />
       {last && (
         <div class="m-3 rounded border border-brass bg-brass-soft p-3" role="status">
           <div class="cap text-sm text-brass-text">{last.table}{last.total != null ? ` · rolled ${last.total}` : ""}</div>

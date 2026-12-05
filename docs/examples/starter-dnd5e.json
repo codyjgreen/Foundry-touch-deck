@@ -1,0 +1,40 @@
+{
+  "format": "foundry-touch-deck/layout",
+  "version": 1,
+  "pages": [
+    {
+      "id": "checks",
+      "name": "Checks",
+      "columns": 5,
+      "buttons": [
+        { "id": "k1", "label": "Party Perception", "icon": "lucide:eye", "color": "violet", "action": "party.roll", "params": { "kind": "skill", "key": "prc", "rollMode": "blind" } },
+        { "id": "k2", "label": "Party Insight", "icon": "lucide:brain", "color": "violet", "action": "party.roll", "params": { "kind": "skill", "key": "ins", "rollMode": "blind" } },
+        { "id": "k3", "label": "Party Investigation", "icon": "lucide:search", "color": "violet", "action": "party.roll", "params": { "kind": "skill", "key": "inv", "rollMode": "blind" } },
+        { "id": "k4", "label": "Party Stealth", "icon": "lucide:eye-off", "color": "violet", "action": "party.roll", "params": { "kind": "skill", "key": "ste", "rollMode": "blind" } },
+        { "id": "k5", "label": "Party Survival", "icon": "lucide:compass", "color": "violet", "action": "party.roll", "params": { "kind": "skill", "key": "sur", "rollMode": "blind" } },
+        { "id": "k6", "label": "Perception", "icon": "lucide:eye", "color": "sky", "action": "roll.check", "params": { "kind": "skill", "key": "prc" } },
+        { "id": "k7", "label": "Stealth", "icon": "lucide:eye-off", "color": "sky", "action": "roll.check", "params": { "kind": "skill", "key": "ste" } },
+        { "id": "k8", "label": "Athletics", "icon": "lucide:hand", "color": "sky", "action": "roll.check", "params": { "kind": "skill", "key": "ath" } },
+        { "id": "k9", "label": "DEX save", "icon": "lucide:shield", "color": "emerald", "action": "roll.check", "params": { "kind": "save", "key": "dex" } },
+        { "id": "k10", "label": "WIS save", "icon": "lucide:shield", "color": "emerald", "action": "roll.check", "params": { "kind": "save", "key": "wis" } }
+      ]
+    },
+    {
+      "id": "conditions",
+      "name": "Conditions",
+      "columns": 5,
+      "buttons": [
+        { "id": "s1", "label": "Prone", "icon": "lucide:footprints", "color": "pink", "action": "actor.condition", "params": { "statusId": "prone", "on": "toggle" } },
+        { "id": "s2", "label": "Poisoned", "icon": "lucide:biohazard", "color": "pink", "action": "actor.condition", "params": { "statusId": "poisoned", "on": "toggle" } },
+        { "id": "s3", "label": "Frightened", "icon": "lucide:ghost", "color": "pink", "action": "actor.condition", "params": { "statusId": "frightened", "on": "toggle" } },
+        { "id": "s4", "label": "Grappled", "icon": "lucide:hand", "color": "pink", "action": "actor.condition", "params": { "statusId": "grappled", "on": "toggle" } },
+        { "id": "s5", "label": "Restrained", "icon": "lucide:lock", "color": "pink", "action": "actor.condition", "params": { "statusId": "restrained", "on": "toggle" } },
+        { "id": "s6", "label": "Blinded", "icon": "lucide:eye-off", "color": "pink", "action": "actor.condition", "params": { "statusId": "blinded", "on": "toggle" } },
+        { "id": "s7", "label": "Invisible", "icon": "lucide:ghost", "color": "pink", "action": "actor.condition", "params": { "statusId": "invisible", "on": "toggle" } },
+        { "id": "s8", "label": "Stunned", "icon": "lucide:star", "color": "pink", "action": "actor.condition", "params": { "statusId": "stunned", "on": "toggle" } },
+        { "id": "s9", "label": "Unconscious", "icon": "lucide:bed", "color": "pink", "action": "actor.condition", "params": { "statusId": "unconscious", "on": "toggle" } },
+        { "id": "s10", "label": "Clear targets", "icon": "lucide:crosshair", "color": "slate", "action": "token.untargetAll", "params": {} }
+      ]
+    }
+  ]
+}

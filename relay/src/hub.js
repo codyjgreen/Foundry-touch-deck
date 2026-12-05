@@ -9,6 +9,12 @@
 import crypto from "node:crypto";
 
 export const PROTOCOL_VERSION = 1;
+/** Friendly text for deck.save failures (the code stays machine-readable). */
+const DECK_SAVE_MESSAGES = {
+  CONFLICT: "Deck was changed on another device — reloaded.",
+  TOO_LARGE: "This layout is too big to save, so remove some image keys or pages.",
+  INVALID_DECKS: "That layout isn't valid, so it wasn't saved.",
+};
 const now = () => Date.now();
 const str = (v, n = 80) => (v == null ? null : String(v).slice(0, n));
 /** Browser Origin header, e.g. "https://mygame.forge-vtt.com"; null for non-browser clients. */
@@ -68,7 +74,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
           send(client.ws, { kind: "res", id, ok: true, data: deckDoc });
           for (const [cid, c] of decksClients) if (cid !== client.id) send(c.ws, { kind: "evt", topic: "deck.updated", data: deckDoc });
         } catch (e) {
-          replyError(client.ws, id, e.message, e.message === "CONFLICT" ? "Deck was changed on another device — reloaded." : undefined);
+          replyError(client.ws, id, e.message, DECK_SAVE_MESSAGES[e.message]);
         }
         return;
       default:

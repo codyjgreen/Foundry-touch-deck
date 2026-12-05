@@ -55,9 +55,74 @@ function compass(p) {
   const h = fx < 1 / 3 ? "W" : fx > 2 / 3 ? "E" : "";
   return v + h || "Center";
 }
-function placeLabel(kind, tags, notes, p, area = nearestNote(notes, p)) {
-  if (tags[0]) return tags[0];
-  return area ? `${kind} · ${area}` : `${kind} · ${compass(p)}`;
+/**
+ * Human labels for doors/lights: a tag wins; otherwise "<Kind> · <area>" where area is the nearest
+ * map note (or compass area). When several share kind and area they are numbered in reading order
+ * (top-left to bottom-right): "Door 1 · O2.1", "Door 2 · O2.1".
+ * items: [{ kind, tags, area, x, y }] -> labels in the same order.
+ */
+export function placeLabels(items, rowPx = 100) {
+  const groups = new Map();
+  items.forEach((it, i) => {
+    if (it.tags?.[0]) return;
+    const key = `${it.kind}\u0000${it.area}`;
+    (groups.get(key) ?? groups.set(key, []).get(key)).push(i);
+  });
+  const labels = items.map((it) => it.tags?.[0] ?? `${it.kind} · ${it.area}`);
+  for (const idx of groups.values()) {
+    if (idx.length < 2) continue;
+    const row = (i) => Math.round(items[i].y / rowPx);
+    idx.sort((a, b) => row(a) - row(b) || items[a].x - items[b].x || items[a].y - items[b].y);
+    idx.forEach((i, n) => { labels[i] = `${items[i].kind} ${n + 1} · ${items[i].area}`; });
+  }
+  return labels;
+}
+
+/**
+ * Foundry's combat tracker setting "Skip Defeated" (core.combatTrackerConfig). Combat#nextTurn only
+ * skips defeated combatants when this is on, so the deck's "Next" marker follows the same rule.
+ */
+function combatSkipsDefeated() {
+  try {
+    const key = globalThis.Combat?.CONFIG_SETTING ?? "combatTrackerConfig";
+    return !!game.settings.get("core", key)?.skipDefeated;
+  } catch { return false; }
+}
+
+/** Token id for a roll target uuid: "Scene.s.Token.t[.Actor.a]" -> t; "Actor.a" -> that actor's token on the viewed scene. */
+function targetTokenId(uuid) {
+  if (typeof uuid !== "string") return null;
+  const m = uuid.match(/(?:^|\.)Token\.([^.]+)/);
+  if (m) return canvas?.tokens?.get?.(m[1]) ? m[1] : null;
+  const a = uuid.match(/^Actor\.([^.]+)$/);
+  if (!a) return null;
+  const toks = (canvas?.tokens?.placeables ?? []).filter((t) => t.actor?.id === a[1]);
+  return (toks.find((t) => t.document?.actorLink) ?? toks[0])?.id ?? null;
+}
+
+/** dnd5e stores who a roll was aimed at on the message: flags.dnd5e.targets [{ name, uuid, ac }]. */
+function messageTargets(m) {
+  let list = null;
+  try { list = m.getFlag?.("dnd5e", "targets"); } catch { list = null; }
+  list ??= m.flags?.dnd5e?.targets;
+  if (!Array.isArray(list)) return [];
+  return list.slice(0, 20)
+    .filter((t) => t && (t.uuid || t.name))
+    .map((t) => ({ uuid: typeof t.uuid === "string" ? t.uuid : null, name: String(t.name ?? "?"), tokenId: targetTokenId(t.uuid) }));
+}
+
+/** Result text of a roll-table draw ("Dancer"), read from the card's result list. */
+function drawnResults(m) {
+  if (!m.flags?.core?.RollTable && !m.getFlag?.("core", "RollTable")) return [];
+  const html = m.content ?? "";
+  try {
+    const doc = new DOMParser().parseFromString(html, "text/html");
+    const els = [...(doc.querySelectorAll?.(".table-results .result-text, .table-results li, .table-result") ?? [])];
+    const texts = [...new Set(els.map((e) => (e.textContent ?? "").replace(/\s+/g, " ").trim()).filter(Boolean))];
+    if (texts.length) return texts.slice(0, 6).map((t) => clip(t, 160));
+  } catch { /* fall through */ }
+  const flat = stripHtml(html).replace(/\s+/g, " ").trim();
+  return flat ? [clip(flat, 160)] : [];
 }
 
 const CHAT_LIMIT = 40;
@@ -88,6 +153,8 @@ function chatEntry(m) {
     flavor: clip(stripHtml(m.flavor ?? "").replace(/\s+/g, " ").trim(), 160),
     text: rolls.length ? "" : clip(stripHtml(m.content ?? "").replace(/\s+/g, " ").trim(), 280),
     rolls, kind, whisper, blind: !!m.blind,
+    targets: messageTargets(m),
+    drawn: drawnResults(m),
   };
 }
 
@@ -193,10 +260,16 @@ const BUILDERS = {
         turn: c.turn,
         started: c.started,
         current: c.combatant?.id ?? null,
-        combatants: c.turns.map((x) => ({
-          id: x.id, name: x.name, img: absUrl(x.img ?? x.token?.texture?.src), initiative: x.initiative,
-          defeated: x.isDefeated, hidden: x.hidden, tokenId: x.tokenId, isNPC: !isPlayerCharacter(x.actor),
-        })),
+        skipDefeated: combatSkipsDefeated(),
+        combatants: c.turns.map((x) => {
+          let hp = null;
+          try { hp = x.actor ? getAdapter().hp(x.actor, x.token?.object ?? null) : null; } catch { hp = null; }
+          return {
+            id: x.id, name: x.name, img: absUrl(x.img ?? x.token?.texture?.src), initiative: x.initiative,
+            defeated: x.isDefeated, hidden: x.hidden, tokenId: x.tokenId, isNPC: !isPlayerCharacter(x.actor),
+            down: !!hp && hp.max > 0 && hp.value <= 0,
+          };
+        }),
       },
     };
   },
@@ -213,11 +286,13 @@ const BUILDERS = {
         id: w.id,
         type: secret ? "secret" : "door",
         state: DOOR_STATE[w.ds] ?? "closed",
-        label: placeLabel(secret ? "Secret door" : "Door", tags, notes, c),
+        kind: secret ? "Secret door" : "Door",
+        area: nearestNote(notes, c) ?? compass(c),
         tags, x: Math.round(c.x), y: Math.round(c.y),
       };
     });
-    return { doors };
+    const labels = placeLabels(doors, canvas.grid?.size ?? 100);
+    return { doors: doors.map(({ kind, area, ...d }, i) => ({ ...d, label: labels[i] })) };
   },
 
   lights: () => {
@@ -237,8 +312,10 @@ const BUILDERS = {
       const area = nearestNote(notes, l);
       for (const t of tags) add(groups, t, on);
       if (area) add(areas, area, on);
-      return { id: l.id, on, tags, area, label: placeLabel("Light", tags, notes, l, area), x: Math.round(l.x), y: Math.round(l.y) };
+      return { id: l.id, on, tags, area, x: Math.round(l.x), y: Math.round(l.y) };
     });
+    const labels = placeLabels(lights.map((l) => ({ kind: "Light", tags: l.tags, area: l.area ?? compass(l), x: l.x, y: l.y })), canvas.grid?.size ?? 100);
+    lights.forEach((l, i) => { l.label = labels[i]; });
     const summarize = (map, kind) => [...map.values()]
       .map((g) => ({ name: g.name, kind, count: g.count, on: g.onCount === g.count ? true : g.onCount === 0 ? false : "mixed" }))
       .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));

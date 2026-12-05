@@ -3,7 +3,7 @@ import { useState } from "preact/hooks";
 import { state, act, rollPrefs, consumeRollPrefs } from "../store.js";
 import { Btn, Empty, Section, Segmented } from "../components/ui.jsx";
 import { Dices, Minus, Plus, Eraser, EyeOff, MessageSquare } from "lucide-preact";
-import { applyDamage, applyRecipients } from "../lib/damage.js";
+import { applyDamage, applyRecipients, recipientsLabel } from "../lib/damage.js";
 
 const DICE = [4, 6, 8, 10, 12, 20, 100];
 
@@ -24,7 +24,8 @@ function DiceTray() {
   const [result, setResult] = useState(null);
   const add = (d) => setPool((p) => ({ ...p, [d]: Math.min(20, (p[d] ?? 0) + 1) }));
   const clear = () => { setPool({}); setMod(0); };
-  const dice = DICE.filter((d) => pool[d]);
+  // Largest die first in the formula: "1d20 + 1d6 + 1".
+  const dice = DICE.filter((d) => pool[d]).sort((a, b) => b - a);
   const mode = rollPrefs.value.mode;
   const single20 = dice.length === 1 && dice[0] === 20 && pool[20] === 1;
   const terms = dice.map((d) => (d === 20 && single20 && mode !== "normal" ? `2d20${mode === "adv" ? "kh" : "kl"}` : `${pool[d]}d${d}`));
@@ -74,6 +75,7 @@ const KIND = {
   healing: ["Healing", "bg-ok-fill text-white"],
   check: ["Check", "bg-info-fill text-white"],
   roll: ["Roll", "bg-leaf-3 text-ink"],
+  table: ["Table", "bg-leaf-3 text-ink"],
 };
 
 function ago(ts) {
@@ -101,7 +103,7 @@ function Feed() {
 }
 
 function FeedRow({ m }) {
-  const [kindLabel, kindClass] = KIND[m.kind] ?? [];
+  const [kindLabel, kindClass] = (m.drawn?.length && m.kind === "roll" ? KIND.table : KIND[m.kind]) ?? [];
   const dmgRolls = m.rolls.filter((r) => r.damage);
   const total = m.rolls.reduce((n, r) => n + r.total, 0);
   return (
@@ -117,6 +119,11 @@ function FeedRow({ m }) {
         </div>
         {m.flavor && <div class="mt-0.5">{m.flavor}</div>}
         {m.text && <div class="mt-0.5 text-ink-2">{m.text}</div>}
+        {m.drawn?.length > 0 && (
+          <div class="mt-1">
+            {m.drawn.map((d, i) => <div key={i} class="font-semibold text-[17px]">{d}</div>)}
+          </div>
+        )}
         {m.rolls.length > 0 && (
           <div class="flex flex-wrap items-baseline gap-x-5 gap-y-1 mt-1">
             {m.rolls.map((r, i) => (
@@ -127,28 +134,30 @@ function FeedRow({ m }) {
             ))}
           </div>
         )}
-        {(m.kind === "damage" || m.kind === "healing") && <ApplyBar rolls={dmgRolls.length ? dmgRolls : m.rolls} total={dmgRolls.length ? dmgRolls.reduce((n, r) => n + r.total, 0) : total} healing={m.kind === "healing"} />}
+        {(m.kind === "damage" || m.kind === "healing") && <ApplyBar m={m} rolls={dmgRolls.length ? dmgRolls : m.rolls} total={dmgRolls.length ? dmgRolls.reduce((n, r) => n + r.total, 0) : total} healing={m.kind === "healing"} />}
       </div>
     </div>
   );
 }
 
-function ApplyBar({ rolls, total, healing }) {
-  const who = applyRecipients();
+/** Apply a feed roll: to the roll's own targets first, then the GM's targets, then the selection. */
+function ApplyBar({ m, rolls, total, healing }) {
+  const who = applyRecipients({ rollTargets: m.targets, speakerTokenId: m.tokenId });
   const parts = rolls.map((r) => ({ total: r.total, type: r.type, properties: r.properties }));
   if (!who.to) return <div class="text-sm text-ink-3 mt-2">Target or select a token to apply this.</div>;
+  const apply = (o) => applyDamage({ parts, total, who, ...o });
   return (
     <div class="mt-2">
-      <div class="text-sm text-ink-2 mb-1 truncate">Apply to {who.to === "selected" ? "selected: " : ""}{who.names.join(", ")}</div>
+      <div class="text-sm text-ink-2 mb-1 truncate">{recipientsLabel(who)}</div>
       <div class="flex flex-wrap gap-2">
         {healing ? (
-          <Btn size="sm" tone="emerald" onClick={() => applyDamage({ parts, total })}>Heal +{total}</Btn>
+          <Btn size="sm" tone="emerald" onClick={() => apply({})}>Heal +{total}</Btn>
         ) : (
           <>
-            <Btn size="sm" tone="red" onClick={() => applyDamage({ parts, total })}>−{total}</Btn>
-            <Btn size="sm" onClick={() => applyDamage({ parts, total, multiplier: 0.5 })}>Half −{Math.floor(total / 2)}</Btn>
-            <Btn size="sm" onClick={() => applyDamage({ parts, total, multiplier: 2 })}>Double −{total * 2}</Btn>
-            <Btn size="sm" tone="emerald" onClick={() => applyDamage({ parts, total, heal: true })}>Heal +{total}</Btn>
+            <Btn size="sm" tone="red" onClick={() => apply({})}>−{total}</Btn>
+            <Btn size="sm" onClick={() => apply({ multiplier: 0.5 })}>Half −{Math.floor(total / 2)}</Btn>
+            <Btn size="sm" onClick={() => apply({ multiplier: 2 })}>Double −{total * 2}</Btn>
+            <Btn size="sm" tone="emerald" onClick={() => apply({ heal: true })}>Heal +{total}</Btn>
           </>
         )}
       </div>

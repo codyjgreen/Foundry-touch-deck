@@ -1,0 +1,39 @@
+{
+  "format": "foundry-touch-deck/layout",
+  "version": 1,
+  "pages": [
+    {
+      "id": "combat",
+      "name": "Combat",
+      "columns": 5,
+      "buttons": [
+        { "id": "c1", "label": "Start combat", "icon": "lucide:swords", "color": "red", "action": "combat.start", "params": {} },
+        { "id": "c2", "label": "Add selected", "icon": "lucide:user-plus", "color": "red", "action": "combat.add", "params": {} },
+        { "id": "c3", "label": "NPC initiative", "icon": "lucide:dices", "color": "red", "action": "combat.rollNPC", "params": {} },
+        { "id": "c4", "label": "Everyone's initiative", "icon": "lucide:dices", "color": "stone", "action": "combat.rollAll", "params": {} },
+        { "id": "c5", "label": "End combat", "icon": "lucide:flag", "color": "slate", "action": "combat.end", "params": {} },
+        { "id": "c6", "label": "Previous turn", "icon": "lucide:skip-back", "color": "indigo", "action": "combat.prev", "params": {} },
+        { "id": "c7", "label": "Next turn", "icon": "lucide:skip-forward", "color": "indigo", "action": "combat.next", "params": {} },
+        { "id": "c8", "label": "Clear targets", "icon": "lucide:crosshair", "color": "slate", "action": "token.untargetAll", "params": {} },
+        { "id": "c9", "label": "Prone", "icon": "lucide:footprints", "color": "pink", "action": "actor.condition", "params": { "statusId": "prone", "on": "toggle" } },
+        { "id": "c10", "label": "Pause", "icon": "lucide:pause", "color": "amber", "action": "game.pause", "params": { "paused": "toggle" } }
+      ]
+    },
+    {
+      "id": "table",
+      "name": "Table",
+      "columns": 5,
+      "buttons": [
+        { "id": "t1", "label": "GM d20", "icon": "lucide:dices", "color": "violet", "action": "roll.formula", "params": { "formula": "1d20", "flavor": "GM roll", "rollMode": "gm" } },
+        { "id": "t2", "label": "GM d100", "icon": "lucide:dices", "color": "violet", "action": "roll.formula", "params": { "formula": "1d100", "flavor": "GM d100", "rollMode": "gm" } },
+        { "id": "t3", "label": "Daylight", "icon": "lucide:sun", "color": "amber", "action": "scene.darkness", "params": { "value": 0, "animate": true } },
+        { "id": "t4", "label": "Dusk", "icon": "lucide:dusk", "color": "indigo", "action": "scene.darkness", "params": { "value": 0.5, "animate": true } },
+        { "id": "t5", "label": "Night", "icon": "lucide:moon", "color": "indigo", "action": "scene.darkness", "params": { "value": 1, "animate": true } },
+        { "id": "t6", "label": "Lights on", "icon": "lucide:lightbulb", "color": "amber", "action": "light.all", "params": { "on": true } },
+        { "id": "t7", "label": "Snuff all", "icon": "lucide:lightbulb-off", "color": "slate", "action": "light.all", "params": { "on": false } },
+        { "id": "t8", "label": "Stop audio", "icon": "lucide:stop", "color": "red", "action": "audio.stopAll", "params": {} },
+        { "id": "t9", "label": "Pause", "icon": "lucide:pause", "color": "amber", "action": "game.pause", "params": { "paused": "toggle" } }
+      ]
+    }
+  ]
+}

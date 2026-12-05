@@ -1,17 +1,29 @@
 import { useRef, useState } from "preact/hooks";
 import { COLORS, thumb } from "./ui.jsx";
-import { consumeRollPrefs, toast } from "../store.js";
+import { consumeRollPrefs, toast, partyResults } from "../store.js";
 import { actNow } from "../lib/optimistic.js";
 import { liveStatus, needsHold } from "../lib/live.js";
 import { iconFor, isImageIcon } from "../lib/icons.js";
 
 const ROLL_ACTIONS = new Set(["roll.check", "roll.attack", "roll.formula"]);
 const HOLD_MS = 550;
+// Page keys scale with their cell (the grid cell is a size container): bigger glyph and label on big screens.
+const BIG_GLYPH = { width: "clamp(40px, 32cqi, 80px)", height: "clamp(40px, 32cqi, 80px)" };
+const BIG_LABEL = { fontSize: "clamp(15px, 8cqi, 20px)" };
 
-export function runButton(b) {
+export async function runButton(b) {
   const params = { ...(b.params ?? {}) };
   if (ROLL_ACTIONS.has(b.action)) Object.assign(params, consumeRollPrefs(), b.params ?? {});
-  return actNow(b.action, params, { success: b.label });
+  if (b.action === "party.roll") {
+    // Band Adv./Disadv. like the Party tab; "Header setting" (empty) who-sees means the band's choice.
+    const prefs = consumeRollPrefs();
+    if (!params.mode) params.mode = prefs.mode;
+    if (!params.rollMode) params.rollMode = prefs.rollMode;
+  }
+  const result = await actNow(b.action, params, { success: b.label });
+  // A secret party roll is only useful if the GM sees the numbers: open them in a drawer.
+  if (b.action === "party.roll" && result?.results) partyResults.value = { label: b.label, results: result.results, at: Date.now() };
+  return result;
 }
 
 /** Tap runs; destructive keys need a press-and-hold (a ring fills while holding). */
@@ -55,7 +67,7 @@ export function DeckButton({ button: b, compact, editing, onEdit }) {
       type="button"
       {...(editing ? { onClick: () => onEdit?.(b) } : handlers)}
       aria-pressed={live.on === true || live.on === false ? live.on : undefined}
-      aria-label={`${b.label}${on ? ", on" : live.on === false ? ", off" : ""}${hold ? ", hold to confirm" : ""}`}
+      aria-label={`${b.label}${on ? `, ${live.tag ?? "on"}` : live.on === false ? `, ${live.sub ?? "off"}` : ""}${hold ? ", hold to confirm" : ""}`}
       class={`press relative overflow-hidden rounded border ${cls} ${frame} ${dim} flex flex-col items-center justify-center text-center font-semibold select-none
         ${compact ? "min-w-24 h-14 px-2 text-sm shrink-0" : "w-full aspect-square p-2 text-[15px]"}
         ${editing ? "outline-2 outline-dashed outline-offset-2 outline-brass" : ""} ${live.missing ? "border-dashed opacity-70" : ""}`}
@@ -64,14 +76,14 @@ export function DeckButton({ button: b, compact, editing, onEdit }) {
         <img src={thumb(icon, compact ? 28 : 96)} alt="" decoding="async"
           class={`${compact ? "w-7 h-7" : live.hp ? "w-3/5 h-3/5 rounded" : "w-1/2 h-1/2"} object-contain pointer-events-none`} draggable={false} />
       ) : Glyph ? (
-        <Glyph size={compact ? 22 : 40} strokeWidth={1.75} class="pointer-events-none shrink-0" aria-hidden="true" />
+        <Glyph size={compact ? 22 : 40} strokeWidth={1.75} class="pointer-events-none shrink-0" aria-hidden="true" style={compact ? undefined : BIG_GLYPH} />
       ) : icon ? (
         <span class={`${compact ? "text-xl" : "text-4xl"} leading-none pointer-events-none`} aria-hidden="true">{icon}</span>
       ) : null}
-      <span class={`${compact ? "mt-0.5" : "mt-2"} leading-tight line-clamp-2 pointer-events-none`}>{b.label}</span>
+      <span class={`${compact ? "mt-0.5" : "mt-2"} leading-tight line-clamp-2 pointer-events-none`} style={compact ? undefined : BIG_LABEL}>{b.label}</span>
       {live.sub && !compact && <span class="text-xs font-medium opacity-80 truncate max-w-full pointer-events-none">{live.sub}</span>}
       {live.badge && <span class="absolute top-1 left-1 num text-xs leading-none bg-black/45 text-white rounded-[3px] px-1.5 py-1 pointer-events-none">{live.badge}</span>}
-      {live.current ? tag("Turn", "bg-ox text-ox-ink") : on && !compact ? tag("On", "bg-brass text-brass-ink") : null}
+      {live.current ? tag("Turn", "bg-ox text-ox-ink") : on && !compact ? tag(live.tag ?? "On", "bg-brass text-brass-ink max-w-[calc(100%-0.5rem)] truncate") : null}
       {hpPct != null && (
         <span class="absolute inset-x-0 bottom-0 h-2 bg-black/50 pointer-events-none">
           <span class={`block h-full ${hpPct > 0.5 ? "bg-ok" : hpPct > 0.25 ? "bg-warn" : "bg-bad"}`} style={{ width: `${hpPct * 100}%` }} />

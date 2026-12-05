@@ -153,7 +153,12 @@ export function install() {
   // Chat log: an attack, a typed damage roll, and a chat line with hostile HTML (must reach the deck as text).
   const messages = new Collection([
     new Doc("ChatMessage", { id: "cm1", timestamp: 1, speaker: { alias: "Goblin Boss", token: "tok1" }, flavor: "<b>Scimitar</b> - Attack Roll", content: "", flags: { dnd5e: { roll: { type: "attack" } } }, rolls: [{ formula: "1d20 + 4", total: 18, isCritical: false, options: {} }], whisper: [], blind: false }),
-    new Doc("ChatMessage", { id: "cm2", timestamp: 2, speaker: { alias: "Goblin Boss", token: "tok1" }, flavor: "Scimitar - Damage Roll", content: "", rolls: [{ formula: "1d6 + 2", total: 7, options: { type: "slashing", properties: new Set(["mgc"]) } }], whisper: ["gm1"], blind: true }),
+    // dnd5e records who the roll was aimed at: a token on this scene, and a linked PC by actor uuid (off-scene).
+    new Doc("ChatMessage", { id: "cm2", timestamp: 2, speaker: { alias: "Goblin Boss", token: "tok1" }, flavor: "Scimitar - Damage Roll", content: "",
+      flags: { dnd5e: { targets: [{ name: "Goblin Boss", uuid: "Scene.scene1.Token.tok1", ac: 17 }, { name: "Seraphine", uuid: "Actor.pc1", ac: 16 }] } }, rolls: [{ formula: "1d6 + 2", total: 7, options: { type: "slashing", properties: new Set(["mgc"]) } }], whisper: ["gm1"], blind: true }),
+    new Doc("ChatMessage", { id: "cm4", timestamp: 2.5, speaker: { alias: "Gamemaster" }, flavor: "Draws a result from the Dancers table.",
+      content: '<div class="table-draw"><ol class="table-results"><li class="table-result"><div class="result-text">Dancer</div></li></ol></div>',
+      flags: { core: { RollTable: "rt1" } }, rolls: [{ formula: "1d7", total: 2, options: {} }], whisper: [], blind: false }),
     new Doc("ChatMessage", { id: "cm3", timestamp: 3, speaker: { alias: "Seraphine" }, content: "<img src=x onerror=alert(1)>Hello <script>evil()</script>there", rolls: [], whisper: [], blind: false }),
   ]);
 
@@ -235,7 +240,7 @@ export function install() {
     constructor(f) { this.formula = f; }
     async evaluate() { this.total = 4; }
     async toMessage(data, opts) {
-      rolls.push({ fn: "formula", formula: this.formula, opts });
+      rolls.push({ fn: "formula", formula: this.formula, opts, speaker: data?.speaker });
       const msg = new Doc("ChatMessage", { flavor: data?.flavor ?? "", content: "4", rolls: [this], author: gm, speaker: { alias: "Gamemaster" }, whisper: [], blind: false, timestamp: Date.now() });
       messages.set(msg.id, msg);
       Hooks.callAll("createChatMessage", msg, {}, "gm");
@@ -295,6 +300,7 @@ export function install() {
   users.activeGM = gm;
   const table = new Doc("RollTable", { id: "rt1", name: "Wild Magic", img: "icons/table.webp", folder: null });
   table.draw = async (opts) => { rolls.push({ fn: "draw", opts }); return { roll: { total: 42 }, results: [{ name: "You turn blue" }] }; };
+  table.toMessage = async (results, opts) => { rolls.push({ fn: "tableMessage", results, opts }); };
   g.game = {
     version: "14.371",
     ready: true,

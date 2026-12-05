@@ -2,7 +2,10 @@
 // The Foundry module validates params; this only drives the key editor.
 //
 // Field types: text | number | toggle3 (on / off / toggle) | bool | select (options: [value, label][]) | range (0..1).
-// `picker` names a list (macro, playlist, tile, table, token) that fills the listed params in one tap.
+// `picker` names a list (macro, playlist, tile, table, token, condition, region, area, lightTag, weather)
+// that fills the listed params in one tap. A text field with `clears` unlinks a picked id when typed in.
+// Several entries may share an action: `id` tells them apart and `match(params)` says which one a key is
+// (e.g. light.group with kind "area"). `cap` hides an entry unless that module is active.
 
 const ROLL_MODE = { key: "rollMode", label: "Who sees it", type: "select", options: [["", "Header setting"], ["public", "Everyone"], ["gm", "GM only"], ["blind", "Blind"], ["self", "Only me"]] };
 const KIND = { key: "kind", label: "Roll type", type: "select", options: [["skill", "Skill"], ["ability", "Ability check"], ["save", "Saving throw"]] };
@@ -11,7 +14,7 @@ export const CATALOG = [
   { group: "Game", action: "game.pause", label: "Pause or resume the game", params: { paused: "toggle" },
     fields: [{ key: "paused", label: "Pause", type: "toggle3" }] },
   { group: "Game", action: "macro.execute", label: "Run a macro", params: { name: "", args: {} }, picker: "macro",
-    fields: [{ key: "name", label: "Macro name", type: "text" }] },
+    fields: [{ key: "name", label: "Macro name (typing unlinks the picked macro)", type: "text", clears: ["id"] }] },
   { group: "Game", action: "journal.show", label: "Show a journal to players", params: { name: "", force: true },
     fields: [{ key: "name", label: "Journal name", type: "text" }, { key: "force", label: "Pop it open for players", type: "bool" }] },
   { group: "Game", action: "scene.activate", label: "Activate a scene", params: { name: "" },
@@ -26,8 +29,8 @@ export const CATALOG = [
   { group: "Combat", action: "combat.end", label: "End combat", params: {} },
   { group: "Combat", action: "token.control", label: "Token key (portrait and HP, tap to select)", params: { tokenId: "", pan: true }, picker: "token",
     fields: [{ key: "pan", label: "Pan to the token", type: "bool" }] },
-  { group: "Combat", action: "actor.condition", label: "Condition on the selected token", params: { statusId: "prone", on: "toggle" },
-    fields: [{ key: "statusId", label: "Condition id (prone, or dfreds:Bless)", type: "text" }, { key: "on", label: "Apply", type: "toggle3" }] },
+  { group: "Combat", action: "actor.condition", label: "Condition on the selected tokens", params: { statusId: "prone", on: "toggle" }, picker: "condition",
+    fields: [{ key: "on", label: "Apply", type: "toggle3" }] },
   { group: "Combat", action: "token.untargetAll", label: "Clear targets", params: {} },
 
   { group: "Rolls", action: "roll.formula", label: "Roll a formula", params: { formula: "1d20", flavor: "" },
@@ -41,8 +44,12 @@ export const CATALOG = [
   { group: "Rolls", action: "table.roll", label: "Roll a table", params: { tableId: "", rollMode: "gm" }, picker: "table",
     fields: [ROLL_MODE] },
 
-  { group: "Scene", action: "light.group", label: "Light group on or off", params: { group: "Torchlight", on: "toggle" },
+  { group: "Scene", action: "light.group", label: "Light group on or off", params: { group: "Torchlight", on: "toggle" }, picker: "lightTag",
+    match: (p) => p?.kind !== "area",
     fields: [{ key: "group", label: "Group or tag", type: "text" }, { key: "on", label: "Lights", type: "toggle3" }] },
+  { group: "Scene", id: "light.group:area", action: "light.group", label: "Area lights on or off (from map notes)", params: { group: "", kind: "area", on: "toggle" }, picker: "area",
+    match: (p) => p?.kind === "area",
+    fields: [{ key: "on", label: "Lights", type: "toggle3" }] },
   { group: "Scene", action: "light.all", label: "Every light on or off", params: { on: false },
     fields: [{ key: "on", label: "Turn lights on", type: "bool" }] },
   { group: "Scene", action: "scene.darkness", label: "Set darkness", params: { value: 1, animate: true },
@@ -50,8 +57,8 @@ export const CATALOG = [
   { group: "Scene", action: "door.group", label: "Doors by tag", params: { tag: "", state: "open" },
     fields: [{ key: "tag", label: "Tag", type: "text" }, { key: "state", label: "Set to", type: "select", options: [["open", "Open"], ["closed", "Closed"], ["locked", "Locked"]] }] },
   { group: "Scene", action: "tile.trigger", label: "Trigger a tile (Monk's Active Tiles)", params: { tileId: "" }, picker: "tile" },
-  { group: "Scene", action: "region.behavior", label: "Region behavior on or off", params: { regionId: "", behaviorId: "", disabled: "toggle" },
-    fields: [{ key: "regionId", label: "Region id", type: "text" }, { key: "behaviorId", label: "Behavior id", type: "text" }, { key: "disabled", label: "Disable", type: "toggle3" }] },
+  { group: "Scene", action: "region.behavior", label: "Region behavior on or off", params: { regionId: "", behaviorId: "", disabled: "toggle" }, picker: "region",
+    fields: [{ key: "disabled", label: "Disable", type: "toggle3" }] },
 
   { group: "Sound and effects", action: "audio.playlist", label: "Play or stop a playlist", params: { name: "", play: "toggle" }, picker: "playlist",
     fields: [{ key: "play", label: "Play", type: "toggle3" }] },
@@ -59,8 +66,16 @@ export const CATALOG = [
   { group: "Sound and effects", action: "fx.play", label: "Play an effect (Sequencer)", params: { file: "jb2a.explosion.01.orange", at: "selected", scale: 1 },
     fields: [{ key: "file", label: "Effect path", type: "text" }, { key: "at", label: "Play on", type: "select", options: [["selected", "Selected token"], ["target", "Targets"]] }, { key: "scale", label: "Scale", type: "number" }] },
   { group: "Sound and effects", action: "fx.stop", label: "Stop lingering effects", params: {} },
+  { group: "Sound and effects", action: "weather.toggle", label: "Weather preset on or off (FXMaster)", params: { name: "" }, picker: "weather", cap: "fxmaster" },
+  { group: "Sound and effects", action: "weather.stop", label: "Clear all weather (FXMaster)", params: {}, cap: "fxmaster" },
 ];
-export const catalogFor = (action) => CATALOG.find((c) => c.action === action);
+export const entryId = (c) => c.id ?? c.action;
+/** The catalog entry a key uses: by action, and by params when several entries share the action. */
+export function catalogFor(action, params) {
+  const list = CATALOG.filter((c) => c.action === action);
+  return list.find((c) => c.match?.(params ?? c.params)) ?? list.find((c) => !c.match) ?? list[0];
+}
+export const catalogById = (id) => CATALOG.find((c) => entryId(c) === id);
 export const CATALOG_GROUPS = [...new Set(CATALOG.map((c) => c.group))];
 export const FIELD_TYPES = ["text", "number", "toggle3", "bool", "select", "range"];
 

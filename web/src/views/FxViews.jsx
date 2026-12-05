@@ -2,18 +2,34 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
   CloudRain, CloudDrizzle, CloudLightning, Tornado, CloudSnow, Snowflake, CloudHail, CloudFog, Cloud, CloudSun,
-  Flame, Leaf, Biohazard, Droplet, Moon, Wind, Sparkles, Volume2, Square, Loader2, CloudOff, Search, X,
+  Flame, Leaf, Biohazard, Droplet, Droplets, Moon, Wind, Sparkles, Volume2, Square, Loader2, CloudOff, Search, X,
+  Haze, Umbrella, Plus, Crosshair, MousePointerClick, Cloudy, CloudSunRain, ThermometerSun, Sun, Bug, Bird, Rat, Ghost, Zap, Feather, Flower, Rainbow, SunSnow,
 } from "lucide-preact";
-import { state, act, toast } from "../store.js";
+import { state, act, toast, deck } from "../store.js";
+import { addKey } from "../lib/deckEdit.js";
 import { request } from "../net/socket.js";
 import { Btn, Empty, Section, Segmented } from "../components/ui.jsx";
 
+// One distinct glyph per preset so a row of weather keys reads at a glance (not six cloud outlines).
 const WEATHER_ICON = {
-  rain: CloudRain, drizzle: CloudDrizzle, monsoon: CloudRain, "acid-rain": Biohazard, "blood-rain": Droplet,
-  thunderstorm: CloudLightning, hurricane: Tornado, snow: CloudSnow, blizzard: Snowflake, sleet: CloudSnow,
-  hail: CloudHail, "ice-storm": CloudHail, fog: CloudFog, mist: CloudFog, "rolling-fog": CloudFog, cloudy: Cloud,
-  overcast: Cloud, "partly-cloudy": CloudSun, sunshower: CloudSun, "heat-wave": Flame, "wildfire-smoke": Flame,
-  "autumn-leaves": Leaf, "spore-cloud": Wind, nullfront: Moon,
+  rain: CloudRain, drizzle: Droplets, monsoon: Umbrella, "acid-rain": Biohazard, "blood-rain": Droplet,
+  thunderstorm: CloudLightning, lightning: Zap, hurricane: Tornado, tornado: Tornado, snow: Snowflake, snowstorm: Snowflake,
+  blizzard: Wind, sleet: CloudSnow, hail: CloudHail, "ice-storm": SunSnow, fog: CloudFog, mist: Haze, "rolling-fog": Cloudy,
+  clouds: Cloud, cloudy: Cloud, overcast: Cloudy, "partly-cloudy": CloudSun, sunshower: CloudSunRain, sunlight: Sun, rays: Sun,
+  "heat-wave": ThermometerSun, "wildfire-smoke": Flame, embers: Flame, "autumn-leaves": Leaf, leaves: Leaf, sakura: Flower,
+  "spore-cloud": Sparkles, bubbles: Droplets, stars: Sparkles, birds: Bird, crows: Bird, eagles: Feather, bats: Ghost,
+  spiders: Bug, rats: Rat, rainbow: Rainbow, nullfront: Moon, wind: Wind,
+};
+// Unknown preset names (other FXMaster versions, custom presets): pick by keyword.
+const WEATHER_WORDS = [
+  [/thunder|storm|lightning/, CloudLightning], [/blizzard|wind|gust/, Wind], [/snow|frost/, Snowflake], [/sleet/, CloudSnow],
+  [/hail|ice/, CloudHail], [/drizzle/, Droplets], [/rain|shower/, CloudRain], [/mist|haze/, Haze], [/fog|smog/, CloudFog],
+  [/smoke|fire|ember|ash|heat/, Flame], [/leaf|leaves|autumn/, Leaf], [/sun|clear|ray/, Sun], [/cloud|overcast/, Cloud],
+  [/bird|crow|raven|eagle/, Bird], [/bat|ghost|spirit/, Ghost], [/spider|bug|insect|fl(y|ies)/, Bug], [/rat|mouse/, Rat],
+];
+const weatherIcon = (name) => {
+  const n = String(name ?? "").toLowerCase();
+  return WEATHER_ICON[n] ?? WEATHER_WORDS.find(([re]) => re.test(n))?.[1] ?? Sparkles;
 };
 
 export function Weather() {
@@ -41,7 +57,7 @@ export function Weather() {
         <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-1.5">
           {w.presets.map((p) => {
             const on = active.has(p.name);
-            const Icon = busy === p.name ? Loader2 : WEATHER_ICON[p.name] ?? Sparkles;
+            const Icon = busy === p.name ? Loader2 : weatherIcon(p.name);
             return (
               <button type="button" key={p.name} disabled={!!busy} aria-pressed={on} onClick={() => run("weather.toggle", { name: p.name }, p.name)}
                 class={`press rounded border min-h-14 px-3 flex items-center gap-2.5 text-left font-semibold disabled:opacity-60 ${on ? "border-brass bg-brass-soft" : "border-rule-strong bg-leaf-2"}`}>
@@ -57,6 +73,36 @@ export function Weather() {
   );
 }
 
+/**
+ * "On: Hans" — who the effect will play on, and a quick way to change it without leaving the tab:
+ * pick a token to select it (On selected) or to target it (On targets).
+ */
+function TokenChooser({ at }) {
+  const s = state.value;
+  const onTargets = at === "target";
+  const current = onTargets ? s.targets.map((t) => t.name) : s.selected.map((t) => t.name);
+  const choose = (id) => {
+    if (!id) return;
+    if (onTargets) act("token.target", { tokenId: id, on: true, releaseOthers: true });
+    else act("token.control", { tokenId: id });
+  };
+  return (
+    <div class="flex flex-wrap items-center gap-2">
+      <span class="inline-flex items-center gap-1.5 rounded-[3px] border border-rule-strong bg-leaf px-2 min-h-10 text-sm font-semibold max-w-full">
+        {onTargets ? <Crosshair size={15} aria-hidden="true" /> : <MousePointerClick size={15} aria-hidden="true" />}
+        <span class="truncate">On: {current.length ? current.join(", ") : onTargets ? "no targets" : "nothing selected"}</span>
+      </span>
+      {s.tokens.length > 0 && (
+        <select class="inp !w-auto !min-h-10 !py-1 text-sm" aria-label={onTargets ? "Target a token" : "Select a token"} value=""
+          onChange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ""; choose(v); }}>
+          <option value="">{onTargets ? "Target a token…" : "Select a token…"}</option>
+          {s.tokens.map((t) => <option key={t.id} value={t.id}>{t.name}{t.hidden ? " (hidden)" : ""}</option>)}
+        </select>
+      )}
+    </div>
+  );
+}
+
 const pretty = (path) => path.split(".").slice(1).join(" › ").replace(/_/g, " ");
 
 export function Effects() {
@@ -65,6 +111,7 @@ export function Effects() {
   const [root, setRoot] = useState("all");
   const [at, setAt] = useState("selected");
   const [res, setRes] = useState(null);
+  const [keyPage, setKeyPage] = useState(() => localStorage.getItem("ftd.fxkeypage") ?? localStorage.getItem("ftd.page"));
   const [recent, setRecent] = useState(() => { try { return JSON.parse(localStorage.getItem("ftd.fxrecent") ?? "[]"); } catch { return []; } });
   const seq = useRef(0);
   useEffect(() => {
@@ -91,19 +138,40 @@ export function Effects() {
     }
   };
   const roots = res?.roots ?? [];
+  const pages = deck.value?.pages ?? [];
+  const keyTarget = pages.some((p) => p.id === keyPage) || keyPage === "__hotbar" ? keyPage : pages[0]?.id;
+  /** A deck key that plays this effect: the Sequencer database path (dotted), on the same "On" choice. */
+  const makeKey = async (r) => {
+    if (!keyTarget) return toast("Make a deck page first", "error");
+    const last = r.path.split(".").slice(1).filter((x) => !/^\d+(px)?$/.test(x)).slice(-2).join(" ").replace(/_/g, " ");
+    const label = (last || r.path).slice(0, 40);
+    const ok = await addKey(keyTarget, {
+      label: label.charAt(0).toUpperCase() + label.slice(1), icon: r.sound ? "lucide:volume" : "lucide:sparkles", color: "violet",
+      action: "fx.play", params: r.sound ? { file: r.path } : { file: r.path, at, scale: 1 },
+    });
+    const where = keyTarget === "__hotbar" ? "the pinned hotbar" : `“${pages.find((p) => p.id === keyTarget)?.name ?? "page"}”`;
+    if (ok) toast(`Key added to ${where}. Undo is on the Deck tab while editing.`, "ok", 2400);
+  };
   const Row = ({ r }) => {
     const Icon = r.sound ? Volume2 : Sparkles;
     return (
-      <button type="button" onClick={() => play(r)} title={r.path}
-        class="press flex items-center gap-2 px-3 min-h-12 text-left border-b border-rule sm:odd:border-r w-full">
-        <Icon size={16} class={`shrink-0 ${r.sound ? "text-info" : "text-magic"}`} aria-label={r.sound ? "Sound" : "Visual effect"} />
-        <span class="truncate flex-1">{pretty(r.path)}</span>
-        <span class="cap text-xs text-ink-3 shrink-0">{r.path.split(".")[0]}</span>
-      </button>
+      <div class="flex items-stretch border-b border-rule sm:odd:border-r min-h-12">
+        <button type="button" onClick={() => play(r)} title={r.path}
+          class="press flex-1 min-w-0 flex items-center gap-2 px-3 text-left">
+          <Icon size={16} class={`shrink-0 ${r.sound ? "text-info" : "text-magic"}`} aria-label={r.sound ? "Sound" : "Visual effect"} />
+          <span class="truncate flex-1">{pretty(r.path)}</span>
+          <span class="cap text-xs text-ink-3 shrink-0">{r.path.split(".")[0]}</span>
+        </button>
+        <button type="button" onClick={() => makeKey(r)} title={`Make a deck key for ${r.path}`} aria-label={`Make a deck key for ${pretty(r.path)}`}
+          class="press shrink-0 inline-flex items-center gap-1 px-2.5 border-l border-rule text-sm font-semibold text-ink-2">
+          <Plus size={15} aria-hidden="true" />Key
+        </button>
+      </div>
     );
   };
   return (
-    <div class="grid gap-3 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)] items-start">
+    // Full width until there are recent picks; then they get the right column (iPad landscape and up).
+    <div class={`grid gap-3 items-start ${recent.length ? "lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]" : ""}`}>
       <Section title="Effect browser" note="Sequencer" pad={false}
         right={<Btn size="sm" onClick={() => act("fx.stop", {}, { success: "Stopped lingering effects" })}><Square size={14} aria-hidden="true" />Stop lingering</Btn>}>
         <div class="p-3 border-b border-rule bg-leaf-2 grid gap-2">
@@ -114,8 +182,18 @@ export function Effects() {
             </div>
             <Segmented label="Play effect on" value={at} onChange={setAt} options={[{ value: "selected", label: "On selected" }, { value: "target", label: "On targets" }]} />
           </div>
+          <TokenChooser at={at} />
           {roots.length > 1 && (
             <Segmented label="Library" class="justify-self-start" value={root} onChange={setRoot} options={[{ value: "all", label: "All" }, ...roots.map((x) => ({ value: x, label: x.toUpperCase() }))]} />
+          )}
+          {pages.length > 0 && (
+            <label class="flex flex-wrap items-center gap-2 text-sm text-ink-2">“Key” buttons add to
+              <select class="inp !w-auto !min-h-10 !py-1" aria-label="Page for new effect keys" value={keyTarget}
+                onChange={(e) => { setKeyPage(e.currentTarget.value); localStorage.setItem("ftd.fxkeypage", e.currentTarget.value); }}>
+                {pages.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+                <option value="__hotbar">Pinned hotbar</option>
+              </select>
+            </label>
           )}
           <p class="text-sm text-ink-2">
             {res ? `${res.total > res.results.length ? `Top ${res.results.length} of ${res.total}` : `${res.total} match${res.total === 1 ? "" : "es"}`}. Tap to play; sounds play for everyone.`
@@ -127,7 +205,7 @@ export function Effects() {
       </Section>
       {recent.length > 0 && (
         <Section title="Recent" pad={false} right={<Btn size="sm" onClick={() => { setRecent([]); localStorage.removeItem("ftd.fxrecent"); }}><X size={14} aria-hidden="true" />Clear</Btn>}>
-          <div class="grid sm:grid-cols-2 xl:grid-cols-1">{recent.map((r) => <Row key={r.path} r={r} />)}</div>
+          <div class="grid sm:grid-cols-2 lg:grid-cols-1">{recent.map((r) => <Row key={r.path} r={r} />)}</div>
         </Section>
       )}
     </div>

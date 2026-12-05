@@ -85,6 +85,8 @@ export function registerStateHooks(bridge) {
     if (actor.hasPlayerOwner && partyIds().has(actor.id)) mark("party");
     // HP shown on token keys/picker/combat strip; the diff only sends the tokens that changed.
     if (canvas?.tokens?.placeables.some((t) => t.actor?.id === actor.id)) mark("tokens");
+    // Combatants carry a "down" flag (0 HP) so the deck's "Next" marker can skip them.
+    if (game.combat?.combatants.some((c) => c.actor?.id === actor.id)) mark("combat");
   });
   onDocs(["Item", "ActiveEffect"], (doc) => {
     const actor = doc.parent?.documentName === "Actor" ? doc.parent : doc.parent?.parent;
@@ -97,7 +99,11 @@ export function registerStateHooks(bridge) {
   Hooks.on("pauseGame", () => mark("gm"));
   // Monk's Break Time keeps its state in world settings; Item Piles in token/actor flags (covered by updateToken/updateActor).
   const settingKey = (s) => s?.key ?? s?.id ?? "";
-  for (const verb of ["create", "update"]) Hooks.on(`${verb}Setting`, (s) => { if (String(settingKey(s)).startsWith("breaktime.")) mark("gm"); });
+  for (const verb of ["create", "update"]) Hooks.on(`${verb}Setting`, (s) => {
+    const key = String(settingKey(s));
+    if (key.startsWith("breaktime.")) mark("gm");
+    if (key === "core.combatTrackerConfig") mark("combat"); // "Skip Defeated" changes where Next lands
+  });
   onDocs(["RollTable"], () => mark("gm"));
   onDocs(["Token"], (doc, verb, changes) => {
     if (!isViewed(doc)) return;

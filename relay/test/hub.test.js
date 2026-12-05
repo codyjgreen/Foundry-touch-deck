@@ -13,7 +13,7 @@ before(async () => {
   auth = createAuth({ pin: "424242", bridgeSecret: "s3cret", sessionKey: "k", sessionDays: 1 });
   const hub = createHub({
     auth,
-    decks: { load: () => store, save: (doc, rev) => { if (doc.rev !== rev) throw new Error("CONFLICT"); store = { ...doc, rev: rev + 1 }; return store; } },
+    decks: { load: () => store, save: (doc, rev) => { if (doc.tooBig) throw new Error("TOO_LARGE"); if (doc.rev !== rev) throw new Error("CONFLICT"); store = { ...doc, rev: rev + 1 }; return store; } },
     requestTimeoutMs: 300,
     isBridgeAddrOk: () => true,
     isDeckAddrOk: () => true,
@@ -98,6 +98,10 @@ test("deck request round-trips through the bridge; events broadcast", async () =
   assert.equal((await deck.next((m) => m.id === 5)).data.rev, doc.rev + 1);
   deck.send({ kind: "req", id: 6, action: "deck.save", params: { doc } });
   assert.equal((await deck.next((m) => m.id === 6)).error.code, "CONFLICT");
+  deck.send({ kind: "req", id: 7, action: "deck.save", params: { doc: { ...doc, tooBig: true } } });
+  const big = (await deck.next((m) => m.id === 7)).error;
+  assert.equal(big.code, "TOO_LARGE");
+  assert.match(big.message, /too big to save/, "a sentence for the GM, not the code");
 
   bridge.ws.close();
   assert.equal((await deck.next((m) => m.topic === "bridge.status")).data.online, false);
