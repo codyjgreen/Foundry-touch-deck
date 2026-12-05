@@ -7,7 +7,7 @@ import { statusRequest } from "./lib/shortcuts.js";
 import { keyProblems } from "./lib/status.js";
 import { liveStatus } from "./lib/live.js";
 import { Toasts, Segmented, Btn, Img, Drawer, useEdgeFade, useRevealSelected } from "./components/ui.jsx";
-import { LayoutGrid, Swords, Users, Dices, Map as MapIcon, BookOpen, Lock, RotateCcw, ChevronUp, ChevronDown, Zap, Link2, Share, Delete, ArrowRight, Palette } from "lucide-preact";
+import { LayoutGrid, Swords, Users, Dices, Map as MapIcon, BookOpen, Lock, RotateCcw, ChevronUp, ChevronDown, Zap, Link2, Share, Delete, ArrowRight, Palette, CircleQuestionMark } from "lucide-preact";
 import { themePref } from "./lib/theme.js";
 import { DeckButton } from "./components/DeckButton.jsx";
 import { DeckView } from "./views/DeckView.jsx";
@@ -205,13 +205,13 @@ function Header() {
             <span class="block text-sm text-ox-ink/80 truncate">{s.scene ? s.scene.name : b.system ?? ""}{s.combat?.started ? ` · Round ${s.combat.round}` : ""}</span>
           </span>
         </button>
-        {/* Phones: the roll settings fold behind one summary button so the page gets the room. */}
-        <button type="button" class="sm:hidden press inline-flex items-center gap-1.5 rounded min-h-11 px-3 text-sm font-semibold border border-ox-ink/35"
+        {/* Phones and iPad portrait: the roll settings fold behind one summary button so the status keeps its room. */}
+        <button type="button" class="lg:hidden press inline-flex items-center gap-1.5 rounded min-h-11 px-3 text-sm font-semibold border border-ox-ink/35"
           aria-expanded={bandOpen} aria-controls="ftd-roll-settings" onClick={() => setBandOpen(!bandOpen)}>
           {MODE_LABEL[p.mode]} · {WHO_LABEL[p.rollMode]}{p.sticky ? " · Stays" : ""}
           {bandOpen ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
         </button>
-        <div id="ftd-roll-settings" class={`${bandOpen ? "flex" : "hidden"} sm:contents flex-wrap items-center gap-x-3 gap-y-1.5 basis-full sm:basis-auto`}>
+        <div id="ftd-roll-settings" class={`${bandOpen ? "flex" : "hidden"} lg:contents flex-wrap items-center gap-x-3 gap-y-1.5 basis-full lg:basis-auto`}>
         <Segmented
           variant="band" label="Roll mode"
           value={p.mode}
@@ -238,11 +238,18 @@ function Header() {
             { value: "self", label: "Self" },
           ]}
         />
-        <button type="button" onClick={() => setLookOpen(true)} title="Appearance: theme, light or dark, accent, text size" aria-label={`Appearance (${THEME_LABEL[themePref.value]})`}
-          class="press inline-flex items-center justify-center rounded min-h-11 w-11 border border-ox-ink/35 text-ox-ink/90">
-          <Palette size={18} aria-hidden="true" />
-        </button>
         </div>
+        {/* Always visible, even while the roll settings are folded: help and the look of this screen. */}
+        <span class="inline-flex gap-1.5">
+          <button type="button" onClick={() => { statusRequest.value = "help"; }} title="How the deck works" aria-label="Help: how the deck works"
+            class="press inline-flex items-center justify-center rounded min-h-11 w-11 border border-ox-ink/35 text-ox-ink/90">
+            <CircleQuestionMark size={18} aria-hidden="true" />
+          </button>
+          <button type="button" onClick={() => setLookOpen(true)} title="Appearance: theme, light or dark, accent, text size" aria-label={`Appearance (${THEME_LABEL[themePref.value]})`}
+            class="press inline-flex items-center justify-center rounded min-h-11 w-11 border border-ox-ink/35 text-ox-ink/90">
+            <Palette size={18} aria-hidden="true" />
+          </button>
+        </span>
       </div>
     </header>
     </>

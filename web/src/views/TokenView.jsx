@@ -4,14 +4,16 @@ import {
   Crosshair, Eye, EyeOff, ScrollText, ShieldAlert, LocateFixed, X, Info, SkipBack, SkipForward, Dices, Plus,
   Ellipsis, Skull, HeartPulse, Package, Lock, LockOpen, Undo2, Coins, Vibrate, DoorOpen, DoorClosed, Minus, ShieldCheck, Sparkles, Brain, Hourglass, Zap,
 } from "lucide-preact";
-import { state, act, consumeRollPrefs, journalTarget, setTab, toast } from "../store.js";
-import { Btn, Drawer, Empty, Section, Img, FoundryHtml, useTapHold } from "../components/ui.jsx";
+import { state, act, consumeRollPrefs, journalTarget, setTab, toast, rollPrefs } from "../store.js";
+import { Btn, Drawer, Empty, Section, Img, FoundryHtml, useTapHold, Menu } from "../components/ui.jsx";
 import { HoldButton } from "../components/DeckButton.jsx";
 import { PileContents } from "../components/PileContents.jsx";
 import { request } from "../net/socket.js";
 import { actNow, conditionKey } from "../lib/optimistic.js";
 import { applyDamage, applyWithUndo, undoDamage } from "../lib/damage.js";
 import { openGroupDamage } from "../components/GroupDamage.jsx";
+import { lastDamageUndo } from "../lib/groupDamage.js";
+import { UndoLastHp } from "../components/UndoLastHp.jsx";
 import { nextUp, duplicateGroups, hpBand } from "../lib/combat.js";
 
 const fmt = (n) => (n == null ? "—" : n >= 0 ? `+${n}` : `${n}`);
@@ -24,7 +26,7 @@ export function TokenView() {
   const [focusId, setFocusId] = useState(null);
   const t = s.selected.find((x) => x.tokenId === focusId) ?? s.selected[0];
   return (
-    <div class="p-3 grid gap-3 items-start lg:grid-cols-[minmax(17rem,19rem)_minmax(0,1fr)_minmax(15rem,17rem)] xl:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)_minmax(17rem,20rem)]">
+    <div class="p-3 grid gap-3 items-start lg:grid-cols-[minmax(17rem,19rem)_minmax(0,1fr)] xl:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)_minmax(17rem,20rem)]">
       <CombatPanel />
       <div class="min-w-0">
         {s.selected.length > 1 && (
@@ -374,11 +376,12 @@ function TokenPanel({ t }) {
     ...(t.resources ?? []).map((r) => ({ label: r.label, value: r.max ? `${r.value}/${r.max}` : r.value })),
   ].filter(Boolean);
 
+  const armed = { adv: "Adv.", dis: "Disadv." }[rollPrefs.value.mode] ?? null; // shown on Attack while armed
   return (
     <div>
       <Section title="Selected token" note={t.subtitle} pad={false}>
-        <div class="flex gap-4 items-start p-4">
-          <Img name={t.name} src={t.img} size={104} class="w-[6.5rem] h-[6.5rem] rounded border border-rule shrink-0" />
+        <div class="flex gap-3 xl:gap-4 items-start p-3 xl:p-4">
+          <Img name={t.name} src={t.img} size={104} class="w-16 h-16 xl:w-[6.5rem] xl:h-[6.5rem] rounded border border-rule shrink-0" />
           <div class="flex-1 min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
               <h2 class="cap text-[clamp(1.75rem,6vw,2.5rem)] leading-none [overflow-wrap:anywhere] line-clamp-2">{t.name}</h2>
@@ -403,15 +406,23 @@ function TokenPanel({ t }) {
             ))}
           </div>
         )}
-        <div class="flex flex-wrap gap-2 p-3 border-t border-rule bg-leaf-2">
-          {!pile && <Btn onClick={openStatblock}><ScrollText {...I} />Statblock</Btn>}
+        {/* iPad and smaller: HP on its own line, the everyday buttons, the rest under More, so Actions stay above the fold. */}
+        <div class="flex flex-wrap items-center gap-2 p-3 border-t border-rule bg-leaf-2">
+          {!pile && <div class="basis-full xl:basis-auto xl:order-last xl:ml-auto"><HpAdjust t={t} /></div>}
           <Btn tone={targeted ? "red" : "slate"} onClick={() => actNow("token.target", { tokenId: t.tokenId, on: "toggle" })} active={targeted}><Crosshair {...I} />{targeted ? "Targeted" : "Target"}</Btn>
-          <Btn onClick={() => actNow("token.hide", { tokenId: t.tokenId, hidden: "toggle" })} active={t.hidden}>{t.hidden ? <Eye {...I} /> : <EyeOff {...I} />}{t.hidden ? "Show" : "Hide"}</Btn>
           {!pile && <Btn onClick={() => setConditionsOpen(true)}><ShieldAlert {...I} />Conditions</Btn>}
-          {state.value.capabilities?.tokenmagic && <Btn onClick={() => setFxOpen(true)}><Sparkles {...I} />Token FX</Btn>}
-          <Btn onClick={() => act("token.pan", { tokenId: t.tokenId })}><LocateFixed {...I} />Pan to</Btn>
-          <Btn onClick={() => act("token.release", {})} title="Deselect in Foundry"><X {...I} />Release</Btn>
-          {!pile && <HpAdjust t={t} />}
+          {!pile && <Btn class="max-xl:hidden" onClick={openStatblock}><ScrollText {...I} />Statblock</Btn>}
+          <Btn class="max-xl:hidden" onClick={() => actNow("token.hide", { tokenId: t.tokenId, hidden: "toggle" })} active={t.hidden}>{t.hidden ? <Eye {...I} /> : <EyeOff {...I} />}{t.hidden ? "Show" : "Hide"}</Btn>
+          {state.value.capabilities?.tokenmagic && <Btn class="max-xl:hidden" onClick={() => setFxOpen(true)}><Sparkles {...I} />Token FX</Btn>}
+          <Btn class="max-xl:hidden" onClick={() => act("token.pan", { tokenId: t.tokenId })}><LocateFixed {...I} />Pan to</Btn>
+          <Btn class="max-xl:hidden" onClick={() => act("token.release", {})} title="Deselect in Foundry"><X {...I} />Release</Btn>
+          <span class="xl:hidden"><Menu size="md" label="More" icon={Ellipsis} items={[
+            !pile && { label: "Statblock", icon: ScrollText, run: openStatblock },
+            { label: t.hidden ? "Show token" : "Hide token", icon: t.hidden ? Eye : EyeOff, run: () => actNow("token.hide", { tokenId: t.tokenId, hidden: "toggle" }) },
+            state.value.capabilities?.tokenmagic && { label: "Token FX", icon: Sparkles, run: () => setFxOpen(true) },
+            { label: "Pan to", icon: LocateFixed, run: () => act("token.pan", { tokenId: t.tokenId }) },
+            { label: "Release", note: "Deselect in Foundry", icon: X, run: () => act("token.release", {}) },
+          ]} /></span>
         </div>
       </Section>
       {pile && <LootControls t={t} />}
@@ -422,19 +433,21 @@ function TokenPanel({ t }) {
         <Section title="Actions" note="Tap a name for details" pad={false}>
           <div class="ruled">
             {t.attacks.map((a) => (
-              <div key={a.id} class="flex items-center gap-2 pl-3 pr-2 py-2 min-h-16">
-                <button type="button" onClick={() => openInfo(a)} class="press flex-1 min-w-0 flex items-center gap-3 text-left" aria-label={`${a.label}: what does this do?`}>
+              <div key={a.id} class="flex flex-wrap items-center gap-2 pl-3 pr-2 py-2 min-h-16">
+                <button type="button" onClick={() => openInfo(a)} class="press flex-1 min-w-[10rem] flex items-center gap-3 text-left" aria-label={`${a.label}: what does this do?`}>
                   <Img name={a.name} src={a.img} size={40} class="w-10 h-10 rounded shrink-0" />
                   <span class="flex-1 min-w-0">
                     <span class="flex items-center gap-1.5 font-semibold text-[17px] leading-tight"><span class="truncate">{a.label}</span><Info size={15} class="text-ink-3 shrink-0" aria-hidden="true" /></span>
                     {a.detail && <span class="block text-sm text-ink-2 leading-snug line-clamp-2">{a.detail}</span>}
                   </span>
                 </button>
-                {(a.parts ?? ["attack", "damage"]).map((p) => (
-                  <Btn key={p} size="sm" tone={partTone(p)} class="min-w-20" onClick={() => attack(a, p)}>
-                    {a.partLabels?.[p] ?? PART_LABEL[p] ?? p}
-                  </Btn>
-                ))}
+                <div class="flex gap-2 ml-auto">
+                  {(a.parts ?? ["attack", "damage"]).map((p) => (
+                    <Btn key={p} size="sm" tone={partTone(p)} class={`min-w-16 xl:min-w-20 ${armed && p.startsWith("attack") ? "ring-2 ring-brass ring-offset-1 ring-offset-leaf" : ""}`} onClick={() => attack(a, p)}>
+                      {a.partLabels?.[p] ?? PART_LABEL[p] ?? p}{armed && p.startsWith("attack") ? ` · ${armed}` : ""}
+                    </Btn>
+                  ))}
+                </div>
               </div>
             ))}
           </div>
@@ -754,14 +767,16 @@ function HpAdjust({ t }) {
     act("actor.hp", { tokenId: t.tokenId, delta: sign * Math.abs(n) }).then((d) => {
       if (!d) return;
       const text = `${t.name} ${sign < 0 ? "−" : "+"}${Math.abs(n)} HP${d.value != null && d.max != null ? ` → ${d.value}/${d.max}` : ""}`;
+      if (d.undoId) lastDamageUndo.value = { undoId: d.undoId, label: text, at: Date.now() };
       toast(text, "ok", 8000, d.undoId ? { label: "Undo", run: () => undoDamage(d.undoId) } : null);
     });
   };
   return (
-    <div class="flex items-center gap-1.5 ml-auto">
+    <div class="flex items-center gap-1.5">
       <Btn tone="damage" disabled={!n} onClick={() => apply(-1)} title="Damage selected token" aria-label="Damage selected token"><Minus {...I} />Dmg</Btn>
       <input class="inp !w-20 text-center num !text-xl" inputMode="numeric" placeholder="0" aria-label="HP amount for selected token" value={amount} onInput={(e) => setAmount(e.currentTarget.value.replace(/[^\d]/g, ""))} />
       <Btn tone="emerald" disabled={!n} onClick={() => apply(1)} title="Heal selected token" aria-label="Heal selected token"><Plus {...I} />Heal</Btn>
+      <UndoLastHp />
     </div>
   );
 }
@@ -831,7 +846,7 @@ function CombatPanel() {
       )}
       <div class="p-3 border-t border-rule bg-leaf-2 grid gap-2">
         {ambush.length > 0 && (
-          <HoldButton tone="red" class="!min-h-14 !text-lg" onConfirm={() => act("encounter.reveal", {}, { success: (d) => `Revealed ${d.names.join(", ")}${d.started ? ". Combat is on." : ""}` })}>
+          <HoldButton tone="slate" class="!min-h-14 !text-lg" onConfirm={() => act("encounter.reveal", {}, { success: (d) => `Revealed ${d.names.join(", ")}${d.started ? ". Combat is on." : ""}` })}>
             <Eye size={18} aria-hidden="true" />Hold: reveal &amp; fight ({ambush.length} hidden)
           </HoldButton>
         )}
@@ -936,8 +951,16 @@ function LegendaryChip({ x, now }) {
 function CombatantMenu({ x, close }) {
   const [init, setInit] = useState(x.initiative ?? "");
   const id = x.id;
+  const hp = state.value.tokens?.find((tk) => tk.id === x.tokenId)?.hp;
   return (
     <div class="grid gap-3">
+      {x.tokenId && (
+        <div class="leaf p-3">
+          <div class="cap text-ink-2 mb-2">Hit points{hp ? <span class="num normal-case"> · {hp[0]}/{hp[1]}</span> : null}</div>
+          <HpAdjust t={{ tokenId: x.tokenId, name: x.name }} />
+          <Btn class="mt-2" onClick={() => actNow("token.target", { tokenId: x.tokenId, on: "toggle" })}><Crosshair {...I} />Target / untarget</Btn>
+        </div>
+      )}
       <Btn tone="red" onClick={() => { act("combat.roll", { combatantId: id }, { success: `${x.name}: initiative rolled` }); close(); }}><Dices {...I} />Roll initiative</Btn>
       <div class="flex gap-2 items-center">
         <input class="inp !w-24 text-center num !text-xl" inputMode="numeric" placeholder="—" aria-label="Initiative" value={init} onInput={(e) => setInit(e.currentTarget.value.replace(/[^\d.-]/g, ""))} />

@@ -1,5 +1,5 @@
 import { useRef, useState } from "preact/hooks";
-import { COLORS, thumb } from "./ui.jsx";
+import { COLORS, thumb, HOLD_MS } from "./ui.jsx";
 import { consumeRollPrefs, toast, partyResults, act, deck, state } from "../store.js";
 import { actNow } from "../lib/optimistic.js";
 import { liveStatus, needsHold } from "../lib/live.js";
@@ -7,7 +7,6 @@ import { iconFor, isImageIcon } from "../lib/icons.js";
 import { prepParams, usesRollPrefs, sequenceToast, partyRollResults } from "../lib/sequence.js";
 import { moodSequence } from "../lib/mood.js";
 
-const HOLD_MS = 550;
 // Page keys scale with their cell (the grid cell is a size container): bigger glyph and label on big screens.
 const BIG_GLYPH = { width: "clamp(40px, 32cqi, 80px)", height: "clamp(40px, 32cqi, 80px)" };
 const BIG_LABEL = { fontSize: "clamp(15px, 8cqi, 20px)" };

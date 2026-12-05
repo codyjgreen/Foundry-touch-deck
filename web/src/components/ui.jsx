@@ -9,7 +9,10 @@ import { ICONS, ICON_NAMES, iconFor } from "../lib/icons.js";
 export { thumb };
 
 /** Tap does one thing, press-and-hold (~0.45 s) another. Spread `handlers` on a button. */
-export function useTapHold({ onTap, onHold, ms = 450 }) {
+/** One hold length for every press-and-hold in the app (confirm keys, hold-to-target). */
+export const HOLD_MS = 500;
+
+export function useTapHold({ onTap, onHold, ms = HOLD_MS }) {
   const timer = useRef(null);
   const held = useRef(false);
   const [holding, setHolding] = useState(false);
@@ -47,15 +50,23 @@ export const colorNames = Object.keys(COLORS);
 
 export function Btn({ class: cls = "", tone = "slate", active, disabled, onClick, children, title, size = "md", type = "button", ...rest }) {
   const sizes = { sm: "min-h-11 px-3 text-sm gap-1.5", md: "min-h-11 px-4 gap-2", lg: "min-h-14 px-5 text-lg gap-2" };
+  // While the action a tap started is still on its way (onClick returned a promise), the button shows
+  // it and ignores more taps: on slow Wi-Fi a second "Next turn" would otherwise skip someone.
+  const [busy, setBusy] = useState(false);
+  const click = onClick && ((e) => {
+    const r = onClick(e);
+    if (r && typeof r.then === "function") { setBusy(true); Promise.resolve(r).finally(() => setBusy(false)); }
+  });
   return (
     <button
       {...rest}
       type={type}
       title={title}
       aria-pressed={active == null ? undefined : !!active}
+      aria-busy={busy || undefined}
       disabled={disabled}
-      onClick={onClick}
-      class={`press inline-flex items-center justify-center rounded border font-semibold ${sizes[size] ?? sizes.md} ${COLORS[tone] ?? COLORS.slate} ${active ? "ring-2 ring-brass ring-offset-1 ring-offset-leaf " : ""}disabled:bg-leaf-2 disabled:border-rule disabled:text-ink-3 disabled:pointer-events-none ${cls}`}
+      onClick={click}
+      class={`press inline-flex items-center justify-center rounded border font-semibold ${sizes[size] ?? sizes.md} ${COLORS[tone] ?? COLORS.slate} ${active ? "ring-2 ring-brass ring-offset-1 ring-offset-leaf " : ""}${busy ? "opacity-60 pointer-events-none " : ""}disabled:bg-leaf-2 disabled:border-rule disabled:text-ink-3 disabled:pointer-events-none ${cls}`}
     >
       {children}
     </button>
@@ -222,16 +233,21 @@ export function Drawer({ open, onClose, title, children, wide }) {
 export function Toasts() {
   const tone = { ok: "bg-ok-fill text-white", error: "bg-bad-fill text-white", info: "bg-ink text-leaf" };
   return (
-    <div class="fixed top-0 inset-x-0 z-50 flex flex-col items-center gap-2 pt-3 pointer-events-none safe-top" role="status" aria-live="polite">
-      {toasts.value.map((t) => (
-        <div key={t.id} class={`${tone[t.kind] ?? tone.info} toast-in px-4 py-2.5 rounded shadow-[var(--shadow)] font-semibold max-w-[90vw] flex items-center gap-3 ${t.action ? "pointer-events-auto" : ""}`}>
-          <span>{t.text}</span>
-          {t.action && (
-            <button type="button" class="press shrink-0 rounded-[3px] border border-current px-3 min-h-11 cap text-sm hover:bg-black/15"
-              onClick={() => { t.action.run(); toasts.value = toasts.value.filter((x) => x.id !== t.id); }}>{t.action.label}</button>
-          )}
-        </div>
-      ))}
+    // Bottom, just above the hotbar: the header's roll settings stay reachable while a toast is up.
+    <div class="fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 flex flex-col-reverse items-center gap-2 px-3 pointer-events-none" role="status" aria-live="polite">
+      {toasts.value.map((t) => {
+        const close = () => { toasts.value = toasts.value.filter((x) => x.id !== t.id); };
+        return (
+          <div key={t.id} class={`${tone[t.kind] ?? tone.info} toast-in pl-4 pr-1 py-1 rounded shadow-[var(--shadow)] font-semibold max-w-[min(40rem,100%)] flex items-center gap-2 pointer-events-auto`}>
+            <span class="py-1.5">{t.text}</span>
+            {t.action && (
+              <button type="button" class="press shrink-0 rounded-[3px] border border-current px-3 min-h-11 cap text-sm hover:bg-black/15"
+                onClick={() => { t.action.run(); close(); }}>{t.action.label}</button>
+            )}
+            <button type="button" class="press shrink-0 grid place-items-center min-w-11 min-h-11 rounded-[3px] hover:bg-black/15" aria-label="Dismiss" onClick={close}><X size={18} aria-hidden="true" /></button>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -253,7 +269,7 @@ export function Section({ title, right, note, children, class: cls = "", pad = t
     <section class={`leaf mb-4 ${cls}`}>
       <div class="bar flex-wrap gap-y-1.5">
         <h3 class="flex-1 min-w-0 truncate">{title}</h3>
-        {note && <span class="bar-note">{note}</span>}
+        {note && <span class={`bar-note ${right ? "max-sm:hidden" : ""}`}>{note}</span>}
         {right && <div class="flex flex-wrap items-center gap-1.5 shrink-0 max-w-full normal-case tracking-normal font-sans text-ink">{right}</div>}
       </div>
       <div class={pad ? "p-3" : ""}>{children}</div>

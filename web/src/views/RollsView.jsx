@@ -4,6 +4,7 @@ import { state, act, rollPrefs, consumeRollPrefs } from "../store.js";
 import { Btn, Empty, Section, Segmented } from "../components/ui.jsx";
 import { Dices, Minus, Plus, Eraser, EyeOff, MessageSquare } from "lucide-preact";
 import { applyDamage, applyRecipients, recipientsLabel } from "../lib/damage.js";
+import { UndoLastHp } from "../components/UndoLastHp.jsx";
 import { openGroupDamage } from "../components/GroupDamage.jsx";
 import { MidiQueue } from "../components/Extras.jsx";
 
@@ -94,10 +95,11 @@ function Feed() {
   const [showChat, setShowChat] = useState(false);
   const list = (state.value.chat ?? []).filter((m) => showChat || m.rolls.length);
   return (
-    <Section title="Rolls from Foundry" note="Newest first" pad={false} right={
+    <Section title="Rolls" note="From Foundry, newest first" pad={false} right={
       <Segmented label="Show" value={showChat ? "all" : "rolls"} onChange={(v) => setShowChat(v === "all")}
         options={[{ value: "rolls", label: "Rolls" }, { value: "all", label: "Rolls + chat" }]} />
     }>
+      <UndoLastHp class="m-3 mb-0" />
       {list.length ? <div class="ruled">{list.map((m) => <FeedRow key={m.id} m={m} />)}</div>
         : <Empty icon={Dices} title="No rolls yet">Anything rolled in Foundry, by you or the players, shows up here.</Empty>}
     </Section>
@@ -167,7 +169,7 @@ function ApplyBar({ m, rolls, total, healing }) {
             <Btn tone="damage" onClick={() => apply({})}>Damage −{total}</Btn>
             <Btn onClick={() => apply({ multiplier: 0.5 })}>Half −{Math.floor(total / 2)}</Btn>
             <Btn onClick={() => apply({ multiplier: 2 })}>Double −{total * 2}</Btn>
-            <Btn tone="emerald" onClick={() => apply({ heal: true })}>Heal +{total}</Btn>
+            <Btn tone="emerald" class="sm:ml-auto" onClick={() => apply({ heal: true })}>Heal +{total}</Btn>
             {(who.ids.length + who.uuids.length > 0) && (
               <Btn onClick={() => openGroupDamage({ parts, total, who, save: m.save ?? null, label: m.flavor || m.alias || "Damage" })}
                 title="Roll each target's save, then apply">{m.save ? `Saves… ${m.save.abilities[0]?.toUpperCase()}${m.save.dc ? ` DC ${m.save.dc}` : ""}` : "Per target…"}</Btn>

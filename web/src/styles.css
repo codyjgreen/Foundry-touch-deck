@@ -216,7 +216,7 @@ input[type="range"] { accent-color: var(--ox); }
 /* Motion: state changes only, 160–240 ms, exponential ease-out, from an already-visible default. */
 @keyframes drawer-in { from { transform: translateX(24px); opacity: .6; } }
 @keyframes fade-in { from { opacity: 0; } }
-@keyframes toast-in { from { transform: translateY(-8px); opacity: 0; } }
+@keyframes toast-in { from { transform: translateY(8px); opacity: 0; } }
 .drawer-in { animation: drawer-in 220ms cubic-bezier(.16,1,.3,1); }
 .drawer-fade { animation: fade-in 180ms ease-out; }
 .toast-in { animation: toast-in 200ms cubic-bezier(.16,1,.3,1); }

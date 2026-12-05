@@ -99,7 +99,8 @@ export async function act(action, params = {}, { success } = {}) {
         { label: "Discard", run: () => { tapQueue.clear(); queued.value = 0; } });
       return undefined;
     }
-    toast(e.message || "Action failed", "error", 4000);
+    // Errors stay up longer and offer Retry, so a GM looking away doesn't miss them.
+    toast(e.message || "Action failed", "error", 12000, { label: "Retry", run: () => act(action, params, { success }) });
     navigator.vibrate?.(60);
     return undefined;
   }
