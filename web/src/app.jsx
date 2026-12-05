@@ -101,7 +101,9 @@ function InstallHint() {
     <div class="bg-sky-500/10 border-b border-sky-500/40 px-3 py-2 flex items-center gap-3">
       <span class="text-2xl">📲</span>
       <div class="flex-1 text-sm">
-        <b>Use it full screen:</b> tap <b>Share</b> <span class="text-slate-400">(or ••• → Share)</span>, then <b>Add to Home Screen</b>, and open <b>Touch Deck</b> from your Home Screen.
+        <b>Use it full screen:</b> tap <b>Share</b>{" "}
+        <span class="text-slate-400">{/CriOS/.test(navigator.userAgent) ? "(the ⬆︎ icon at the right of the address bar)" : /EdgiOS|FxiOS/.test(navigator.userAgent) ? "(in the browser menu)" : "(or ••• → Share)"}</span>,
+        then <b>Add to Home Screen</b>, and open <b>Touch Deck</b> from your Home Screen.
       </div>
       <Btn size="sm" onClick={hide}>Got it</Btn>
     </div>
