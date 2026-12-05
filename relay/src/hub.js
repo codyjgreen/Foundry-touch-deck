@@ -64,7 +64,9 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
   const cleanView = (v) => Object.fromEntries(VIEW_KEYS.filter((k) => v?.[k] != null).map((k) => [k, str(v[k], 60)]));
   const cleanName = (n) => { const t = typeof n === "string" ? n.replace(/\s+/g, " ").trim().slice(0, 40) : ""; return t || null; };
   // No IP addresses in the list: any signed-in screen can see it. (The relay log still has them.)
-  const isGm = (c) => !!c?.session && c.session === auth.gmScreen?.();
+  // The GM role belongs to one tab: its sign-in plus a per-tab key, since tabs in one browser share a sign-in.
+  const gmId = (c) => (c?.session ? `${c.session}|${c.key ?? ""}` : null);
+  const isGm = (c) => !!gmId(c) && gmId(c) === auth.gmScreen?.();
   const clientList = () => [...decksClients.values()].map((c) => ({ id: c.id, name: c.name ?? c.device ?? "Screen", kind: c.device ?? null, since: c.since, view: c.view ?? {}, gm: isGm(c) }));
   const NOT_GM = "Only the GM screen can change other screens. Make this the GM screen in Status → Screens first.";
   const clientsChanged = () => broadcast({ kind: "evt", topic: "clients.updated", data: clientList() });
@@ -113,7 +115,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
       case "relay.claimGm": {
         const r = auth.confirmPin?.(params.pin, client.ip) ?? { ok: false, error: "UNSUPPORTED" };
         if (!r.ok) return replyError(client.ws, id, r.error, r.error === "THROTTLED" ? `Too many wrong PINs. Try again in ${r.retryAfter} s.` : "That PIN isn't right.");
-        auth.setGmScreen(client.session);
+        auth.setGmScreen(gmId(client));
         note(`GM screen is now ${client.name ?? client.device ?? client.id}`);
         send(client.ws, { kind: "res", id, ok: true, data: {} });
         return clientsChanged();
@@ -268,7 +270,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
           if (!s) { note(`deck refused: signed out or expired session (${ip})`); send(ws, { kind: "auth", ok: false, error: "BAD_SESSION" }); return ws.close(4003, "bad session"); }
           role = "deck";
           clearTimeout(authTimer);
-          client = { id: crypto.randomUUID().slice(0, 8), ws, device: s.device, session: s.id, exp: s.exp, ip, since: now(), name: cleanName(msg.info?.name), view: cleanView(msg.info?.view) };
+          client = { id: crypto.randomUUID().slice(0, 8), ws, device: s.device, session: s.id, exp: s.exp, key: typeof msg.info?.key === "string" ? msg.info.key.slice(0, 40) : null, ip, since: now(), name: cleanName(msg.info?.name), view: cleanView(msg.info?.view) };
           decksClients.set(client.id, client);
           note(`deck connected: ${client.name ?? s.device ?? "device"} (${decksClients.size} open)`);
           send(ws, { kind: "auth", ok: true, role, protocol: PROTOCOL_VERSION, bridge: bridgeStatus(), deck: deckDoc, pairs: pairList(), clientId: client.id, clients: clientList() });

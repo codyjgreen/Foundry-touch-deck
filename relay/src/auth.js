@@ -59,6 +59,7 @@ export function createAuth({ pin, bridgeSecret, sessionKey, sessionDays, revoked
       failures.delete(ip);
       return { ok: true };
     },
+    /** "<session id>|<tab key>" of the GM screen, or null. */
     gmScreen: () => gm,
     setGmScreen(id) { gm = id ?? null; saveGm(); },
     /** @returns {{ok:true, session:string} | {ok:false, error:string, retryAfter?:number}} */
@@ -88,7 +89,7 @@ export function createAuth({ pin, bridgeSecret, sessionKey, sessionDays, revoked
       if (!id) return;
       revoked.set(id, exp ?? Date.now() + sessionDays * 86_400_000);
       saveRevoked();
-      if (gm === id) { gm = null; saveGm(); }
+      if (gm === id || gm?.startsWith(`${id}|`)) { gm = null; saveGm(); }
     },
     verifyBridge(secret) { return safeEqual(secret ?? "", bridgeSecret); },
     bridgeSecret: () => bridgeSecret,

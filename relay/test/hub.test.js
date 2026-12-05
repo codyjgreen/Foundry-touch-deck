@@ -169,7 +169,7 @@ test("named connections: list, rename another screen, identify, sign out", async
   const s1 = auth.login("424242", "1.1.2.1", "iPad").session;
   const s2 = auth.login("424242", "1.1.2.2", "Browser").session;
   const a = await connect();
-  a.send({ kind: "auth", role: "deck", session: s1, info: { name: "  GM   iPad ", view: { tab: "token", page: "Combat", junk: "x" } } });
+  a.send({ kind: "auth", role: "deck", session: s1, info: { name: "  GM   iPad ", key: "tab-a", view: { tab: "token", page: "Combat", junk: "x" } } });
   const helloA = await a.next((m) => m.kind === "auth");
   assert.ok(helloA.clientId);
   assert.equal(helloA.clients.find((c) => c.id === helloA.clientId).name, "GM iPad");

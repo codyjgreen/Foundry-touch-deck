@@ -46,10 +46,17 @@ export const claimGm = (pin) => request("relay.claimGm", { pin });
 
 let idTimer = null;
 
+/** A random key for this tab (kept across reloads), so the GM role sticks to one tab, not every tab in the browser. */
+function tabKey() {
+  let k = sessionStorage.getItem("ftd.tabKey");
+  if (!k) { k = crypto.getRandomValues(new Uint32Array(2)).join("-"); sessionStorage.setItem("ftd.tabKey", k); }
+  return k;
+}
+
 export function startScreens() {
   if (!has("namedScreens")) return;
   // Name and view ride along with the handshake, so the list is right from the first moment.
-  setAuthInfo(() => ({ name: screenName.value || null, view: view() }));
+  setAuthInfo(() => ({ name: screenName.value || null, view: view(), key: tabKey() }));
   on("hello", (m) => { selfId.value = m.clientId ?? null; screens.value = m.clients ?? []; });
   on("clients.updated", (list) => { screens.value = Array.isArray(list) ? list : []; });
   on("client.set", (d) => {
