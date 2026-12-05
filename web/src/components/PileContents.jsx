@@ -32,7 +32,7 @@ export function PileContents({ tokenId, name, pile }) {
         <div class="leaf ruled max-h-72 overflow-y-auto">
           {items.map((it) => (
             <div key={it.id} class="flex items-center gap-2 px-2.5 py-1.5 min-h-12">
-              <Img src={it.img} size={32} class="w-8 h-8 rounded-[3px] shrink-0" />
+              <Img name={it.name} src={it.img} size={32} class="w-8 h-8 rounded-[3px] shrink-0" />
               <span class="flex-1 min-w-0 font-semibold break-words leading-tight">{it.name}</span>
               {it.qty > 1 && <span class="num text-lg text-ink-2">×{it.qty}</span>}
               {it.qty > 1 && <Btn size="sm" onClick={() => take(it, 1)} aria-label={`Take one ${it.name} out`}><Minus {...I} />1</Btn>}
@@ -90,7 +90,7 @@ function AddItems({ tokenId }) {
         <div class="leaf ruled">
           {res.results.map((x) => (
             <div key={x.uuid} class="flex items-center gap-2 px-2.5 py-1.5 min-h-12">
-              <Img src={x.img} size={32} class="w-8 h-8 rounded-[3px] shrink-0" />
+              <Img name={x.name} src={x.img} size={32} class="w-8 h-8 rounded-[3px] shrink-0" />
               <span class="flex-1 min-w-0">
                 <span class="block font-semibold truncate">{x.name}</span>
                 <span class="block text-sm text-ink-2 truncate">{x.source}{x.type ? ` · ${x.type}` : ""}</span>
@@ -153,7 +153,7 @@ function RollTable({ tokenId }) {
       <div class="leaf ruled max-h-96 overflow-y-auto">
         {shown.map((t) => (
           <div key={t.id} class="flex items-center gap-2 px-2.5 py-1.5 min-h-12">
-            <Img src={t.img} size={32} class="w-8 h-8 rounded-[3px] shrink-0" />
+            <Img name={t.name} src={t.img} size={32} class="w-8 h-8 rounded-[3px] shrink-0" />
             <span class="flex-1 min-w-0"><span class="block font-semibold truncate">{t.name}</span>{t.folder && <span class="block text-sm text-ink-2 truncate">{t.folder}</span>}</span>
             <Btn size="sm" tone="violet" onClick={() => roll(t)} aria-label={`Roll ${t.name} ${times} times into the pile`}><Dices {...I} />Roll</Btn>
           </div>

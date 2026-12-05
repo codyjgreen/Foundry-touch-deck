@@ -133,6 +133,9 @@ export function tokensFor(packId, mode, accent = null) {
     if (k === "ok" || k === "bad") t[`--${k}-soft`] = mix(leaf, fill, mode === "dark" ? 0.25 : 0.18);
   }
   t["--warn"] = ensure(st.warn, leaf2, 4.5);
+  // The indigo and pink key colours follow the pack too (between its info/magic and bad/magic inks).
+  t["--indigo-fill"] = fillFor(mix(t["--info-fill"], t["--magic-fill"], 0.5), "#ffffff", 4.5);
+  t["--pink-fill"] = fillFor(mix(t["--bad-fill"], t["--magic-fill"], 0.45), "#ffffff", 4.5);
   return t;
 }
 function bandVars(ground, live) {

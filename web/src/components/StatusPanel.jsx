@@ -1,7 +1,7 @@
 // Status: is everything connected, are the versions from the same release, which modules were found,
 // and why any key says "Missing". Opened from the connection dot in the header.
 import { useEffect, useState } from "preact/hooks";
-import { RefreshCw, CircleCheck, CircleAlert, CircleX, Check, Copy, Download, Trash2 } from "lucide-preact";
+import { RefreshCw, CircleCheck, CircleAlert, CircleX, Check, Copy, Download, Trash2, Dot } from "lucide-preact";
 import { conn, bridge, state, deck, queued, activity, activityTick, toast } from "../store.js";
 import { buildReport } from "../lib/report.js";
 import { Segmented } from "./ui.jsx";
@@ -9,24 +9,27 @@ import { request } from "../net/socket.js";
 import { liveStatus } from "../lib/live.js";
 import { MODULE_NAMES, keyProblems, versionNotes } from "../lib/status.js";
 import { Btn, Drawer } from "./ui.jsx";
+import { HoldButton } from "./DeckButton.jsx";
+import { HowItWorks } from "./HowItWorks.jsx";
 import { ScreensSection } from "../premium/ScreensSection.jsx";
 import { has } from "../lib/features.js";
 
 /* global __APP_VERSION__ */
 const APP_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : null;
 
+/** ok: true (fine), false (broken), "warn" (needs a look), undefined (just information: a quiet dot). */
 function Row({ ok, label, value }) {
-  const Icon = ok === true ? CircleCheck : ok === false ? CircleX : CircleAlert;
+  const Icon = ok === true ? CircleCheck : ok === false ? CircleX : ok === "warn" ? CircleAlert : Dot;
   return (
     <div class="flex items-center gap-3 px-3 py-2 min-h-11">
-      <Icon size={18} class={ok === true ? "text-ok" : ok === false ? "text-bad" : "text-ink-3"} aria-hidden="true" />
+      <Icon size={18} class={ok === true ? "text-ok" : ok === false ? "text-bad" : ok === "warn" ? "text-warn" : "text-ink-3"} aria-hidden="true" />
       <span class="flex-1 text-ink-2">{label}</span>
       <span class="font-semibold text-right">{value}</span>
     </div>
   );
 }
 
-export function StatusPanel({ onClose }) {
+export function StatusPanel({ onClose, focus }) {
   const [info, setInfo] = useState(null); // relay.info + measured round trip
   const load = async () => {
     const t0 = performance.now();
@@ -34,6 +37,8 @@ export function StatusPanel({ onClose }) {
     catch (e) { setInfo({ error: e.message }); }
   };
   useEffect(() => { load(); }, []);
+  // Opened with "?": jump to the help section.
+  useEffect(() => { if (focus === "help") setTimeout(() => document.getElementById("how-it-works")?.scrollIntoView({ block: "start" }), 50); }, [focus]);
   const b = bridge.value;
   const s = state.value;
   const caps = Object.entries(s.capabilities ?? {}).filter(([k]) => MODULE_NAMES[k]);
@@ -43,6 +48,8 @@ export function StatusPanel({ onClose }) {
   const [onlyProblems, setOnlyProblems] = useState(false);
   const entries = activity.entries.filter((x) => !onlyProblems || x.kind === "error" || x.kind === "app" || x.kind === "queue").slice(-80).reverse();
   const [busy, setBusy] = useState(false);
+  const recentErrors = activity.entries.filter((x) => (x.kind === "error" || x.kind === "app") && Date.now() - x.at < 10 * 60_000 && x.code !== "BRIDGE_OFFLINE").length;
+  const needsAttention = problems.length > 0 || notes.length > 0 || queued.value > 0 || recentErrors > 0;
   /** Gather everything (relay log + Foundry details are fetched now) into one text report. */
   const report = async () => {
     const get = (a) => request(a).catch(() => null);
@@ -68,12 +75,34 @@ export function StatusPanel({ onClose }) {
   const downloadReport = async () => { setBusy(true); try { download(await report()); } finally { setBusy(false); } };
   return (
     <Drawer open onClose={onClose} title="Status">
+      {needsAttention && (
+        <section class="leaf mb-4 border-warn" aria-label="Needs attention">
+          <div class="bar">Needs attention</div>
+          <div class="ruled">
+            {notes.map((n) => <p key={n} class="px-3 py-2 text-bad" role="alert">{n}</p>)}
+            {queued.value > 0 && <Row ok="warn" label="Held taps" value={`${queued.value} waiting to send`} />}
+            {recentErrors > 0 && (
+              <div class="flex flex-wrap items-center gap-3 px-3 py-2 min-h-11">
+                <CircleAlert size={18} class="text-warn" aria-hidden="true" />
+                <span class="flex-1">{recentErrors} thing{recentErrors === 1 ? "" : "s"} failed in the last 10 minutes.</span>
+                <Btn size="sm" onClick={() => { setOnlyProblems(true); document.getElementById("activity")?.scrollIntoView({ block: "start" }); }}>Show them</Btn>
+              </div>
+            )}
+            {problems.map((x) => (
+              <div key={`${x.where}:${x.id}`} class="px-3 py-2">
+                <div class="font-semibold">{x.label} <span class="text-sm text-ink-2 font-normal">· {x.where}</span></div>
+                <div class="text-sm text-ink-2">{x.reason}</div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
       <section class="leaf mb-4" aria-label="Connection">
         <div class="bar flex items-center">Connection<Btn size="sm" class="ml-auto" onClick={load} aria-label="Check again"><RefreshCw size={14} aria-hidden="true" /></Btn></div>
         <div class="ruled">
           <Row ok={conn.value === "online"} label="Deck → relay" value={conn.value === "online" ? (info?.ms != null ? `Connected · ${info.ms} ms` : "Connected") : conn.value === "connecting" ? "Connecting…" : "Offline"} />
           <Row ok={!!b.online} label="Relay → Foundry" value={b.online ? `${b.user ?? "GM"} in ${b.world ?? s.world?.title ?? "the world"}` : "Waiting for the GM to log in with the module on"} />
-          {queued.value > 0 && <Row ok={null} label="Held taps" value={`${queued.value} waiting to send`} />}
         </div>
       </section>
 
@@ -82,13 +111,13 @@ export function StatusPanel({ onClose }) {
       <section class="leaf mb-4" aria-label="Versions">
         <div class="bar">Versions</div>
         <div class="ruled">
-          <Row ok={null} label="Deck" value={APP_VERSION ?? "?"} />
-          <Row ok={null} label="Relay" value={info?.version ?? (info?.error ? "can't tell" : "…")} />
-          <Row ok={b.online ? null : false} label="Foundry module" value={b.module ?? "not connected"} />
-          <Row ok={null} label="Foundry" value={b.foundry ?? s.foundry ?? "?"} />
-          <Row ok={null} label="Game system" value={s.system?.id ? `${s.system.id} ${s.system.version ?? ""}` : b.system ?? "?"} />
+          <Row ok={notes.length ? "warn" : true} label="Deck" value={APP_VERSION ?? "?"} />
+          <Row ok={notes.length ? "warn" : info?.version ? true : undefined} label="Relay" value={info?.version ?? (info?.error ? "can't tell" : "…")} />
+          <Row ok={!b.online ? false : notes.length ? "warn" : true} label="Foundry module" value={b.module ?? "not connected"} />
+          <Row label="Foundry" value={b.foundry ?? s.foundry ?? "?"} />
+          <Row label="Game system" value={s.system?.id ? `${s.system.id} ${s.system.version ?? ""}` : b.system ?? "?"} />
         </div>
-        {notes.map((n) => <p key={n} class="px-3 py-2 text-sm text-bad border-t border-rule" role="alert">{n}</p>)}
+        {notes.length ? <p class="px-3 py-2 text-sm text-ink-2 border-t border-rule">Versions differ: see Needs attention above.</p> : null}
       </section>
 
       <section class="leaf mb-4" aria-label="Optional modules">
@@ -104,27 +133,22 @@ export function StatusPanel({ onClose }) {
         ) : <p class="p-3 text-ink-2">Shown once Foundry is connected.</p>}
       </section>
 
-      <section class="leaf mb-4" aria-label="Keys with problems">
-        <div class="bar">Keys{problems.length ? ` · ${problems.length} need${problems.length === 1 ? "s" : ""} attention` : ""}</div>
-        {problems.length ? (
-          <div class="ruled">
-            {problems.map((x) => (
-              <div key={`${x.where}:${x.id}`} class="px-3 py-2">
-                <div class="font-semibold">{x.label} <span class="text-sm text-ink-3 font-normal">· {x.where}</span></div>
-                <div class="text-sm text-ink-2">{x.reason}</div>
-              </div>
-            ))}
-          </div>
-        ) : <p class="p-3 text-ink-2">Every key can find what it points at.</p>}
-      </section>
+      {!problems.length && (
+        <section class="leaf mb-4" aria-label="Keys">
+          <div class="bar">Keys</div>
+          <p class="p-3 text-ink-2">Every key can find what it points at.</p>
+        </section>
+      )}
 
-      <section class="leaf" aria-label="Activity">
+      <HowItWorks />
+
+      <section class="leaf" aria-label="Activity" id="activity">
         <div class="bar flex items-center gap-2">Activity<span class="bar-note">{activity.errors ? `${activity.errors} problem${activity.errors === 1 ? "" : "s"}` : "No problems"}</span></div>
         <div class="p-3 flex flex-wrap items-center gap-2 border-b border-rule">
           <Btn size="sm" disabled={busy} onClick={copyReport}><Copy size={15} aria-hidden="true" />Copy report</Btn>
           <Btn size="sm" disabled={busy} onClick={downloadReport}><Download size={15} aria-hidden="true" />Download report</Btn>
           <Segmented label="Show" value={onlyProblems ? "p" : "all"} onChange={(v) => setOnlyProblems(v === "p")} options={[{ value: "all", label: "All" }, { value: "p", label: "Problems" }]} />
-          <Btn size="sm" class="ml-auto" onClick={() => activity.clear()} aria-label="Clear the activity log"><Trash2 size={15} aria-hidden="true" /></Btn>
+          <HoldButton tone="slate" class="ml-auto" onConfirm={() => { activity.clear(); toast("Activity log cleared", "info"); }}><Trash2 size={15} aria-hidden="true" />Hold: clear</HoldButton>
         </div>
         <p class="px-3 pt-2 text-sm text-ink-2">The report has versions, connection details, Foundry's recent failures, the relay's events and this list. It never includes your PIN or secrets.</p>
         {entries.length ? (

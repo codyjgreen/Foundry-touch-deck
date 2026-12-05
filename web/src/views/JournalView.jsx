@@ -118,7 +118,9 @@ export function JournalView() {
           </div>
         ) : (
           <article>
-            <div class="sticky top-0 z-10 bg-leaf border-b border-rule px-3 py-2 flex flex-wrap items-center gap-2">
+            <div class="sticky top-0 z-10 bg-leaf">
+            <div class="bar">Reader<span class="bar-note truncate">{page.entryName}</span></div>
+            <div class="border-b border-rule px-3 py-2 flex flex-wrap items-center gap-2">
               <Btn size="sm" class="md:hidden" onClick={() => setShowList(true)}><ChevronLeft size={16} aria-hidden="true" />Journals</Btn>
               <Btn size="sm" class="hidden md:inline-flex" onClick={() => setShowList(!showList)}>
                 {showList ? <><PanelLeftClose size={16} aria-hidden="true" />Wide reading</> : <><PanelLeftOpen size={16} aria-hidden="true" />Show list</>}
@@ -127,7 +129,8 @@ export function JournalView() {
               {page.entryUuid !== page.uuid && (
                 <Btn size="sm" onClick={() => act("journal.show", { uuid: page.entryUuid, force: true }, { success: "Journal shown to players" })}>Show whole journal</Btn>
               )}
-              <Btn size="sm" tone="amber" onClick={() => act("journal.show", { uuid: page.uuid, force: true }, { success: "Page shown to players" })}><Eye size={16} aria-hidden="true" />Show players</Btn>
+              <Btn size="sm" tone="red" onClick={() => act("journal.show", { uuid: page.uuid, force: true }, { success: "Page shown to players" })}><Eye size={16} aria-hidden="true" />Show players</Btn>
+            </div>
             </div>
             <div class="max-w-3xl mx-auto px-4 sm:px-8 py-5">
               <div class="text-ink-2">{page.entryName}</div>

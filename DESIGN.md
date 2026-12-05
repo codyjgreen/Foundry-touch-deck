@@ -125,7 +125,8 @@ scales are remapped onto these variables, so no view hard-codes a hue.
   the current combatant's row, drawer headers. Text on it is `--ox-ink`.
 
 ### Secondary
-- **Brass** `#d4ad3a` fill for live state and the main "do it" key in brass groups; brass *text*
+- **Brass** `#d4ad3a` fill for live state only (on, playing, active). The main action in a group is
+  the accent (`red` tone), never brass; brass *text*
   uses `--brass-text` (`#e3c25a` dark, `#7a5a05` light) to keep 4.5:1.
 
 ### Neutral
@@ -185,8 +186,20 @@ the hotbar's top rule. Lucide line icons at 16–20px (40px on deck keys).
 
 ### Buttons / Keys
 `Btn` tones map to the inks: `slate` plain stock, `red` oxblood, `amber` brass, `emerald` ok,
-`violet` magic, `sky` info. `active` adds a brass ring. Sizes: sm 40px, md 44px, lg 56px. Press
-feedback is a 0.97 scale over 120ms with an ease-out curve.
+`violet` magic, `sky` info, `damage` (taking HP: the bad ink in every pack). `active` adds a brass
+ring. One `red` button per group (the main action); destructive actions are `HoldButton`s, never a
+second red button. Sizes: sm and md 44px, lg 56px (nothing under 44px). Press feedback is a 0.97
+scale over 120ms with an ease-out curve. Secondary actions that don't need to be visible all the
+time go in a `Menu` (a button with a short list of labelled actions).
+
+### Border language
+A dashed border means one thing: **Missing** (a key that can't find its target). Edit mode is a solid
+brass-text outline plus the grip; "some on" is a solid brass-text border plus a "Some on"/"Partly"
+word; hidden tokens carry the eye-off icon; empty hotbar slots have no border.
+
+### Pictures
+`Img` never shows an empty box: with no picture it shows initials from `name` (decorative, next to a
+visible name) or a quiet image-off glyph.
 
 ### Chips / Tags
 `.cap` 12px text in a 3px box: "Turn" (oxblood), "On" (brass), "Next", "Hidden", condition chips.

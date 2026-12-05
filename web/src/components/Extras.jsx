@@ -146,7 +146,7 @@ export function Slideshows() {
             </div>
             <div class="flex gap-1.5" role="group" aria-label={`Control ${x.name}`}>
               {x.state === "playing"
-                ? <Btn size="sm" tone="amber" onClick={() => op(x, "pause")}><Pause size={14} aria-hidden="true" />Pause</Btn>
+                ? <Btn size="sm" onClick={() => op(x, "pause")}><Pause size={14} aria-hidden="true" />Pause</Btn>
                 : <Btn size="sm" tone="red" onClick={() => op(x, "play")}><Play size={14} aria-hidden="true" />Play for everyone</Btn>}
               <Btn size="sm" onClick={() => op(x, "prev")} aria-label="Previous slide"><SkipBack size={14} aria-hidden="true" /></Btn>
               <Btn size="sm" onClick={() => op(x, "next")} aria-label="Next slide"><SkipForward size={14} aria-hidden="true" /></Btn>

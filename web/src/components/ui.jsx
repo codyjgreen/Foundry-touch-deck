@@ -4,7 +4,7 @@ import { useMemo } from "preact/hooks";
 import { toasts } from "../store.js";
 import { sanitizeHtml } from "../lib/sanitize.js";
 import { thumb } from "../lib/thumb.js";
-import { X } from "lucide-preact";
+import { X, ChevronDown, ImageOff } from "lucide-preact";
 import { ICONS, ICON_NAMES, iconFor } from "../lib/icons.js";
 export { thumb };
 
@@ -111,6 +111,46 @@ export function Segmented({ value, options, onChange, class: cls = "", variant, 
   );
 }
 
+/** A button that opens a short list of actions (closes on pick, outside tap or Esc). */
+export function Menu({ label, icon: Icon, items, size = "sm" }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    const esc = (e) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); ref.current?.querySelector("button")?.focus(); } };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc, true);
+    ref.current?.querySelector("[role=menuitem]")?.focus();
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc, true); };
+  }, [open]);
+  const move = (e) => {
+    if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+    e.preventDefault();
+    const list = [...ref.current.querySelectorAll("[role=menuitem]")];
+    const i = list.indexOf(document.activeElement);
+    list[(i + (e.key === "ArrowDown" ? 1 : list.length - 1)) % list.length]?.focus();
+  };
+  return (
+    <div ref={ref} class="relative inline-block">
+      <Btn size={size} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {Icon && <Icon size={16} aria-hidden="true" />}{label}<ChevronDown size={15} aria-hidden="true" />
+      </Btn>
+      {open && (
+        <div role="menu" aria-label={label} onKeyDown={move} class="absolute z-30 mt-1 min-w-60 leaf shadow-[var(--shadow)] py-1">
+          {items.filter(Boolean).map((it) => (
+            <button type="button" role="menuitem" key={it.label} onClick={() => { setOpen(false); it.run(); }}
+              class="press w-full flex items-center gap-2.5 px-3 min-h-11 text-left font-semibold hover:bg-leaf-2 focus:bg-leaf-2">
+              {it.icon && <it.icon size={16} class="text-ink-2 shrink-0" aria-hidden="true" />}
+              <span class="flex-1">{it.label}{it.note && <span class="block text-sm font-normal text-ink-2">{it.note}</span>}</span>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** Slider that only sends on release (plus throttled live updates while dragging). */
 export function Slider({ value, min = 0, max = 1, step = 0.05, onCommit, onLive, label }) {
   const [v, setV] = useState(value);
@@ -210,9 +250,21 @@ export function Section({ title, right, note, children, class: cls = "", pad = t
 }
 
 /** `size` = rendered CSS px of the longest side (enables thumbnails). */
-export function Img({ src, size, class: cls = "", alt = "" }) {
+/**
+ * A picture, or (when there's none or it fails) initials from `name` (or `alt`), or a quiet glyph: never an
+ * empty box. `name` is for decoration beside a visible name; `alt` is announced. `blank` keeps the old empty fill.
+ */
+export function Img({ src, size, class: cls = "", alt = "", name = "", blank = false }) {
   const [bad, setBad] = useState(false);
-  if (!src || bad) return <div class={`bg-leaf-3 ${cls}`} />;
+  if (!src || bad) {
+    if (blank) return <div class={`bg-leaf-3 ${cls}`} aria-hidden="true" />;
+    const initials = String(name || alt).replace(/[^\p{L}\p{N}\s]/gu, "").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
+    return (
+      <div class={`bg-leaf-3 text-ink-2 grid place-items-center overflow-hidden ${cls}`} role={alt ? "img" : undefined} aria-label={alt || undefined} aria-hidden={alt ? undefined : "true"}>
+        {initials ? <span class="cap leading-none" style={{ fontSize: `${Math.max(11, Math.round((size ?? 40) * 0.36))}px` }}>{initials}</span> : <ImageOff size={Math.max(14, Math.round((size ?? 40) * 0.4))} />}
+      </div>
+    );
+  }
   return <img src={thumb(src, size)} alt={alt} class={`object-cover ${cls}`} onError={() => setBad(true)} loading="lazy" decoding="async" draggable={false} />;
 }
 

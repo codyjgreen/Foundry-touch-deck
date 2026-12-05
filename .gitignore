@@ -14,3 +14,4 @@ relay/data/img-cache/
 # Impeccable scratch (sketches, questions, review screenshots); keep design.json
 .impeccable/*
 !.impeccable/design.json
+.cindy-worktrees/

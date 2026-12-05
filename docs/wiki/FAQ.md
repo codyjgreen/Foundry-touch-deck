@@ -48,7 +48,7 @@ Yes. They share the same settings folder, so your PIN, pairing and layouts carry
 
 ## Where are my layouts saved?
 
-On the relay, in your settings folder (see [Installing](Installing.md#where-your-settings-are-kept)). Not on the tablet. To keep a copy, use **Export layout** in **Edit deck**.
+On the relay, in your settings folder (see [Installing](Installing.md#where-your-settings-are-kept)). Not on the tablet. To keep a copy, use **Edit deck > Layout file ▾ > Export layout**.
 
 ## How do I change the PIN?
 

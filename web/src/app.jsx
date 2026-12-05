@@ -1,8 +1,9 @@
-import { useState } from "preact/hooks";
+import { useState, useEffect } from "preact/hooks";
 import { conn, bridge, state, tab, setTab, loginError, rollPrefs, setRollPrefs, deck, pairs, act, partyResults, queued, activity, activityTick } from "./store.js";
 import { login, connect } from "./net/socket.js";
 import { IdentifyOverlay } from "./premium/ScreensSection.jsx";
 import { identifying } from "./premium/screens.js";
+import { statusRequest } from "./lib/shortcuts.js";
 import { Toasts, Segmented, Btn, Img, Drawer, useEdgeFade } from "./components/ui.jsx";
 import { LayoutGrid, Swords, Users, Dices, Map as MapIcon, BookOpen, Lock, RotateCcw, ChevronUp, ChevronDown, Zap, Link2, Share, Delete, ArrowRight, Palette } from "lucide-preact";
 import { themePref } from "./lib/theme.js";
@@ -165,6 +166,8 @@ function Header() {
     : !b.online ? ["bg-warn", "Waiting for Foundry: log in as GM with the module on"] : ["bg-ok", s.world?.title ?? b.world ?? "Connected"];
   const p = rollPrefs.value;
   const [statusOpen, setStatusOpen] = useState(false);
+  // "?" (or another part of the app) asks for Status: open it, at the help section if asked.
+  useEffect(() => { if (statusRequest.value) setStatusOpen(statusRequest.value); }, [statusRequest.value]);
   activityTick.value;
   // A small marker on the dot: taps waiting, or something went wrong in the last 10 minutes.
   const attention = queued.value > 0 || activity.entries.some((x) => (x.kind === "error" || x.kind === "app") && Date.now() - x.at < 10 * 60_000 && x.code !== "BRIDGE_OFFLINE");
@@ -173,7 +176,7 @@ function Header() {
   return (
     <>
     {/* Outside the header so it doesn't inherit the header's light text colour. */}
-    {statusOpen && <StatusPanel onClose={() => setStatusOpen(false)} />}
+    {statusOpen && <StatusPanel focus={statusOpen} onClose={() => { setStatusOpen(false); statusRequest.value = null; }} />}
     {lookOpen && <Appearance onClose={() => setLookOpen(false)} />}
     <header class="safe-top bg-ox text-ox-ink">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5 min-h-14">
@@ -209,7 +212,7 @@ function Header() {
           ]}
         />
         <button type="button" onClick={() => setRollPrefs({ sticky: !p.sticky })} aria-pressed={p.sticky}
-          class={`press inline-flex items-center gap-1.5 rounded min-h-10 px-2.5 text-sm font-semibold border ${p.sticky ? "bg-ox-ink text-ox border-ox-ink" : "border-ox-ink/35 text-ox-ink/85"}`}
+          class={`press inline-flex items-center gap-1.5 rounded min-h-11 px-2.5 text-sm font-semibold border ${p.sticky ? "bg-ox-ink text-ox border-ox-ink" : "border-ox-ink/35 text-ox-ink/85"}`}
           title={p.sticky ? "Adv./Disadv. stays on after each roll" : "Adv./Disadv. goes back to Normal after each roll"}>
           {p.sticky ? <Lock size={15} aria-hidden="true" /> : <RotateCcw size={15} aria-hidden="true" />}{p.sticky ? "Keep" : "Once"}
         </button>
@@ -319,11 +322,11 @@ function FoundryHotbar({ macros, page, turn }) {
       {slots.map((slot) => {
         const m = bySlot.get(slot);
         const key = slot % 10;
-        if (!m) return <div key={slot} class="shrink-0 w-20 h-14 rounded border border-dashed border-rule num text-xs text-ink-3 p-1">{key}</div>;
+        if (!m) return <div key={slot} class="shrink-0 w-20 h-14 rounded bg-leaf-2 num text-xs text-ink-3 p-1">{key}</div>;
         return (
           <button type="button" key={slot} title={m.name} onClick={() => act("macro.execute", { id: m.id }, { success: m.name })}
             class="press relative shrink-0 w-20 h-14 rounded border border-rule-strong bg-leaf-2 overflow-hidden flex flex-col items-center justify-end">
-            <Img src={m.img} size={56} class="absolute inset-0 w-full h-full object-cover opacity-35" />
+            <Img blank src={m.img} size={56} class="absolute inset-0 w-full h-full object-cover opacity-35" />
             <span class="absolute top-0.5 left-1 num text-xs text-ink-2">{key}</span>
             <span class="relative text-xs leading-tight font-semibold px-1 pb-1 line-clamp-2 text-center">{m.name}</span>
           </button>

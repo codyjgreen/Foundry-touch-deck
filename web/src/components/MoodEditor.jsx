@@ -231,7 +231,7 @@ export function MoodEditor({ mood, isNew, onSave, onDelete, onClose }) {
         </Part>
 
         <div class="flex flex-wrap gap-2 border-t border-rule pt-4">
-          <Btn tone="amber" size="lg" onClick={save}><Check size={18} aria-hidden="true" />Save mood</Btn>
+          <Btn tone="red" size="lg" onClick={save}><Check size={18} aria-hidden="true" />Save mood</Btn>
           <Btn size="lg" onClick={tryIt}><Play size={16} aria-hidden="true" />Try it</Btn>
           <div class="flex-1" />
           {!isNew && <HoldButton class="min-h-11" onConfirm={onDelete}>Hold: delete mood</HoldButton>}

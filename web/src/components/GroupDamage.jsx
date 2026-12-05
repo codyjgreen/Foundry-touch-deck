@@ -204,7 +204,7 @@ function GroupDamageDrawer({ g }) {
           </div>
           <div class="p-3 flex flex-wrap gap-2 border-t border-rule">
             {result.undoId && <Btn disabled={!!busy} onClick={() => undo(result.partly)}><Undo2 size={16} aria-hidden="true" />{result.partly ? "Undo anyway" : "Undo"}</Btn>}
-            <Btn tone="amber" onClick={close}>Done</Btn>
+            <Btn tone="red" onClick={close}>Done</Btn>
           </div>
         </section>
       )}

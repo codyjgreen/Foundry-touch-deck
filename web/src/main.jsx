@@ -6,6 +6,7 @@ import { applyTheme } from "./lib/theme.js";
 import { startSceneFollow } from "./lib/sceneFollow.js";
 import { startLook } from "./lib/look.js";
 import { startScreens } from "./premium/screens.js";
+import { startShortcuts } from "./lib/shortcuts.js";
 
 applyTheme();
 
@@ -17,6 +18,7 @@ activity.push("info", `Deck opened (${navigator.userAgent.match(/(iPad|iPhone|An
 startScreens();
 start();
 startLook();
+startShortcuts();
 // Linked pages open by themselves when their scene comes up (never switches tabs).
 startSceneFollow({ state, deck, deckPage, setDeckPage, editing: deckEditing, follow });
 render(<App />, document.getElementById("app"));

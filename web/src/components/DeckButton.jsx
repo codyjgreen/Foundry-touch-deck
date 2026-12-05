@@ -88,7 +88,7 @@ export function DeckButton({ button: b, compact, editing, onEdit }) {
       aria-label={`${b.label}${on ? `, ${live.tag ?? "on"}` : live.on === false ? `, ${live.sub ?? "off"}` : ""}${hold ? ", hold to confirm" : ""}`}
       class={`press relative overflow-hidden rounded border ${cls} ${frame} ${dim} flex flex-col items-center justify-center text-center font-semibold select-none
         ${compact ? "min-w-24 h-14 px-2 text-sm shrink-0" : "w-full aspect-square p-2 text-[15px]"}
-        ${editing ? "outline-2 outline-dashed outline-offset-2 outline-brass" : ""} ${live.missing ? "border-dashed opacity-70" : ""}`}
+        ${editing ? "outline-2 outline-solid outline-offset-2 outline-brass-text" : ""} ${live.missing ? "border-dashed opacity-70" : ""}`}
     >
       {isImg ? (
         <img src={thumb(icon, compact ? 28 : 96)} alt="" decoding="async"

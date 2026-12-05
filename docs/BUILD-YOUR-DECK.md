@@ -76,7 +76,7 @@ A new deck shows a **Set up your deck** box on the Deck tab. Tap **Suggest pages
 
 Untick what you don't want, tap **Next**, rename pages if you like, then **Make N pages**. Nothing you already have is replaced, and one **Undo** takes all the new pages back. Pages you already have show **Have it** and start unticked. **Dismiss** hides the box for good.
 
-You can run it again any time: **Edit deck > Add suggested pages**.
+You can run it again any time: **Edit deck > Add pages ▾ > Suggested pages**.
 
 ### The hands-on way
 
@@ -728,7 +728,7 @@ Made a mistake? Tap **Undo**.
 
 ### Starter layouts
 
-**Edit deck > Layouts…** lists ready-made layouts, your world's system first. Pick one, then choose **Add pages** or **Replace deck** (Undo takes it back). The same files are here to download or share:
+**Edit deck > Add pages ▾ > Ready-made layouts** lists ready-made layouts, your world's system first. Pick one, then choose **Add pages** or **Replace deck** (Undo takes it back). The same files are here to download or share:
 
 - [`examples/starter-any-system.json`](examples/starter-any-system.json): a **Combat** page (start, add, initiative, turns, Prone, clear targets, pause) and a **Table** page (GM dice, darkness, lights, stop audio). Works in any system.
 - [`examples/starter-table.json`](examples/starter-table.json): **Table tools**: time steps, rests, Reveal & fight, bring players here, Look here, daylight and night. Any system.

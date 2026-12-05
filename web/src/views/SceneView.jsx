@@ -126,7 +126,7 @@ function Lights() {
           </div>
         </Section>
         <Section title="Light groups" right={<>
-          <Btn size="sm" tone="amber" onClick={() => actNow("light.all", { on: true })}>All on</Btn>
+          <Btn size="sm" onClick={() => actNow("light.all", { on: true })}>All on</Btn>
           <HoldButton tone="slate" onConfirm={() => actNow("light.all", { on: false })}>Hold: all off</HoldButton>
         </>}>
           <GroupGrid groups={s.lightGroups.filter((g) => g.kind !== "area")}
@@ -149,7 +149,7 @@ function GroupGrid({ groups, empty }) {
     <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 xl:grid-cols-3 gap-1.5">
       {groups.map((g) => (
         <button type="button" key={g.kind + g.name} aria-pressed={g.on === true} onClick={() => actNow("light.group", { group: g.name, kind: g.kind, on: "toggle" })}
-          class={`press rounded border px-3 py-2 min-h-14 text-left ${g.on === true ? "border-brass bg-brass-soft" : g.on === "mixed" ? "border-brass/60 border-dashed bg-leaf-2" : "border-rule-strong bg-leaf-2"}`}>
+          class={`press rounded border px-3 py-2 min-h-14 text-left ${g.on === true ? "border-brass bg-brass-soft" : g.on === "mixed" ? "border-brass-text bg-leaf-2" : "border-rule-strong bg-leaf-2"}`}>
           <span class="flex items-center gap-1.5 font-semibold leading-tight">
             {g.on ? <Lightbulb size={16} class="text-brass-text shrink-0" aria-hidden="true" /> : <LightbulbOff size={16} class="text-ink-3 shrink-0" aria-hidden="true" />}
             <span class="line-clamp-2">{g.name}</span>
@@ -276,7 +276,7 @@ function Triggers() {
             {s.tiles.map((t) => (
               <button type="button" key={t.id} onClick={() => act("tile.trigger", { tileId: t.id }, { success: `Triggered ${t.label}` })}
                 class={`press rounded border p-2 flex items-center gap-2.5 text-left min-h-16 ${t.active ? "border-ox bg-ox-soft" : "border-rule bg-leaf-2 opacity-70"}`}>
-                <Img src={t.img} size={40} class="w-10 h-10 rounded shrink-0" />
+                <Img name={t.name} src={t.img} size={40} class="w-10 h-10 rounded shrink-0" />
                 <span class="min-w-0">
                   <span class="flex items-center gap-1 font-semibold line-clamp-2"><Zap size={15} class="shrink-0 text-ox-hi" aria-hidden="true" />{t.label}</span>
                   <span class="block text-sm text-ink-2">{t.active ? "Tap to trigger" : "Inactive"}</span>
@@ -300,7 +300,7 @@ function Triggers() {
                   {r.behaviors.map((b) => (
                     <button type="button" key={b.id} aria-pressed={!b.disabled}
                       onClick={() => actNow("region.behavior", { regionId: r.id, behaviorId: b.id, disabled: "toggle" })}
-                      class={`press inline-flex items-center gap-2 rounded border min-h-11 px-3 text-sm font-semibold ${b.disabled ? "border-rule-strong border-dashed text-ink-2" : "border-ok-fill bg-ok-soft"}`}>
+                      class={`press inline-flex items-center gap-2 rounded border min-h-11 px-3 text-sm font-semibold ${b.disabled ? "border-rule-strong text-ink-2" : "border-ok-fill bg-ok-soft"}`}>
                       <span class={`cap text-xs rounded-[3px] px-1.5 ${b.disabled ? "bg-leaf-3 text-ink-2" : "bg-ok-fill text-white"}`}>{b.disabled ? "Off" : "On"}</span>
                       {b.name} <span class="text-ink-3 font-normal">{b.type}</span>
                     </button>
@@ -379,7 +379,7 @@ function Scenes() {
                 <Btn size="sm" class="flex-1" disabled={opening === sc.id} aria-busy={opening === sc.id} onClick={() => view(sc)}>
                   {opening === sc.id ? <><RefreshCw size={16} class="animate-spin motion-reduce:animate-none" aria-hidden="true" />Opening…</> : <><Eye size={16} aria-hidden="true" />View</>}
                 </Btn>
-                {!sc.active && <HoldButton tone="amber" class="flex-1" onConfirm={() => act("scene.activate", { sceneId: sc.id }, { success: `Activated ${sc.name}` })}>Hold: activate</HoldButton>}
+                {!sc.active && <HoldButton class="flex-1" onConfirm={() => act("scene.activate", { sceneId: sc.id }, { success: `Activated ${sc.name}` })}>Hold: activate</HoldButton>}
               </div>
               {s.capabilities?.transitions && <Btn size="sm" class="w-full mt-1.5" onClick={() => setCard(sc)}>Title card…</Btn>}
             </div>

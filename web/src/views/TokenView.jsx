@@ -34,7 +34,7 @@ export function TokenView() {
               return (
                 <button type="button" key={x.tokenId} role="tab" aria-selected={on} onClick={() => setFocusId(x.tokenId)}
                   class={`press flex items-center gap-2 shrink-0 rounded border pr-3 min-h-11 ${on ? "bg-ink text-leaf border-ink" : "bg-leaf border-rule text-ink-2"}`}>
-                  <Img src={x.img} size={40} class="w-10 h-10 rounded-l-[3px]" /> <span class="font-semibold">{x.name}</span>
+                  <Img name={x.name} src={x.img} size={40} class="w-10 h-10 rounded-l-[3px]" /> <span class="font-semibold">{x.name}</span>
                 </button>
               );
             })}
@@ -151,7 +151,7 @@ function QuickChip({ t, name, mode }) {
       aria-label={`${name} ${t.n}${t.hp ? `, ${t.hp[0]} of ${t.hp[1]} HP` : ""}${band === "down" ? ", down" : ""}${targeted ? ", targeted" : ""}${t.hidden ? ", hidden" : ""}`}
       class={`press relative w-12 h-12 rounded border num text-xl select-none overflow-hidden flex items-center justify-center
         ${targeted ? "bg-ox text-ox-ink border-ox" : selected && mode !== "target" ? "bg-ink text-leaf border-ink" : "bg-leaf border-rule-strong"}
-        ${band === "down" ? "opacity-50 line-through" : ""} ${t.hidden ? "border-dashed text-ink-2" : ""} ${holding ? "brightness-90" : ""}`}>
+        ${band === "down" ? "opacity-50 line-through" : ""} ${t.hidden ? "text-ink-2" : ""} ${holding ? "brightness-90" : ""}`}>
       {t.n}
       {t.hidden && <EyeOff size={11} class="absolute top-0.5 right-0.5 opacity-80" aria-hidden="true" />}
       {band && <span class={`absolute inset-x-0 bottom-0 h-1.5 ${BAND[band]}`} style={{ width: `${Math.max(0, Math.min(1, t.hp[0] / t.hp[1])) * 100}%` }} aria-hidden="true" />}
@@ -169,7 +169,7 @@ function PickerRow({ x }) {
   return (
     <div class={`flex items-stretch border-b border-r border-rule min-h-16 ${targeted ? "bg-ox-soft" : ""}`}>
       <button type="button" {...handlers} class={`press flex-1 min-w-0 flex items-center gap-3 px-3 py-2 text-left select-none ${holding ? "bg-leaf-3" : ""}`}>
-        <Img src={x.img} size={44} class="w-11 h-11 rounded shrink-0" />
+        <Img name={x.name} src={x.img} size={44} class="w-11 h-11 rounded shrink-0" />
         <span class="min-w-0 flex-1">
           <span class="block font-semibold truncate">{x.label}</span>
           <span class="block text-sm text-ink-2">{x.hidden ? "Hidden · " : ""}{DISPO[x.disposition] ?? ""}{x.hp ? ` · ${x.hp[0]}/${x.hp[1]} HP` : ""}</span>
@@ -203,7 +203,7 @@ function TargetsLeaf({ selfId }) {
           return (
             <button type="button" key={x.id} onClick={() => actNow("token.target", { tokenId: x.id, on: !on })} aria-pressed={on}
               class={`press w-full flex items-center gap-3 px-3 py-2 min-h-14 text-left ${on ? "bg-ox-soft" : ""}`}>
-              <Img src={x.img} size={36} class="w-9 h-9 rounded shrink-0" />
+              <Img name={x.name} src={x.img} size={36} class="w-9 h-9 rounded shrink-0" />
               <span class="flex-1 min-w-0">
                 <span class="block font-semibold truncate">{x.name}</span>
                 <HpBar hp={x.hp} />
@@ -378,7 +378,7 @@ function TokenPanel({ t }) {
     <div>
       <Section title="Selected token" note={t.subtitle} pad={false}>
         <div class="flex gap-4 items-start p-4">
-          <Img src={t.img} size={104} class="w-[6.5rem] h-[6.5rem] rounded border border-rule shrink-0" />
+          <Img name={t.name} src={t.img} size={104} class="w-[6.5rem] h-[6.5rem] rounded border border-rule shrink-0" />
           <div class="flex-1 min-w-0">
             <div class="flex items-center gap-2 flex-wrap">
               <h2 class="cap text-[clamp(1.75rem,6vw,2.5rem)] leading-none [overflow-wrap:anywhere] line-clamp-2">{t.name}</h2>
@@ -424,7 +424,7 @@ function TokenPanel({ t }) {
             {t.attacks.map((a) => (
               <div key={a.id} class="flex items-center gap-2 pl-3 pr-2 py-2 min-h-16">
                 <button type="button" onClick={() => openInfo(a)} class="press flex-1 min-w-0 flex items-center gap-3 text-left" aria-label={`${a.label}: what does this do?`}>
-                  <Img src={a.img} size={40} class="w-10 h-10 rounded shrink-0" />
+                  <Img name={a.name} src={a.img} size={40} class="w-10 h-10 rounded shrink-0" />
                   <span class="flex-1 min-w-0">
                     <span class="flex items-center gap-1.5 font-semibold text-[17px] leading-tight"><span class="truncate">{a.label}</span><Info size={15} class="text-ink-3 shrink-0" aria-hidden="true" /></span>
                     {a.detail && <span class="block text-sm text-ink-2 leading-snug line-clamp-2">{a.detail}</span>}
@@ -443,12 +443,14 @@ function TokenPanel({ t }) {
 
       {!pile && (t.checks?.abilities?.length > 0 || t.checks?.saves?.length > 0) && (
         <Section title={t.checks?.abilities?.length ? "Abilities" : "Saving throws"} note={t.checks?.abilities?.length ? "Check or save" : null} pad={false}>
-          <div class="grid grid-cols-3 sm:grid-cols-6">
-            {(t.checks.abilities?.length ? t.checks.abilities : t.checks.saves).map((c, i) => {
+          {/* As many columns as there are abilities (max 6; 3 on a phone), with hairline rules between cells. */}
+          <div class="grid gap-px bg-rule grid-cols-[repeat(min(var(--n),3),minmax(0,1fr))] sm:grid-cols-[repeat(var(--n),minmax(0,1fr))]"
+            style={{ "--n": Math.min(6, (t.checks.abilities?.length ? t.checks.abilities : t.checks.saves).length) }}>
+            {(t.checks.abilities?.length ? t.checks.abilities : t.checks.saves).map((c) => {
               const save = t.checks.saves?.find((x) => x.key === c.key);
               const hasCheck = !!t.checks.abilities?.length;
               return (
-                <div key={c.key} class={`flex flex-col border-rule ${i % 6 ? "sm:border-l" : ""} ${i % 3 ? "border-l" : ""} ${i >= 3 ? "border-t sm:border-t-0" : ""}`}>
+                <div key={c.key} class="flex flex-col bg-leaf">
                   <div class="cap text-sm text-ink-2 text-center pt-1.5">{c.label}</div>
                   {hasCheck && (
                     <button type="button" onClick={() => roll("ability", c.key, `${c.label} check`)} class="press flex items-center justify-between px-3 min-h-12">
@@ -474,8 +476,8 @@ function TokenPanel({ t }) {
         </Section>
       )}
       {!pile && t.checks?.skills?.length > 0 && (
-        <Section title="Skills" pad={false} right={<input class="inp !min-h-9 !py-1 !w-40 !text-sm" placeholder="Filter skills" aria-label="Filter skills" value={skillFilter} onInput={(e) => setSkillFilter(e.currentTarget.value)} />}>
-          <div class="grid grid-cols-2 sm:grid-cols-3 2xl:grid-cols-4">
+        <Section title="Skills" pad={false} right={<input class="inp !min-h-11 !py-1 !w-40 !text-sm" placeholder="Filter skills" aria-label="Filter skills" value={skillFilter} onInput={(e) => setSkillFilter(e.currentTarget.value)} />}>
+          <div class="grid grid-cols-[repeat(auto-fill,minmax(10.5rem,1fr))]">
             {skills.map((c) => (
               <button type="button" key={c.key} onClick={() => roll("skill", c.key, c.label)} class="press flex items-center justify-between gap-2 px-3 min-h-12 border-b border-r border-rule text-left">
                 <span class="truncate">{c.label}</span><span class="num text-xl">{c.modLabel ?? fmt(c.mod)}</span>
@@ -562,7 +564,7 @@ function ConditionsLeaf({ t }) {
         {[...active.map((st) => [st, true]), ...common.map((st) => [st, false])].map(([st, on], i) => (
           <button type="button" key={st.id} onClick={() => toggle(st, !on)} aria-pressed={on}
             class={`press flex items-center gap-2 px-3 min-h-12 text-left border-b border-rule ${i % 2 ? "border-l" : ""} ${on ? "bg-brass-soft" : ""}`}>
-            <Img src={st.img} size={24} class="w-6 h-6 shrink-0" />
+            <Img name={st.name} src={st.img} size={24} class="w-6 h-6 shrink-0" />
             <span class="flex-1 min-w-0 truncate font-semibold">{st.name}</span>
             {on && <span class="cap text-xs bg-brass text-brass-ink rounded-[3px] px-1.5">On</span>}
           </button>
@@ -621,7 +623,7 @@ function ItemInfo({ info, tokenId, onPart, onResult }) {
   return (
     <div>
       <div class="flex gap-3 items-center mb-3">
-        <Img src={info.img} size={64} class="w-16 h-16 rounded border border-rule shrink-0" />
+        <Img name={info.name} src={info.img} size={64} class="w-16 h-16 rounded border border-rule shrink-0" />
         <div class="cap text-2xl leading-tight">{info.name}</div>
       </div>
       {info.facts?.length > 0 && (
@@ -655,7 +657,7 @@ export function Statblock({ sb, tokenId }) {
   return (
     <div>
       <div class="flex gap-4 mb-4 items-center">
-        <Img src={sb.img} size={96} class="w-24 h-24 rounded border border-rule" />
+        <Img name={sb.name} src={sb.img} size={96} class="w-24 h-24 rounded border border-rule" />
         <div>
           <div class="cap text-3xl leading-none">{sb.name}</div>
           {sb.subtitle && <div class="text-ink-2 mt-1">{sb.subtitle}</div>}
@@ -731,7 +733,7 @@ function ConditionsPicker({ focus }) {
           return (
             <button type="button" key={st.id} onClick={() => set(st)} aria-pressed={on}
               class={`press flex items-center gap-2 rounded border px-2 text-left min-h-12 ${on ? "border-brass bg-brass-soft" : "border-rule bg-leaf-2"}`}>
-              <Img src={st.img} size={28} class="w-7 h-7 shrink-0" />
+              <Img name={st.name} src={st.img} size={28} class="w-7 h-7 shrink-0" />
               <span class="flex-1 text-[15px] font-semibold leading-tight line-clamp-2">{st.name}</span>
               {on && <span class="cap text-xs bg-brass text-brass-ink rounded-[3px] px-1.5">On</span>}
             </button>
@@ -866,7 +868,7 @@ function CombatantButton({ x, now, next }) {
   return (
     <button type="button" {...handlers} aria-current={now ? "true" : undefined}
       class={`press flex-1 min-w-0 flex items-center gap-2.5 pl-2 py-2 min-h-14 text-left select-none ${x.defeated ? "opacity-45" : ""} ${holding ? "bg-black/10" : ""}`}>
-      <Img src={x.img} size={36} class="w-9 h-9 rounded shrink-0" />
+      <Img name={x.name} src={x.img} size={36} class="w-9 h-9 rounded shrink-0" />
       <span class="flex-1 min-w-0">
         <span class={`flex items-center gap-1.5 font-semibold ${x.defeated ? "line-through" : ""}`}>
           <span class="truncate">{x.name}</span>

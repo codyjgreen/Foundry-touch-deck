@@ -26,7 +26,7 @@ If you also have macros on your Foundry hotbar, a **Macros** button sits at the 
 
 Your own pages of keys. Page tabs run along the top. Each key has an icon, a colour and an action: start combat, set darkness, play a playlist, roll a table, run a macro, and many more.
 
-- A new deck shows a **Set up your deck** box. Tap **Suggest pages** and the deck looks at your world and offers ready-made pages (combat, music, macros, this scene, party checks, weather, effects, tables, moods). You tick the ones you want and rename them. You can run it again later from **Edit deck > Add suggested pages**.
+- A new deck shows a **Set up your deck** box. Tap **Set up the deck** and the deck looks at your world and offers ready-made pages (combat, music, macros, this scene, party checks, weather, effects, tables, moods). You tick the ones you want and rename them. You can run it again later from **Edit deck > Add pages ▾ > Suggested pages**.
 - Many keys are **live**: a music key lights up while it plays, a Next turn key shows whose turn is next, a Pause key shows PAUSED.
 - Keys that are easy to regret (End combat, Stop all audio, activating a scene) need a **press and hold**. A quick tap only says "Hold to confirm".
 - The **All macros** page, always the last tab, lists every macro in your world with a search box. One tap runs it. No setup needed.
@@ -102,7 +102,7 @@ Every door and light shows up even if you never named them. Map notes and light 
 
 ## The status page
 
-Tap the connection dot in the header. The **Status** page shows:
+Tap the connection dot in the header. Anything that needs you comes first, under **Needs attention**: version mismatches, taps waiting to send, recent failures and keys that can't find their target. Then the **Status** page shows:
 
 - whether the deck reaches the relay, and the relay reaches Foundry, with the delay;
 - the deck, relay and module versions, with a note when they don't match (update the one that's behind; see [Updating](Updating.md));
@@ -122,6 +122,21 @@ Give each screen a name, such as "GM iPad", "Laptop" or "Player TV", so you can 
 Two tabs in one browser start with the same name, but each tab keeps its own name once you rename it.
 
 If the Wi-Fi drops for a moment, taps that change the game are held for up to 30 seconds and sent when Foundry is back.
+
+## Help and keyboard shortcuts
+
+**Status → How the deck works** explains every key state, the roll band, and the Token and Party controls. On a laptop, press **?** to open it.
+
+| Key | Does |
+|---|---|
+| 1 – 6 | Switch tabs: Deck, Token, Party, Rolls, Scene, Journals |
+| N | Next turn (Shift+N: previous turn), when combat has started |
+| A / D | Advantage / Disadvantage on the next roll (press again for Normal) |
+| W | Who sees rolls: Public → GM → Blind → Self |
+| ? | Open the help |
+| Esc | Close a panel |
+
+Shortcuts are paused while you type in a box, edit the deck, or have a panel open.
 
 ## Supported game systems
 

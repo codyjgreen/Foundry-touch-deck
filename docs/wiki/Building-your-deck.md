@@ -11,7 +11,7 @@ Start small. Add keys as you notice yourself reaching for Foundry during a sessi
 3. The deck lists pages it can build from your world, each with a reason ("8 playlists with tracks", "FXMaster is active"). Untick what you don't want and tap **Next**.
 4. Rename pages if you like, then tap **Make N pages**.
 
-Nothing you already have is replaced, and one **Undo** takes all the new pages back. **Dismiss** hides the box for good. To run it again later, tap **Edit deck**, then **Add suggested pages**.
+Nothing you already have is replaced, and one **Undo** takes all the new pages back. **Dismiss** hides the box for good. To run it again later, tap **Edit deck**, then **Add pages ▾ > Suggested pages**.
 
 More: [Quick start: suggested pages](https://github.com/codyjgreen/Foundry-touch-deck/blob/main/docs/BUILD-YOUR-DECK.md#the-fast-way-suggested-pages-1-minute).
 
@@ -28,9 +28,9 @@ More: [Quick start: the hands-on way](https://github.com/codyjgreen/Foundry-touc
 
 ## Handy shortcuts
 
-- **Page from this scene** (in **Edit deck**) builds a page of live keys for the scene you're viewing: lights on and off, darkness levels, light groups, map-note areas, playlists, and the combatants. **Rebuild from this scene** refreshes it after you change the map. See [Page from this scene](https://github.com/codyjgreen/Foundry-touch-deck/blob/main/docs/BUILD-YOUR-DECK.md#page-from-this-scene).
-- **Copy Foundry hotbar** turns the macros on your Foundry hotbar into a deck page.
-- **Layouts…** adds ready-made pages: any system, table tools, D&D 5e and PF2e. See [Starter layouts](https://github.com/codyjgreen/Foundry-touch-deck/blob/main/docs/BUILD-YOUR-DECK.md#starter-layouts).
+- **Page from this scene** (in **Edit deck > Add pages ▾**) builds a page of live keys for the scene you're viewing: lights on and off, darkness levels, light groups, map-note areas, playlists, and the combatants. **Rebuild from this scene** refreshes it after you change the map. See [Page from this scene](https://github.com/codyjgreen/Foundry-touch-deck/blob/main/docs/BUILD-YOUR-DECK.md#page-from-this-scene).
+- **Copy Foundry hotbar** (in **Add pages ▾**) turns the macros on your Foundry hotbar into a deck page.
+- **Ready-made layouts** (in **Add pages ▾**) adds pages: any system, table tools, D&D 5e and PF2e. See [Starter layouts](https://github.com/codyjgreen/Foundry-touch-deck/blob/main/docs/BUILD-YOUR-DECK.md#starter-layouts).
 - The **Key** button in **Scene > Effects** (Sequencer) adds an effect key to the page you choose.
 - **Make key** on a mood card (in **Scene > Moods**) adds a mood key.
 - Any Foundry macro can be a key. The **All macros** page lists them all with no setup. See [Macros](https://github.com/codyjgreen/Foundry-touch-deck/blob/main/docs/BUILD-YOUR-DECK.md#6-macros).
@@ -68,7 +68,7 @@ See [Set up your scenes](https://github.com/codyjgreen/Foundry-touch-deck/blob/m
 
 ## Back up and share
 
-In **Edit deck**, **Export layout** downloads your whole deck (pages, pinned hotbar and moods) as a file. **Import layout** brings one back, either adding its pages or replacing your deck. Do an export before big changes. See [Back up and share your layout](https://github.com/codyjgreen/Foundry-touch-deck/blob/main/docs/BUILD-YOUR-DECK.md#11-back-up-and-share-your-layout).
+In **Edit deck > Layout file ▾**, **Export layout** downloads your whole deck (pages, pinned hotbar and moods) as a file. **Import layout** brings one back, either adding its pages or replacing your deck (hold **Hold: replace deck** to confirm). Do an export before big changes. See [Back up and share your layout](https://github.com/codyjgreen/Foundry-touch-deck/blob/main/docs/BUILD-YOUR-DECK.md#11-back-up-and-share-your-layout).
 
 ## Ideas
 

@@ -49,7 +49,7 @@ Tap the **world name** in the header to open the **Status** page. It shows each 
 
 ## 4b. Let the setup wizard build your first pages
 
-The first time the deck connects to Foundry with an empty deck, the **setup wizard** opens by itself (later, it's under **Deck > Edit deck > Add suggested pages**). It has four short steps:
+The first time the deck connects to Foundry with an empty deck, the **setup wizard** opens by itself (later, it's under **Deck > Edit deck > Add pages ▾ > Suggested pages**). It has four short steps:
 
 1. **Your world**: what it found (scenes, playlists, macros, tables) and which optional modules are active, with what each one adds. It also lists popular modules that would add more, like FXMaster for weather or JB2A for spell effects.
 2. **Party**: tick who's in the party. Party rolls, rests and the Party tab use this, on every scene.

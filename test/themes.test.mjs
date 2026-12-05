@@ -10,7 +10,7 @@ const PAIRS = [
   ["--ok", "--leaf", 4.5], ["--bad", "--leaf", 4.5], ["--warn", "--leaf", 4.5], ["--magic", "--leaf", 4.5], ["--info", "--leaf", 4.5],
   ["--rule-strong", "--leaf", 3], ["--leaf", "--ink", 4.5], // section bars: leaf text on an ink bar
 ];
-const WHITE_ON = ["--ok-fill", "--bad-fill", "--magic-fill", "--info-fill"];
+const WHITE_ON = ["--ok-fill", "--bad-fill", "--magic-fill", "--info-fill", "--indigo-fill", "--pink-fill"];
 
 for (const pack of PACKS.filter((p) => p.id !== "gm")) {
   for (const mode of ["dark", "light"]) {

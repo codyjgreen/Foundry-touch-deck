@@ -30,17 +30,18 @@ export function PartyView() {
   const online = s.party.filter((p) => p.online).length;
   return (
     <div class="p-3">
-      <div class="flex flex-wrap items-center gap-2 mb-3">
-        <PauseKey />
-        {s.capabilities?.breaktime && <BreakKey />}
-        <TimeStrip />
-      </div>
-
       <Section title="Party" note={s.party.length ? `${s.party.length} character${s.party.length === 1 ? "" : "s"} · ${online} player${online === 1 ? "" : "s"} online` : null} pad={false}>
         {!s.party.length ? (
           <Empty icon={Users} title="No player characters yet">Assign a character to each player in Foundry (Settings → Users → the player → Character) and they appear here.</Empty>
         ) : <Roster party={s.party} onOpen={setFocus} />}
       </Section>
+
+      {/* Session controls sit under the roster: the party is what a GM looks for first. */}
+      <div class="flex flex-wrap items-center gap-2 mb-4" aria-label="Session">
+        <PauseKey />
+        {s.capabilities?.breaktime && <BreakKey />}
+        <TimeStrip />
+      </div>
 
       <div class="grid gap-3 lg:grid-cols-2 items-start">
         <div>
@@ -117,7 +118,7 @@ function RestDrawer({ kind, onClose }) {
                 </div>
               ))}
             </div>
-            <div class="p-3 border-t border-rule"><Btn tone="amber" onClick={onClose}>Done</Btn></div>
+            <div class="p-3 border-t border-rule"><Btn tone="red" onClick={onClose}>Done</Btn></div>
           </section>
         ) : (
           <>
@@ -263,8 +264,12 @@ export function HpBar({ hp, thick }) {
 function Roster({ party, onOpen }) {
   const passLabels = [...new Set(party.flatMap((p) => (p.passives ?? []).map((x) => x.label)))].slice(0, 3);
   const cols = `minmax(14rem,2fr) minmax(9rem,1.2fr) 4rem ${passLabels.map(() => "4.5rem").join(" ")} 4rem minmax(8rem,1.4fr)`;
-  return (
-    <div class="overflow-x-auto">
+  return (<>
+    {/* Phones and small tablets: one card per PC, every number visible without scrolling sideways. */}
+    <div class="ruled md:hidden">
+      {party.map((p) => <RosterCard key={p.id} p={p} passLabels={passLabels} onOpen={() => onOpen(p.id)} />)}
+    </div>
+    <div class="overflow-x-auto max-md:hidden">
       <div class="min-w-[52rem]">
         <div class="grid items-center gap-x-3 px-3 py-1.5 border-b border-rule bg-leaf-2 cap text-sm text-ink-2" style={{ gridTemplateColumns: cols }}>
           <span>Character</span><span>Hit points</span><span class="text-center">AC</span>
@@ -276,26 +281,62 @@ function Roster({ party, onOpen }) {
         </div>
       </div>
     </div>
+  </>);
+}
+
+/** Conditions worth a tag (a Down PC isn't also "Bloodied": the HP already says Down). */
+function statusTags(p) {
+  const down = p.hp && p.hp[0] <= 0;
+  return [
+    p.concentrating && { k: "conc", label: "Concentrating", c: "border-magic text-magic" },
+    p.exhaustion > 0 && { k: "exh", label: `Exhaustion ${p.exhaustion}`, c: "border-warn text-warn" },
+    ...p.conditions.filter((c) => !/concentrat/i.test(c) && !(down && /^bloodied$/i.test(c))).map((c) => ({ k: c, label: c, c: "border-ox bg-ox-soft" })),
+  ].filter(Boolean);
+}
+
+function RosterCard({ p, passLabels, onOpen }) {
+  const down = p.hp && p.hp[0] <= 0;
+  const status = statusTags(p);
+  const cells = [["AC", p.ac], ...passLabels.map((l) => [l, p.passives?.find((x) => x.label === l)?.value]), ["DC", p.dc]];
+  return (
+    <button type="button" onClick={onOpen} class={`press w-full text-left px-3 py-2.5 ${down ? "bg-bad-soft" : ""}`}>
+      <span class="flex items-center gap-3">
+        <span class="relative shrink-0">
+          <Img src={p.img} size={44} class="w-11 h-11 rounded" name={p.name} />
+          <span class={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-leaf ${p.online ? "bg-ok" : "bg-rule-strong"}`} />
+        </span>
+        <span class="flex-1 min-w-0">
+          <span class="flex items-center gap-1.5 font-semibold"><span class="truncate">{p.name}</span>{p.inspiration && <Star size={15} class="text-brass-text shrink-0" fill="currentColor" aria-label="Inspiration" />}</span>
+          <span class="block text-sm text-ink-2 truncate">{[p.player, p.subtitle].filter(Boolean).join(" · ")}{p.online ? "" : " · offline"}</span>
+        </span>
+        {p.hp && <span class="text-right shrink-0"><span class={`num text-2xl leading-none ${down ? "text-bad" : ""}`}>{down ? "Down" : p.hp[0]}</span><span class="text-sm text-ink-2"> / {p.hp[1]}{p.hp[2] ? <span class="text-info"> +{p.hp[2]}</span> : null}</span></span>}
+      </span>
+      {p.hp && <span class="block mt-1.5"><HpBar hp={p.hp} /></span>}
+      <span class="grid mt-2 border border-rule rounded-[3px] divide-x divide-rule" style={{ gridTemplateColumns: `repeat(${cells.length}, minmax(0,1fr))` }}>
+        {cells.map(([l, v]) => (
+          <span key={l} class="text-center py-1">
+            <span class="block cap text-xs text-ink-2">{l}</span>
+            <span class="num text-xl leading-tight">{v ?? "—"}</span>
+          </span>
+        ))}
+      </span>
+      {status.length > 0 && <span class="flex flex-wrap gap-1 mt-2">{status.map((x) => <span key={x.k} class={`text-sm font-semibold border rounded-[3px] px-1.5 ${x.c}`}>{x.label}</span>)}</span>}
+    </button>
   );
 }
 
 function RosterRow({ p, cols, passLabels, onOpen }) {
   const down = p.hp && p.hp[0] <= 0;
-  const status = [
-    p.concentrating && { k: "conc", label: "Concentrating", c: "border-magic text-magic" },
-    p.exhaustion > 0 && { k: "exh", label: `Exhaustion ${p.exhaustion}`, c: "border-warn text-warn" },
-    // A Down PC isn't "Bloodied": the HP column already says Down.
-    ...p.conditions.filter((c) => !/concentrat/i.test(c) && !(down && /^bloodied$/i.test(c))).map((c) => ({ k: c, label: c, c: "border-ox/70 bg-ox-soft" })),
-  ].filter(Boolean);
+  const status = statusTags(p);
   return (
     <button type="button" onClick={onOpen} class={`press w-full grid items-center gap-x-3 px-3 py-2 min-h-16 text-left ${down ? "bg-bad-soft" : ""}`} style={{ gridTemplateColumns: cols }}>
       <span class="flex items-center gap-3 min-w-0">
         <span class="relative shrink-0">
-          <Img src={p.img} size={44} class="w-11 h-11 rounded" />
+          <Img name={p.name} src={p.img} size={44} class="w-11 h-11 rounded" />
           <span title={p.online ? "Player online" : "Player offline"} class={`absolute -bottom-1 -right-1 w-3.5 h-3.5 rounded-full border-2 border-leaf ${p.online ? "bg-ok" : "bg-rule-strong"}`} />
         </span>
         <span class="min-w-0">
-          <span class="flex items-center gap-1.5 font-semibold text-[17px]"><span class="truncate">{p.name}</span>{p.inspiration && <Star size={15} class="text-brass-text shrink-0" fill="currentColor" aria-label="Inspiration" />}</span>
+          <span class="flex items-center gap-1.5 font-semibold text-lg"><span class="truncate">{p.name}</span>{p.inspiration && <Star size={15} class="text-brass-text shrink-0" fill="currentColor" aria-label="Inspiration" />}</span>
           <span class="block text-sm text-ink-2 truncate">{[p.player, p.subtitle].filter(Boolean).join(" · ")}{p.online ? "" : " · offline"}</span>
         </span>
       </span>
@@ -334,7 +375,7 @@ function PcDrawer({ p, onClose }) {
       {sb ? (sb.loading ? <Empty>Loading…</Empty> : <><Btn size="sm" class="mb-3" onClick={() => setSb(null)}><ArrowLeft size={16} aria-hidden="true" />Back</Btn><Statblock sb={sb} tokenId={p.tokenId} /></>) : (
         <div class="flex flex-col gap-4">
           <div class="flex items-center gap-3">
-            <Img src={p.img} size={80} class="w-20 h-20 rounded" />
+            <Img name={p.name} src={p.img} size={80} class="w-20 h-20 rounded" />
             <div class="flex-1 min-w-0">
               <div class="text-ink-2">{p.subtitle}</div>
               {p.hp && <div class="num text-4xl leading-tight">{p.hp[0]} <span class="text-ink-2 text-2xl">/ {p.hp[1]}</span>{p.hp[2] ? <span class="text-info text-2xl"> +{p.hp[2]}</span> : null}</div>}
@@ -447,7 +488,7 @@ function Tables() {
             {shown.map((t) => (
               <button type="button" key={t.id} onClick={() => roll(t)}
                 class="press w-full flex items-center gap-3 px-3 min-h-12 text-left">
-                <Img src={t.img} size={28} class="w-7 h-7 rounded shrink-0" />
+                <Img name={t.name} src={t.img} size={28} class="w-7 h-7 rounded shrink-0" />
                 <span class="flex-1 truncate font-semibold">{t.name}</span>
                 {t.folder && <span class="text-sm text-ink-3 truncate max-w-32">{t.folder}</span>}
                 <Dices size={18} class="text-ink-3" aria-hidden="true" />

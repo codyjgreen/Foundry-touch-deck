@@ -84,7 +84,7 @@ export function MoodsView() {
             </fieldset>
             <p class="text-sm text-ink-2">Anything you leave unticked is left alone when the mood is applied.</p>
             <div class="flex gap-2">
-              <Btn tone="amber" onClick={capture}><Check size={16} aria-hidden="true" />Save mood</Btn>
+              <Btn tone="red" onClick={capture}><Check size={16} aria-hidden="true" />Save mood</Btn>
               <Btn onClick={() => setCapturing(null)}><X size={16} aria-hidden="true" />Cancel</Btn>
             </div>
           </div>
@@ -107,7 +107,7 @@ function MoodCard({ mood, onEdit, onKey }) {
   const Glyph = iconFor(mood.icon);
   const face = COLORS[mood.color] ?? COLORS.slate;
   return (
-    <div class={`rounded border flex flex-col ${match === true ? "border-brass ring-2 ring-brass" : match === "mixed" ? "border-brass/60 border-dashed" : "border-rule-strong"} bg-leaf-2`}>
+    <div class={`rounded border flex flex-col ${match === true ? "border-brass ring-2 ring-brass" : match === "mixed" ? "border-brass-text" : "border-rule-strong"} bg-leaf-2`}>
       <button type="button" class="press flex items-start gap-3 p-3 text-left flex-1" onClick={() => runButton({ label: mood.name, action: "mood.apply", params: { moodId: mood.id } })}
         aria-label={`Apply ${mood.name}${match === true ? ", active now" : ""}`}>
         <span class={`w-12 h-12 rounded border grid place-items-center shrink-0 ${face}`} aria-hidden="true">

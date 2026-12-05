@@ -162,7 +162,7 @@ export function SetupWizard({ open, onClose, firstRun = false }) {
               <label key={c.id} class="flex items-center gap-3 px-3 py-2 cursor-pointer min-h-12">
                 <input type="checkbox" class="w-6 h-6 accent-[var(--ox)] shrink-0" checked={partyPick.has(c.id)}
                   onChange={(e) => { const n = new Set(partyPick); if (e.currentTarget.checked) n.add(c.id); else n.delete(c.id); setPartyPick(n); }} />
-                <Img src={c.img} size={36} class="w-9 h-9 rounded-[3px] shrink-0" />
+                <Img name={c.name} src={c.img} size={36} class="w-9 h-9 rounded-[3px] shrink-0" />
                 <span class="flex-1 min-w-0"><span class="font-semibold block truncate">{c.name}</span>
                   <span class="text-sm text-ink-2">{c.player ? `Played by ${c.player}` : c.owned ? "Owned by a player" : "No player assigned"}</span></span>
               </label>

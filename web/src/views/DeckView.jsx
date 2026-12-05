@@ -8,7 +8,7 @@ import {
 import { deck, state, act, toast, deckPage, setDeckPage, deckEditing, follow, setFollow, profile, setProfile, bridge } from "../store.js";
 import { layoutsFor } from "../lib/layouts.js";
 import { DeckButton, HoldButton, runButton } from "../components/DeckButton.jsx";
-import { Btn, Drawer, Empty, Segmented, IconGrid, ColorRow, thumb, useEdgeFade } from "../components/ui.jsx";
+import { Btn, Menu, Drawer, Empty, Segmented, IconGrid, ColorRow, thumb, useEdgeFade } from "../components/ui.jsx";
 import { ActionForm } from "../components/ActionForm.jsx";
 import { SequenceEditor } from "../components/SequenceEditor.jsx";
 import { catalogFor } from "../lib/catalog.js";
@@ -188,20 +188,20 @@ export function DeckView() {
 
   return (
     <div class="p-3">
-      <div class="flex items-end gap-2 border-b-2 border-ink mb-3">
-        <div ref={pagesFade} class="flex items-end gap-1 overflow-x-auto no-scrollbar edge-fade flex-1 min-w-0" role="tablist" aria-label="Deck pages">
+      <div class="flex items-center gap-2 mb-3">
+        <div ref={pagesFade} class="flex items-center gap-0.5 p-0.5 rounded border border-rule-strong bg-leaf-2 overflow-x-auto no-scrollbar edge-fade flex-1 min-w-0" role="tablist" aria-label="Deck pages">
           {pages.map((p) => (
             <button type="button" role="tab" aria-selected={page?.id === p.id} key={p.id} onClick={() => selectPage(p.id)}
-              class={`press shrink-0 rounded-t px-4 min-h-11 cap text-lg inline-flex items-center gap-1.5 ${page?.id === p.id ? "bg-ink text-leaf" : "text-ink-2 hover:bg-leaf-2"}`}>
+              class={`press shrink-0 rounded-[3px] px-3.5 min-h-11 font-semibold whitespace-nowrap inline-flex items-center gap-1.5 ${page?.id === p.id ? "bg-ink text-leaf" : "text-ink-2 hover:bg-leaf-3"}`}>
               {isLinked(p) && <MapPin size={15} aria-hidden="true" />}{p.name}{isLinked(p) && <span class="sr-only">, opens with its scene</span>}
             </button>
           ))}
           <button type="button" role="tab" aria-selected={macrosPage} onClick={() => selectPage("__macros")}
-            class={`press shrink-0 rounded-t px-4 min-h-11 cap text-lg inline-flex items-center gap-1.5 ${macrosPage ? "bg-ink text-leaf" : "text-ink-2 hover:bg-leaf-2"}`}>
+            class={`press shrink-0 rounded-[3px] px-3.5 min-h-11 font-semibold whitespace-nowrap inline-flex items-center gap-1.5 ${macrosPage ? "bg-ink text-leaf" : "text-ink-2 hover:bg-leaf-3"}`}>
             <Zap size={16} aria-hidden="true" />All macros
           </button>
         </div>
-        <div class="flex items-center gap-1.5 pb-1.5 shrink-0">
+        <div class="flex items-center gap-1.5 shrink-0">
           {!editing && profile.value && profiles.some((pr) => pr.id === profile.value) && <span class="text-sm text-ink-2 hidden sm:inline">Profile: {profiles.find((pr) => pr.id === profile.value).name}</span>}
           {editing && history.value.length > 0 && <Btn size="sm" onClick={undo}><Undo2 size={16} aria-hidden="true" />Undo</Btn>}
           <Btn size="sm" tone={editing ? "amber" : "slate"} onClick={() => { setEditing(!editing); setNaming(null); }}>
@@ -215,14 +215,17 @@ export function DeckView() {
           <div class="bar">Edit deck<span class="bar-note">Drag a key by its grip to move it. Tap a key to change it.</span></div>
           <div class="p-2.5 flex flex-wrap items-center gap-2">
             {naming ? <NameInput initial={naming === "rename" ? page?.name : ""} label={naming === "new" ? "New page name" : naming === "profile" ? "Profile name (e.g. iPad, Laptop, Curse of Strahd)" : "Page name"} onDone={saveName} onCancel={() => setNaming(null)} /> : <>
-              <Btn size="sm" onClick={() => setNaming("new")}><Plus size={16} aria-hidden="true" />New page</Btn>
-              <Btn size="sm" onClick={generatePage}><Sparkles size={16} aria-hidden="true" />Page from this scene</Btn>
-              <Btn size="sm" onClick={importHotbar}><Zap size={16} aria-hidden="true" />Copy Foundry hotbar</Btn>
-              <Btn size="sm" onClick={() => setWizard(true)}><WandSparkles size={16} aria-hidden="true" />Add suggested pages</Btn>
-              <Btn size="sm" onClick={() => setLibrary(true)}><LayoutGrid size={16} aria-hidden="true" />Layouts…</Btn>
-              <span class="w-px self-stretch bg-rule mx-1" aria-hidden="true" />
-              <Btn size="sm" onClick={exportLayout}><Download size={16} aria-hidden="true" />Export layout</Btn>
-              <Btn size="sm" onClick={() => fileRef.current?.click()}><Upload size={16} aria-hidden="true" />Import layout</Btn>
+              <Btn size="sm" tone="red" onClick={() => setNaming("new")}><Plus size={16} aria-hidden="true" />New page</Btn>
+              <Menu label="Add pages" icon={WandSparkles} items={[
+                { label: "Page from this scene", icon: Sparkles, note: "Keys for its doors, lights, sounds and tokens", run: generatePage },
+                { label: "Copy Foundry hotbar", icon: Zap, note: "Your macro bar as a page", run: importHotbar },
+                { label: "Suggested pages", icon: WandSparkles, note: "From what's in this world", run: () => setWizard(true) },
+                { label: "Ready-made layouts", icon: LayoutGrid, note: "Combat basics, table tools, system checks", run: () => setLibrary(true) },
+              ]} />
+              <Menu label="Layout file" icon={FileJson} items={[
+                { label: "Export layout", icon: Download, note: "Save every page and mood to a file", run: exportLayout },
+                { label: "Import layout", icon: Upload, note: "Add pages from a file, or replace the deck", run: () => fileRef.current?.click() },
+              ]} />
               <input ref={fileRef} type="file" accept="application/json,.json" class="hidden" onChange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ""; if (f) readImport(f); }} />
             </>}
           </div>
@@ -245,8 +248,8 @@ export function DeckView() {
             <div class="px-3 py-2.5 border-t border-rule bg-brass-soft flex flex-wrap items-center gap-2" role="alert">
               <FileJson size={18} aria-hidden="true" />
               <span class="flex-1 min-w-48">This layout has {importing.pages.length} page{importing.pages.length === 1 ? "" : "s"}{importing.moods?.length ? ` and ${importing.moods.length} mood${importing.moods.length === 1 ? "" : "s"}` : ""}. Add them, or replace your whole deck?</span>
-              <Btn size="sm" tone="amber" onClick={() => applyImport("add")}>Add pages</Btn>
-              <Btn size="sm" tone="red" onClick={() => applyImport("replace")}>Replace deck</Btn>
+              <Btn size="sm" tone="red" onClick={() => applyImport("add")}>Add pages</Btn>
+              <HoldButton tone="slate" onConfirm={() => applyImport("replace")}>Hold: replace deck</HoldButton>
               <Btn size="sm" onClick={() => setImporting(null)}><X size={16} aria-hidden="true" />Cancel</Btn>
             </div>
           )}
@@ -330,7 +333,7 @@ export function DeckView() {
           <div class="bar">Set up your deck</div>
           <div class="p-3 flex flex-wrap items-center gap-3">
             <p class="flex-1 min-w-60">The deck can look at your world and suggest pages: combat, music, macros, this scene, party checks and more. You pick which ones, and nothing you have is replaced.</p>
-            <Btn tone="amber" onClick={() => openWizard(true)}><WandSparkles size={16} aria-hidden="true" />Set up the deck</Btn>
+            <Btn tone="red" onClick={() => openWizard(true)}><WandSparkles size={16} aria-hidden="true" />Set up the deck</Btn>
             <Btn onClick={dismissSetup}><X size={16} aria-hidden="true" />Dismiss</Btn>
           </div>
         </div>
@@ -340,7 +343,7 @@ export function DeckView() {
           <div class="bar">New world: {state.value.world?.title ?? "this world"}</div>
           <div class="p-3 flex flex-wrap items-center gap-3">
             <p class="flex-1 min-w-60">This deck hasn't been set up for this world yet. The wizard checks its modules, lets you choose the party, and suggests pages for it. Your pages stay as they are.</p>
-            <Btn tone="amber" onClick={() => openWizard(true)}><WandSparkles size={16} aria-hidden="true" />Set up for this world</Btn>
+            <Btn tone="red" onClick={() => openWizard(true)}><WandSparkles size={16} aria-hidden="true" />Set up for this world</Btn>
             <Btn onClick={notNow}><X size={16} aria-hidden="true" />Not now</Btn>
           </div>
         </div>
@@ -349,12 +352,15 @@ export function DeckView() {
         <div class="leaf mb-3 px-3 py-2.5 flex flex-wrap items-center gap-2 bg-brass-soft" role="region" aria-label="Link scene pages">
           <MapPin size={18} aria-hidden="true" />
           <span class="flex-1 min-w-48">{oldScenePages.length === 1 ? `“${oldScenePages[0].name}” was` : `${oldScenePages.length} pages were`} made from a scene. Link {oldScenePages.length === 1 ? "it" : "them"} so {oldScenePages.length === 1 ? "it opens" : "each opens"} when you view that scene?</span>
-          <Btn size="sm" tone="amber" onClick={linkOld}><Link2 size={15} aria-hidden="true" />Link {oldScenePages.length === 1 ? "it" : "them"}</Btn>
+          <Btn size="sm" tone="red" onClick={linkOld}><Link2 size={15} aria-hidden="true" />Link {oldScenePages.length === 1 ? "it" : "them"}</Btn>
           <Btn size="sm" onClick={hideLinkOffer}>Not now</Btn>
         </div>
       )}
 
       {macrosPage ? <MacroGrid /> : page ? (
+        <section class="leaf" aria-label={page.name}>
+        <div class="bar">{page.name}<span class="bar-note">{page.buttons.length} key{page.buttons.length === 1 ? "" : "s"}{isLinked(page) ? " · opens with its scene" : ""}</span></div>
+        <div class="p-3">
         <SortableGrid
           editing={editing}
           items={page.buttons}
@@ -364,12 +370,14 @@ export function DeckView() {
           render={(b) => <DeckButton button={b} editing={editing} onEdit={(button) => setEdit({ where: "page", button })} />}
           tail={editing && (
             <button type="button" onClick={() => setEdit({ where: "page", button: { id: uid(), label: "New key", icon: "lucide:sparkles", color: "slate", action: "macro.execute", params: { name: "" }, _new: true } })}
-              class="press aspect-square rounded border-2 border-dashed border-rule-strong text-ink-2 flex flex-col items-center justify-center gap-1 font-semibold">
+              class="press aspect-square rounded border-2 border-rule-strong bg-leaf text-ink-2 flex flex-col items-center justify-center gap-1 font-semibold">
               <Plus size={32} aria-hidden="true" />Add key
             </button>
           )}
           empty={!editing && <Empty icon={LayoutGrid} title="An empty page">Tap “Edit deck”, then “Add key”.</Empty>}
         />
+        </div>
+        </section>
       ) : <Empty>No pages.</Empty>}
 
       {editing && (
@@ -439,7 +447,7 @@ function NameInput({ initial = "", label, onDone, onCancel }) {
     <form class="flex flex-wrap items-center gap-2 flex-1" onSubmit={(e) => { e.preventDefault(); onDone(v); }}>
       <input ref={ref} class="inp !w-72 max-w-full" aria-label={label} placeholder={label} maxLength={40} value={v}
         onInput={(e) => setV(e.currentTarget.value)} onKeyDown={(e) => e.key === "Escape" && onCancel()} />
-      <Btn size="sm" tone="amber" type="submit" disabled={!v.trim()}><Check size={16} aria-hidden="true" />Save</Btn>
+      <Btn size="sm" tone="red" type="submit" disabled={!v.trim()}><Check size={16} aria-hidden="true" />Save</Btn>
       <Btn size="sm" onClick={onCancel}>Cancel</Btn>
     </form>
   );
@@ -604,7 +612,7 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove, on
           {err && <p class="text-bad font-semibold" role="alert">{err}</p>}
 
           <div class="flex flex-wrap gap-2 border-t border-rule pt-4">
-            <Btn tone="amber" size="lg" onClick={() => { if (!params) return setErr("Fix the raw parameters first: they aren't valid JSON."); onSave({ ...b, params }); }}><Check size={18} aria-hidden="true" />Save key</Btn>
+            <Btn tone="red" size="lg" onClick={() => { if (!params) return setErr("Fix the raw parameters first: they aren't valid JSON."); onSave({ ...b, params }); }}><Check size={18} aria-hidden="true" />Save key</Btn>
             {!edit.button._new && <>
               <Btn onClick={() => onDuplicate({ ...b, params: params ?? b.params })}><Copy size={16} aria-hidden="true" />Duplicate</Btn>
               <Btn aria-label="Move earlier" onClick={() => onMove(b, -1)}><ChevronLeft size={18} /></Btn>

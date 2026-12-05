@@ -120,7 +120,7 @@ It can't find what it points at on the scene you're viewing: a token, light grou
 
 ### The Party tab is empty or wrong
 
-Choose the party yourself: **Deck > Edit deck > Add suggested pages > Choose the party…** (or the **Party** step when the setup wizard opens). Your choice is saved in the world and used on every scene. Without a choice, the deck uses the characters assigned to players (**Settings > Users >** the player **> Character**), then player-owned characters, and as a last resort the character tokens on the scene you're viewing. See [Who counts as the party](https://github.com/codyjgreen/Foundry-touch-deck/blob/main/docs/BUILD-YOUR-DECK.md#8-who-counts-as-the-party).
+Choose the party yourself: **Deck > Edit deck > Add pages ▾ > Suggested pages > Choose the party…** (or the **Party** step when the setup wizard opens). Your choice is saved in the world and used on every scene. Without a choice, the deck uses the characters assigned to players (**Settings > Users >** the player **> Character**), then player-owned characters, and as a last resort the character tokens on the scene you're viewing. See [Who counts as the party](https://github.com/codyjgreen/Foundry-touch-deck/blob/main/docs/BUILD-YOUR-DECK.md#8-who-counts-as-the-party).
 
 ### The Scene tab shows the wrong scene
 
