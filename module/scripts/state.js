@@ -3,6 +3,7 @@ import { absUrl, stripHtml } from "./compat.js";
 import { getAdapter } from "./systems/index.js";
 import { capabilities, tagsOf, isActiveTile, hasMatt, convenientEffects, pileStatus, onBreak } from "./integrations.js";
 import { MODULE_ID, PROTOCOL_VERSION } from "./constants.js";
+import { worldTime } from "./time.js";
 
 const DOOR_STATE = { 0: "closed", 1: "open", 2: "locked" };
 
@@ -338,7 +339,7 @@ const BUILDERS = {
   playlists: () => ({
     playlists: game.playlists.contents
       .sort((a, b) => (b.playing - a.playing) || a.name.localeCompare(b.name))
-      .map((p) => ({ id: p.id, name: p.name, playing: p.playing, sounds: p.sounds.contents.map((t) => ({ id: t.id, name: t.name, playing: t.playing })) })),
+      .map((p) => ({ id: p.id, name: p.name, playing: p.playing, sounds: p.sounds.contents.map((t) => ({ id: t.id, name: t.name, playing: t.playing, volume: typeof t.volume === "number" ? Math.round(t.volume * 100) / 100 : null })) })),
   }),
 
   tiles: () => {
@@ -380,6 +381,8 @@ const BUILDERS = {
     gm: {
       paused: !!game.paused,
       onBreak: onBreak(),
+      time: worldTime(),
+      canRest: (() => { try { return getAdapter().canRest(); } catch { return false; } })(),
       tables: game.tables.contents.sort((a, b) => a.name.localeCompare(b.name)).slice(0, 300)
         .map((t) => ({ id: t.id, name: t.name, img: absUrl(t.img), folder: t.folder?.name ?? null })),
     },

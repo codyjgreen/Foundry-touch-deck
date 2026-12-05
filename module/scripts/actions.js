@@ -56,7 +56,7 @@ function combatantOrThrow(combat, id) {
   return c;
 }
 /** Add token documents to a combat, skipping ones already in it. Returns how many were added. */
-async function addCombatants(combat, scene, tokens) {
+export async function addCombatants(combat, scene, tokens) {
   const existing = new Set(combat.combatants.map((c) => c.tokenId));
   const fresh = tokens.filter((t) => !existing.has(t.id));
   if (!fresh.length) return 0;

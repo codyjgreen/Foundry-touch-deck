@@ -128,6 +128,10 @@ export class BaseAdapter {
     await actor.update(upd);
   }
 
+  /** Short or long rest without dialogs. Returns true when it ran. Generic systems can't rest. */
+  async rest() { throw Object.assign(new Error("Rests aren't supported for this game system"), { code: "NOT_SUPPORTED" }); }
+  canRest() { return false; }
+
   /** Apply rolled damage (or healing) to an actor. Generic systems: just the total through adjustHp. */
   async applyDamage(actor, token, { total, multiplier = 1, heal = false }) {
     const n = Math.floor(Math.abs(total) * multiplier);

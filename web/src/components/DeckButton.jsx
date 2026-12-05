@@ -132,7 +132,7 @@ export function HoldButton({ onConfirm, children, class: cls = "", tone = "red" 
         clipPath: holding ? "inset(0 0 0 0)" : "inset(0 100% 0 0)",
         transition: holding ? `clip-path ${HOLD_MS}ms linear` : "none",
       }} />
-      <span class="relative">{children}</span>
+      <span class="relative inline-flex items-center gap-1.5">{children}</span>
     </button>
   );
 }

@@ -31,7 +31,7 @@ These parts read your world directly. There is nothing to build.
 | Where | What you get |
 |---|---|
 | **Token** tab | The token you select in Foundry: HP, AC, saves, skills, attacks, conditions, damage and heal. If nothing is selected, a list of tokens on the scene to pick from. The combat tracker sits next to it. |
-| **Party** tab | Your player characters with HP, AC and passives. Party rolls, roll tables, Pause. |
+| **Party** tab | Your player characters with HP, AC and passives. Party rolls, roll tables, Pause. The world clock with time steps and party rests. **Bring players here** and **Look here**. |
 | **Rolls** tab | Every roll made in Foundry, newest first, plus a dice tray. |
 | **Scene** tab | Moods, doors, lights, darkness, playlists, ambient sounds, scenes. Every door and light on the map is listed even if you never named them. |
 | **Journals** tab | Search and read every journal. Show pages to players. |
@@ -372,6 +372,11 @@ This is the full list from the **What it does** menu. "Selected token" always me
 | **Show a journal to players** | Handouts, maps, a recap. | **Journal name** (exact name of the journal). **Pop it open for players**: Yes or No. It shows the whole journal. |
 | **Activate a scene** | Moving the players to the next map. Needs a hold. | **Scene name** (exact). |
 | **Several actions in order** | One key for a whole routine. See [Keys that do several things](#keys-that-do-several-things-sequence). | The steps. |
+| **Move time on** | Travel, a short break in the story, tracking spell durations. Calendar modules (Seasons & Stars, Simple Calendar Reborn) follow along. | **By**: 1 round, 1 minute, 10 minutes, 1 hour, 8 hours or 1 day. |
+| **Party rest (short or long)** | End-of-fight short rests, camping. Every player character rests with no dialog (D&D 5e). A long rest needs a hold. | **Rest**: Short or Long. **Move time on**: 1 hour or 8 hours too. |
+| **Bring players to the scene I'm viewing** | Pulling everyone onto the map you've just set up, without activating it. Needs a hold. | Nothing. |
+| **Look here** | "Look at this": pings the selected token for everyone. | **Move their view there too**: Yes or No. |
+| **Title card (Scene Transitions)** | A chapter title or "Three days later…" over an image, then optionally a new scene. Needs Scene Transitions. | Pick a scene (or none). **Text on the card**. **Seconds on screen**. |
 
 ### Combat
 
@@ -390,6 +395,8 @@ This is the full list from the **What it does** menu. "Selected token" always me
 **Conditions.** The list holds your system's conditions. With DFReds Convenient Effects it also holds every convenient effect (marked "Convenient Effect"). The key acts on **every selected token**. With Toggle, the first selected token decides: if it doesn't have the condition, all of them get it; if it does, it comes off all of them.
 
 A token key belongs to one token on one scene. On other scenes it shows **Missing**.
+
+**Reveal & fight** (Combat group, needs a hold) is for ambushes. Hide the monsters' tokens in Foundry ahead of time. One press unhides them, adds them to the combat (making one if needed), rolls their initiative and starts the fight. It reveals the selected hidden tokens if any are selected, otherwise every hidden token on the scene that isn't a player character. The key shows how many are hidden ("3 hidden"). The Token tab's initiative panel has the same button whenever hidden monsters are on the scene.
 
 ### Rolls
 
@@ -460,6 +467,9 @@ Light, area, door, tile and region keys work on the scene you are **viewing** in
 | **Weather preset on or off (FXMaster)** | Rain, fog, snow on the scene. Several presets can run at once. | Pick a preset from the list. Needs FXMaster. |
 | **Weather exactly as now (FXMaster)** | A step for sequences and moods: exactly these presets. | **Use what's on now**. Needs FXMaster. |
 | **Clear all weather (FXMaster)** | Stopping every weather effect on the scene. | Nothing. Needs FXMaster. |
+| **Set a playlist's volume** | Turning the music down for a speech. Every player hears the change. | Pick a playlist. **Volume**. |
+| **Token effect on or off (Token Magic FX)** | A glow on the chosen one, flames on a burning creature. | **Preset name** (as in Token Magic, e.g. `glow`, `fire`). **On**: Selected tokens or Targets. **Effect**: Toggle, On or Off. |
+| **Clear token effects (Token Magic FX)** | Removing every Token Magic effect from a token. | **On**: Selected tokens or Targets. |
 
 The FXMaster keys only appear in the menu when FXMaster is active.
 
@@ -663,6 +673,9 @@ None of these are required. Each feature appears only when its module is active 
 | **DFReds Convenient Effects** | Every convenient effect in the Token tab's Conditions list and in the condition key's list. |
 | **Midi-QOL** (D&D 5e) | Attack buttons run the full Midi workflow. Turn it off in the module settings with **Use Midi-QOL for attacks**. |
 | **Monk's Enhanced Journal** | Works as-is. Journals open through core Foundry. |
+| **Seasons & Stars** or **Simple Calendar Reborn** | The Party tab's clock shows the calendar's date. **Move time on** and rests move it. Without one, the clock reads "Day 3 · 14:05". |
+| **Token Magic FX** | **Token FX** on the Token tab: every preset, tap to turn it on or off on the selected tokens. **Token effect** and **Clear token effects** keys. |
+| **Scene Transitions** | **Title card…** on each scene in **Scene > Scenes**, and **Title card** keys. |
 
 ---
 

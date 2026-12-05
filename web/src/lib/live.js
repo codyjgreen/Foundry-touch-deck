@@ -52,6 +52,10 @@ export function liveStatus(b) {
       return { on: (t.applied ?? []).includes(key) };
     }
     case "token.untargetAll": return { on: null, badge: s.targets?.length ? `${s.targets.length}` : null };
+    case "encounter.reveal": {
+      const n = (s.tokens ?? []).filter((t) => t.hidden && !t.pc).length;
+      return { on: null, badge: n ? `${n} hidden` : null, sub: n ? null : "No one hidden" };
+    }
     case "game.pause": return { on: !!s.gm?.paused, badge: s.gm?.paused ? "PAUSED" : null };
     case "token.control": {
       const t = s.tokens.find((x) => x.id === p.tokenId) ?? s.tokens.find((x) => x.name === p.name);
@@ -79,9 +83,9 @@ export function liveStatus(b) {
 }
 
 /** Actions that should require a deliberate hold instead of a tap. */
-export const DESTRUCTIVE = new Set(["combat.end", "combat.reset", "scene.activate", "audio.stopAll", "door.all"]);
+export const DESTRUCTIVE = new Set(["combat.end", "combat.reset", "scene.activate", "audio.stopAll", "door.all", "encounter.reveal", "view.pull"]);
 function holdByDefault(action, params) {
-  if (DESTRUCTIVE.has(action) || (action === "light.all" && !params?.on)) return true;
+  if (DESTRUCTIVE.has(action) || (action === "light.all" && !params?.on) || (action === "party.rest" && params?.kind === "long")) return true;
   // A sequence with any step that would need a hold needs one too.
   return action === "sequence.run" && Array.isArray(params?.steps) && params.steps.some((st) => st?.action !== "sequence.run" && holdByDefault(st?.action, st?.params));
 }

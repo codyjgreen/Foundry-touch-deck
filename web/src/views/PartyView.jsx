@@ -5,7 +5,8 @@ import { request } from "../net/socket.js";
 import { Btn, Drawer, Empty, Section, Segmented, Img } from "../components/ui.jsx";
 import { Statblock } from "./TokenView.jsx";
 import { actNow } from "../lib/optimistic.js";
-import { Pause, Play, Coffee, Star, LocateFixed, ScrollText, ArrowLeft, Dices, Award, Users, Minus, Plus, CircleDot } from "lucide-preact";
+import { Pause, Play, Coffee, Star, LocateFixed, ScrollText, ArrowLeft, Dices, Award, Users, Minus, Plus, CircleDot, Clock, Moon, Tent, MapPinned, Megaphone } from "lucide-preact";
+import { HoldButton } from "../components/DeckButton.jsx";
 
 const CHECKS = {
   dnd5e: [
@@ -42,13 +43,82 @@ export function PartyView() {
       <div class="grid gap-3 lg:grid-cols-2 items-start">
         <div>
           <GroupRoll />
+          <TimeAndRest />
           {s.capabilities?.tokenbar && <AwardXp />}
         </div>
-        <Tables />
+        <div>
+          <PlayersView />
+          <Tables />
+        </div>
       </div>
 
       <PcDrawer p={s.party.find((x) => x.id === focus)} onClose={() => setFocus(null)} />
     </div>
+  );
+}
+
+const STEPS = [[6, "+1 round"], [60, "+1 min"], [600, "+10 min"], [3600, "+1 h"], [28800, "+8 h"]];
+
+/** World clock (formatted by the calendar module, if any) with time steps, and party short/long rests. */
+function TimeAndRest() {
+  const s = state.value;
+  const time = s.gm?.time;
+  const [advance, setAdvance] = useState(() => localStorage.getItem("ftd.restAdvance") !== "off");
+  const [res, setRes] = useState(null);
+  const step = (n) => act("time.advance", { seconds: n });
+  const rest = async (kind) => {
+    const d = await act("party.rest", { kind, advance });
+    if (!d) return;
+    setRes(d);
+    const bad = d.results.filter((r) => !r.ok);
+    toast(bad.length ? `${kind === "long" ? "Long" : "Short"} rest: ${bad.map((r) => `${r.name} (${r.error})`).join(", ")}` : `${kind === "long" ? "Long" : "Short"} rest done for ${d.results.length} character${d.results.length === 1 ? "" : "s"}`, bad.length ? "error" : "ok", bad.length ? 5000 : 2200);
+  };
+  if (!time) return null;
+  return (
+    <Section title="Time and rest" note={time.source !== "core" ? time.source : null}>
+      <div class="flex items-center gap-3 mb-3">
+        <Clock size={22} class="text-ink-3 shrink-0" aria-hidden="true" />
+        <span class="num text-2xl leading-tight" aria-live="polite">{time.label}</span>
+      </div>
+      <div class="flex flex-wrap gap-2 mb-4" role="group" aria-label="Move time on">
+        {STEPS.map(([n, label]) => <Btn key={n} size="sm" onClick={() => step(n)}>{label}</Btn>)}
+      </div>
+      {s.gm?.canRest ? (
+        <>
+          <div class="flex flex-wrap items-center gap-2">
+            <Btn tone="slate" onClick={() => rest("short")}><Tent size={16} aria-hidden="true" />Short rest</Btn>
+            <HoldButton tone="slate" onConfirm={() => rest("long")}><Moon size={16} aria-hidden="true" />Hold: long rest</HoldButton>
+            <label class="inline-flex items-center gap-2 cursor-pointer min-h-10 ml-1">
+              <input type="checkbox" class="w-5 h-5 accent-[var(--ox)]" checked={advance} onChange={(e) => { const v = e.currentTarget.checked; setAdvance(v); localStorage.setItem("ftd.restAdvance", v ? "on" : "off"); }} />
+              <span class="text-sm font-semibold">Move time on (1 h / 8 h)</span>
+            </label>
+          </div>
+          <p class="text-sm text-ink-2 mt-2">Every player character rests with no dialog. Hit dice for a short rest are left to the players.</p>
+          {res && <p class="text-sm mt-2" role="status">{res.kind === "long" ? "Long" : "Short"} rest: {res.results.map((r) => `${r.name}${r.ok ? (r.hp ? ` ${r.hp[0]}/${r.hp[1]}` : "") : " (not rested)"}`).join(" · ")}</p>}
+        </>
+      ) : <p class="text-sm text-ink-2">Party rests aren't available for this game system.</p>}
+    </Section>
+  );
+}
+
+/** Where the players look: bring them to the scene you're viewing, or ping a token for everyone. */
+function PlayersView() {
+  const s = state.value;
+  const elsewhere = s.party.filter((p) => p.online).length;
+  return (
+    <Section title="Players' view">
+      <div class="flex flex-wrap gap-2">
+        <HoldButton tone="slate" onConfirm={() => act("view.pull", {}, { success: (d) => (d.pulled.length ? `Brought ${d.pulled.join(", ")} to ${d.scene}` : `Everyone is already on ${d.scene}`) })}>
+          <MapPinned size={16} aria-hidden="true" />Hold: bring players here
+        </HoldButton>
+        <Btn disabled={!s.selected?.length && !s.targets?.length} onClick={() => act("view.ping", { pull: true }, { success: "Pinged for everyone" })}>
+          <Megaphone size={16} aria-hidden="true" />Look here
+        </Btn>
+      </div>
+      <p class="text-sm text-ink-2 mt-2">
+        <b>Bring players here</b> moves every connected player to {s.scene ? `“${s.scene.name}”` : "the scene you're viewing"}{elsewhere ? "" : " (no players online right now)"}. <b>Look here</b> pings the selected token and moves their view to it.
+      </p>
+    </Section>
   );
 }
 

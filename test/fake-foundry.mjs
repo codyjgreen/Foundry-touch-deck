@@ -120,7 +120,7 @@ export function install() {
   const embedUpdates = []; // [type, ids] per updateEmbeddedDocuments call (sequence setters batch into one)
   scene.updateEmbeddedDocuments = async (type, updates) => {
     embedUpdates.push([type, updates.map((u) => u._id)]);
-    const coll = { Wall: scene.walls, AmbientLight: scene.lights, AmbientSound: scene.sounds }[type];
+    const coll = { Wall: scene.walls, AmbientLight: scene.lights, AmbientSound: scene.sounds, Token: { get: (id) => (id === "tok1" ? tokenDoc : undefined) } }[type];
     for (const u of updates) { const { _id, ...rest } = u; await coll.get(_id).update(rest); }
   };
   const tileTriggers = [];
@@ -332,6 +332,8 @@ export function install() {
     actors: new Collection([pc]),
     tables: new Collection([table]),
     paused: false,
+    time: { worldTime: 3600 * 30, async advance(n) { this.worldTime += n; Hooks.callAll("updateWorldTime", this.worldTime, n); } },
+    socket: { sent: [], emit(...a) { this.sent.push(a); } },
     togglePause(next, opts) { this.paused = next; this.lastPauseOpts = opts; Hooks.callAll("pauseGame", next); },
     world: { id: "w", title: "Test World" },
     system: { id: "dnd5e", version: "6.1.2" },

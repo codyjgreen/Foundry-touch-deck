@@ -117,3 +117,13 @@ State keys: `world, system, foundry, capabilities, scene, scenes, tokens, select
 | `audio.ambientSet` | `{on?: [soundId], off?: [soundId], exact? = false}` → `{changed, missing}`: ambient sounds on the viewed scene, like `light.set` |
 | `audio.only` | `{tracks?: [{playlistId, soundId, name?}], playlists?: [{playlistId, name?}], stopOthers? = true}` → `{started, stopped, missing}`. Starts what isn't playing yet (never restarts a playing track); with `stopOthers`, stops every other playlist and the other tracks of a playlist named only by tracks. A track whose `soundId` is gone is found by `name` |
 | `weather.set` | `{presets: [name]}` → like `weather.list` plus `{toggled, unknown}`: exactly these FXMaster presets, toggling only the difference |
+| `time.advance` | `{seconds}` (non-zero, up to ±30 days) → `{worldTime, label, source}`: `game.time.advance`; `label` is formatted by Seasons & Stars or Simple Calendar (Reborn) when active, else core / "Day N · HH:MM" |
+| `party.rest` | `{kind: short\|long, actorIds?, advance?}` → `{kind, results:[{actorId, name, ok, hp?, error?}], time}`. No dialogs (dnd5e `shortRest`/`longRest`); `advance` adds 1 h / 8 h. Unsupported systems: `NOT_SUPPORTED` |
+| `encounter.reveal` | `{tokenIds?, addToCombat? = true, rollNpc? = true, start? = true}` → `{revealed, added, rolled, started, names}`. Default tokens: selected hidden ones, else every hidden non-PC token on the viewed scene |
+| `view.pull` | `{sceneId?}` → `{scene, pulled:[names]}`: pulls each connected player not already there (core `pullToScene`) |
+| `view.ping` | `{tokenId? \| x, y, pull? = true}`: `canvas.ping` at the selected token (or first target) for everyone |
+| `audio.volume` | `{playlistId, soundId?, volume 0–1}` → `{volume, tracks}`: sets `PlaylistSound.volume` (all tracks when `soundId` is left out) |
+| `tmfx.presets` / `tmfx.apply` / `tmfx.clear` | Token Magic FX: `→ {presets}`; `{preset, target: selected\|targets, on: true\|false\|"toggle"}` → `{on, tokens}`; `{target}` → `{cleared}` |
+| `scene.transition` | `{sceneId?, text, bgImg?, audio?, seconds? = 4}` (Scene Transitions `api.macro`) |
+
+`gm` also carries `time: {worldTime, label, source}` (refreshed on `updateWorldTime`) and `canRest`. `playlists[].sounds[]` carry `volume`. `capabilities` also reports `tokenmagic` and `transitions`.

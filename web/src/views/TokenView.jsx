@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
   Crosshair, Eye, EyeOff, ScrollText, ShieldAlert, LocateFixed, X, Info, SkipBack, SkipForward, Dices, Plus,
-  Ellipsis, Skull, HeartPulse, Package, Lock, LockOpen, Undo2, Coins, Vibrate, DoorOpen, DoorClosed, Minus, ShieldCheck,
+  Ellipsis, Skull, HeartPulse, Package, Lock, LockOpen, Undo2, Coins, Vibrate, DoorOpen, DoorClosed, Minus, ShieldCheck, Sparkles,
 } from "lucide-preact";
 import { state, act, consumeRollPrefs, journalTarget, setTab, toast } from "../store.js";
 import { Btn, Drawer, Empty, Section, Img, FoundryHtml, useTapHold } from "../components/ui.jsx";
@@ -236,9 +236,39 @@ function RollResult({ r, onDamage, onClose }) {
   );
 }
 
+/** Token Magic FX presets: tap to turn one on or off on the selected tokens (the first token decides). */
+function TokenFx({ name, onClose }) {
+  const [list, setList] = useState(null);
+  const [q, setQ] = useState("");
+  const [on, setOn] = useState({}); // preset -> last known state from this drawer
+  useEffect(() => { request("tmfx.presets").then((d) => setList(d.presets)).catch((e) => setList({ error: e.message })); }, []);
+  const shown = Array.isArray(list) ? list.filter((p) => !q || p.toLowerCase().includes(q.toLowerCase())) : [];
+  const tap = async (p) => { const d = await act("tmfx.apply", { preset: p, on: "toggle" }); if (d) setOn((o) => ({ ...o, [p]: d.on })); };
+  return (
+    <Drawer open onClose={onClose} title={`Token FX · ${name}`} wide>
+      <div class="flex flex-wrap gap-2 mb-3">
+        <input class="inp flex-1 min-w-48" type="search" placeholder="Search presets" aria-label="Search Token Magic presets" value={q} onInput={(e) => setQ(e.currentTarget.value)} />
+        <HoldButton tone="slate" onConfirm={async () => { if (await act("tmfx.clear", {}, { success: "Cleared" })) setOn({}); }}>Hold: clear all</HoldButton>
+      </div>
+      {list == null ? <p class="text-ink-2">Loading presets…</p>
+        : list.error ? <p class="text-bad" role="alert">{list.error}</p>
+        : (
+          <div class="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {shown.map((p) => (
+              <Btn key={p} active={on[p] === true} aria-pressed={on[p] === true} onClick={() => tap(p)} class="justify-start truncate">{p}{on[p] === true && <span class="cap text-xs ml-auto">On</span>}</Btn>
+            ))}
+            {!shown.length && <p class="text-ink-2 col-span-full">No preset matches.</p>}
+          </div>
+        )}
+      <p class="text-sm text-ink-2 mt-3">Tapping a preset turns it on, or off if the first selected token already has it. Every player sees it.</p>
+    </Drawer>
+  );
+}
+
 function TokenPanel({ t }) {
   const [statblock, setStatblock] = useState(null);
   const [conditionsOpen, setConditionsOpen] = useState(false);
+  const [fxOpen, setFxOpen] = useState(false);
   const targeted = state.value.targets.some((x) => x.id === t.tokenId);
   const [skillFilter, setSkillFilter] = useState("");
   const [last, setLast] = useState(null); // newest roll made from this tab, shown in RollResult
@@ -303,6 +333,7 @@ function TokenPanel({ t }) {
           <Btn tone={targeted ? "red" : "slate"} onClick={() => actNow("token.target", { tokenId: t.tokenId, on: "toggle" })} active={targeted}><Crosshair {...I} />{targeted ? "Targeted" : "Target"}</Btn>
           <Btn onClick={() => actNow("token.hide", { tokenId: t.tokenId, hidden: "toggle" })} active={t.hidden}>{t.hidden ? <Eye {...I} /> : <EyeOff {...I} />}{t.hidden ? "Show" : "Hide"}</Btn>
           <Btn onClick={() => setConditionsOpen(true)}><ShieldAlert {...I} />Conditions</Btn>
+          {state.value.capabilities?.tokenmagic && <Btn onClick={() => setFxOpen(true)}><Sparkles {...I} />Token FX</Btn>}
           <Btn onClick={() => act("token.pan", { tokenId: t.tokenId })}><LocateFixed {...I} />Pan to</Btn>
           <Btn onClick={() => act("token.release", {})} title="Deselect in Foundry"><X {...I} />Release</Btn>
           <HpAdjust t={t} />
@@ -385,6 +416,7 @@ function TokenPanel({ t }) {
             onResult={(r) => show({ kind: "roll", ...r, tokenId: t.tokenId })} />
         )}
       </Drawer>
+      {fxOpen && <TokenFx name={state.value.selected.length > 1 ? `${state.value.selected.length} selected tokens` : t.name} onClose={() => setFxOpen(false)} />}
       <Drawer open={conditionsOpen} onClose={() => setConditionsOpen(false)} title={`Conditions · ${state.value.selected.length > 1 ? `${state.value.selected.length} selected tokens` : t.name}`} wide>
         <ConditionsPicker focus={t} />
       </Drawer>
@@ -677,6 +709,9 @@ function CombatPanel() {
   const c = state.value.combat;
   const [menu, setMenu] = useState(null); // combatant id with its menu open
   const hasSelection = state.value.selected.length > 0;
+  // Hidden non-player tokens on this scene: an ambush waiting for "Reveal & fight" (selected hidden ones win).
+  const selHidden = state.value.selected.filter((t) => (state.value.tokens ?? []).find((x) => x.id === t.tokenId)?.hidden);
+  const ambush = selHidden.length ? selHidden : (state.value.tokens ?? []).filter((t) => t.hidden && !t.pc);
   const menuFor = c?.combatants.find((x) => x.id === menu);
   // "Next" = where Foundry's Next turn will land (lib/combat.js mirrors Combat#nextTurn).
   const upNext = nextUp(c);
@@ -704,6 +739,11 @@ function CombatPanel() {
         <p class="px-3 py-4 text-ink-2">{c ? "No one is in this fight yet. Select tokens in Foundry, then Add selected." : "Select tokens in Foundry, then start combat here."}</p>
       )}
       <div class="p-3 border-t border-rule bg-leaf-2 grid gap-2">
+        {ambush.length > 0 && (
+          <HoldButton tone="red" class="!min-h-14 !text-lg" onConfirm={() => act("encounter.reveal", {}, { success: (d) => `Revealed ${d.names.join(", ")}${d.started ? ". Combat is on." : ""}` })}>
+            <Eye size={18} aria-hidden="true" />Hold: reveal &amp; fight ({ambush.length} hidden)
+          </HoldButton>
+        )}
         {!c?.started && <Btn tone="red" size="lg" onClick={() => act("combat.start", {})}>{c ? "Begin combat" : "Start combat"}</Btn>}
         {c?.started && (
           <div class="grid grid-cols-[auto_1fr] gap-2">

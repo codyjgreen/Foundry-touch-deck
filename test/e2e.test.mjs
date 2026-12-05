@@ -848,3 +848,126 @@ test("damage.undo skips a creature whose HP changed since, unless forced; target
     assert.equal(gob.value, 21);
   } finally { restore(); }
 });
+
+// ---- Table tools ------------------------------------------------------------------------------------
+test("time.advance moves world time and the gm slice shows it (plain label without a calendar module)", async () => {
+  game.time.worldTime = 3600 * 30; // day 2, 06:00
+  const r = await call("time.advance", { seconds: 600 });
+  assert.deepEqual(r, { worldTime: 3600 * 30 + 600, label: "Day 2 · 06:10", source: "core" });
+  const s = await call("state.get");
+  assert.equal(s.gm.time.label, "Day 2 · 06:10");
+  assert.equal(s.gm.canRest, true, "dnd5e can rest");
+  await assert.rejects(call("time.advance", { seconds: 0 }), /non-zero/);
+  await assert.rejects(call("time.advance", { seconds: 99999999 }), /30 days/);
+  game.seasonsStars = { api: { getCurrentDate: () => ({}), formatDate: () => "3rd of Hammer, 1492 DR" } };
+  game.modules.set("seasons-and-stars", { active: true });
+  try {
+    assert.deepEqual(await call("time.advance", { seconds: -600 }), { worldTime: 3600 * 30, label: "3rd of Hammer, 1492 DR", source: "Seasons & Stars" });
+  } finally { game.modules.delete("seasons-and-stars"); delete game.seasonsStars; }
+});
+
+test("party.rest: every PC rests with no dialog; a failure is reported per character; time can move on", async () => {
+  const calls = [];
+  fake.pc.shortRest = async (o) => { calls.push(["short", o]); return {}; };
+  fake.pc.longRest = async (o) => { calls.push(["long", o]); fake.pc.system.attributes.hp.value = 38; return {}; };
+  try {
+    const t0 = game.time.worldTime;
+    const r = await call("party.rest", { kind: "long", advance: true });
+    assert.deepEqual(r.results, [{ actorId: "pc1", name: "Seraphine", ok: true, hp: [38, 38] }]);
+    assert.deepEqual(calls[0], ["long", { dialog: false, chat: true, newDay: true, advanceTime: false }]);
+    assert.equal(game.time.worldTime - t0, 8 * 3600);
+    assert.ok(r.time.label);
+    fake.pc.shortRest = async () => false;
+    const s = await call("party.rest", { kind: "short" });
+    assert.deepEqual(s.results.map((x) => [x.ok, x.error]), [[false, "The rest was cancelled"]]);
+    assert.equal(s.time, null);
+    await assert.rejects(call("party.rest", { kind: "nap" }), /short.*long/);
+  } finally { delete fake.pc.shortRest; delete fake.pc.longRest; fake.pc.system.attributes.hp.value = 30; }
+});
+
+test("encounter.reveal: unhides the hidden NPCs, adds them to combat and starts; nothing hidden is an error", async () => {
+  const doc = fake.token.document;
+  const was = { started: fake.combat.started };
+  doc.hidden = true;
+  fake.combat.started = false;
+  fake.combat.startCombat = async function () { this.started = true; };
+  try {
+    const r = await call("encounter.reveal", {});
+    assert.equal(doc.hidden, false);
+    assert.deepEqual(r, { revealed: 1, added: 0, rolled: 0, started: true, names: ["Goblin Boss"] }, "already in combat with initiative: not added or rolled again");
+    await assert.rejects(call("encounter.reveal", {}), /No hidden tokens/);
+  } finally { doc.hidden = false; fake.combat.started = was.started; delete fake.combat.startCombat; }
+});
+
+test("view.pull pulls each connected player who is elsewhere; view.ping pings the selected token with pull", async () => {
+  game.socket.sent.length = 0;
+  const player = game.users.get("u1");
+  player.viewedScene = "scene2";
+  const r = await call("view.pull");
+  assert.deepEqual(r, { scene: "Goblin Cave", pulled: ["Alex"] });
+  assert.deepEqual(game.socket.sent, [["pullToScene", "scene1", "u1"]]);
+  player.viewedScene = "scene1";
+  assert.deepEqual((await call("view.pull")).pulled, [], "already there");
+  const pings = [];
+  canvas.ping = async (pt, o) => pings.push([pt, o]);
+  try {
+    await call("view.ping", {});
+    assert.deepEqual(pings[0], [{ x: 150, y: 150 }, { pull: true }]);
+    await call("view.ping", { x: 10, y: 20, pull: false });
+    assert.deepEqual(pings[1], [{ x: 10, y: 20 }, { pull: false }]);
+  } finally { delete canvas.ping; }
+});
+
+test("audio.volume sets one track or the whole playlist for everyone; state carries track volume", async () => {
+  const { tavern } = fake;
+  const ups = [];
+  tavern.updateEmbeddedDocuments = async (type, list) => { ups.push([type, list]); for (const u of list) tavern.sounds.get(u._id).volume = u.volume; };
+  try {
+    assert.deepEqual(await call("audio.volume", { playlistId: "pl2", soundId: "ts1", volume: 0.3 }), { volume: 0.3, tracks: 1 });
+    assert.deepEqual(ups[0], ["PlaylistSound", [{ _id: "ts1", volume: 0.3 }]]);
+    assert.equal((await call("audio.volume", { playlistId: "pl2", volume: 0.8 })).tracks, tavern.sounds.size);
+    const s = await call("state.get");
+    assert.equal(s.playlists.find((p) => p.id === "pl2").sounds.find((t) => t.id === "ts1").volume, 0.8);
+    await assert.rejects(call("audio.volume", { playlistId: "pl2", volume: 2 }), /between 0 and 1/);
+  } finally { delete tavern.updateEmbeddedDocuments; }
+});
+
+test("Token Magic FX: presets listed, a preset toggles on the selected token, clear removes all; off without the module", async () => {
+  await assert.rejects(call("tmfx.presets"), /Token Magic FX is not active/);
+  const filters = new Map();
+  globalThis.TokenMagic = {
+    getPresets: (lib) => (lib === "tmfx-main" ? [{ name: "glow" }, { name: "fire" }] : []),
+    getPreset: ({ name }) => (["glow", "fire"].includes(name) ? [{ filterType: name, filterId: name }] : undefined),
+    hasFilterId: (t, id) => !!filters.get(t.id)?.has(id),
+    addUpdateFilters: async (t, p) => { (filters.get(t.id) ?? filters.set(t.id, new Set()).get(t.id)).add(p[0].filterId); },
+    deleteFilters: async (t, id) => { if (id) filters.get(t.id)?.delete(id); else filters.delete(t.id); },
+  };
+  game.modules.set("tokenmagic", { active: true });
+  try {
+    assert.equal((await call("state.get")).capabilities.tokenmagic, true);
+    assert.deepEqual((await call("tmfx.presets")).presets, ["fire", "glow"]);
+    assert.deepEqual(await call("tmfx.apply", { preset: "glow" }), { on: true, tokens: 1 });
+    assert.ok(filters.get("tok1").has("glow"));
+    assert.deepEqual(await call("tmfx.apply", { preset: "glow" }), { on: false, tokens: 1 }, "toggle");
+    await call("tmfx.apply", { preset: "fire", on: true });
+    await call("tmfx.clear");
+    assert.equal(filters.has("tok1"), false);
+    await assert.rejects(call("tmfx.apply", { preset: "nope" }), /No Token Magic preset/);
+  } finally { game.modules.delete("tokenmagic"); delete globalThis.TokenMagic; }
+});
+
+test("Scene Transitions: a title card through the module's api, with the scene's background by default", async () => {
+  await assert.rejects(call("scene.transition", { text: "Hi" }), /Scene Transitions is not active/);
+  const sent = [];
+  game.modules.set("scene-transitions", { active: true, api: { macro: async (o, show) => sent.push([o, show]) } });
+  fake.scene.background = { src: "maps/cave.webp" };
+  try {
+    const r = await call("scene.transition", { sceneId: "scene1", text: "<h1>The Cave</h1>", seconds: 3 });
+    assert.deepEqual(r, { ok: true, scene: "Goblin Cave" });
+    assert.equal(sent[0][0].sceneID, "scene1");
+    assert.equal(sent[0][0].bgImg, "maps/cave.webp");
+    assert.equal(sent[0][0].delay, 3000);
+    assert.equal(sent[0][1], true);
+    await assert.rejects(call("scene.transition", { sceneId: "nope" }), /Scene not found/);
+  } finally { game.modules.delete("scene-transitions"); delete fake.scene.background; }
+});

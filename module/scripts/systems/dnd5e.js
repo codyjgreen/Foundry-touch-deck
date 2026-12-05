@@ -244,6 +244,16 @@ export class Dnd5eAdapter extends BaseAdapter {
     return activity ? this.activitySave(activity, item) : null;
   }
 
+  canRest() { return true; }
+  /** dnd5e rests with no dialog, posting the usual chat card. Short rests spend no hit dice (the players do that). */
+  async rest(actor, kind) {
+    const fn = kind === "long" ? actor.longRest : actor.shortRest;
+    if (typeof fn !== "function") throw new Error(`${actor.name} can't rest`);
+    const res = await fn.call(actor, { dialog: false, chat: true, ...(kind === "long" ? { newDay: true } : {}), advanceTime: false });
+    if (res === false) throw new Error("The rest was cancelled");
+    return true;
+  }
+
   saveOptions() {
     return Object.entries(C().abilities ?? {}).map(([key, v]) => ({ key, label: loc(typeof v === "string" ? v : v.label ?? key) || key }));
   }

@@ -97,6 +97,7 @@ export function registerStateHooks(bridge) {
   Hooks.on("userConnected", () => mark("party"));
   Hooks.on("updateUser", (user) => { mark("party"); if (user?.id === game.user.id) mark("hotbar"); });
   Hooks.on("pauseGame", () => mark("gm"));
+  Hooks.on("updateWorldTime", () => mark("gm")); // the Party tab's clock (calendar modules follow core time)
   // Monk's Break Time keeps its state in world settings; Item Piles in token/actor flags (covered by updateToken/updateActor).
   const settingKey = (s) => s?.key ?? s?.id ?? "";
   for (const verb of ["create", "update"]) Hooks.on(`${verb}Setting`, (s) => {

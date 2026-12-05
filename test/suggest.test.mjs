@@ -34,9 +34,9 @@ const state = () => ({
 const doc = () => structuredClone(DEFAULT_DECKS);
 const ids = (list) => list.map((x) => x.id);
 
-test("a plain dnd5e world: combat, music, macros, this scene, party checks, tables (no weather/effects/moods)", () => {
+test("a plain dnd5e world: combat, music, macros, this scene, party checks, table tools, tables (no weather/effects/moods)", () => {
   const s = suggestPages(inspect(), state(), doc(), newId);
-  assert.deepEqual(ids(s), ["combat", "music", "macros", "scene:cave", "party", "tables"]);
+  assert.deepEqual(ids(s), ["combat", "music", "macros", "scene:cave", "party", "tabletools", "tables"]);
   assert.ok(s.every((x) => x.checked && !x.have && x.reason));
   for (const x of s) assert.deepEqual(x.page.source, { kind: "suggested", id: x.id });
 });
@@ -85,6 +85,7 @@ test("weather only with FXMaster presets, effects only with Sequencer effects, m
   const d = { ...doc(), moods: [{ id: "md1", name: "Night", icon: "lucide:moon", color: "indigo" }] };
   const s = suggestPages(full, state(), d, newId);
   assert.deepEqual(ids(s).slice(-4), ["weather", "effects", "tables", "moods"]);
+  assert.ok(ids(s).includes("tabletools"));
   const w = s.find((x) => x.id === "weather").page.buttons;
   assert.deepEqual(w.map((b) => b.action), ["weather.toggle", "weather.toggle", "weather.stop"]);
   assert.deepEqual(w[0].params, { name: "rain" });
@@ -130,17 +131,24 @@ test("inspectFromState gives the wizard enough to work with an older module", ()
   const i = inspectFromState({ ...state(), party: [{ id: "pc1" }], scenes: [{ id: "cave", name: "Goblin Cave", active: true, viewed: true }] });
   assert.equal(i.counts.playlistsWithTracks, 1);
   assert.equal(i.counts.party, 1);
-  assert.deepEqual(ids(suggestPages(i, state(), doc(), newId)), ["combat", "music", "macros", "scene:cave", "tables"]);
+  assert.deepEqual(ids(suggestPages(i, state(), doc(), newId)), ["combat", "music", "macros", "scene:cave", "tabletools", "tables"]);
 });
 
 test("addSuggester: later features slot a page in after a named one", () => {
   const before = SUGGESTERS.length;
-  function tableTools({ newId: id }) { return { id: "tabletools", name: "Table tools", reason: "Time and rest.", buttons: [{ id: id(), label: "+1 h", action: "time.advance", params: { seconds: 3600 } }] }; }
-  addSuggester(tableTools, { after: "partyChecks" });
-  addSuggester(tableTools, { after: "partyChecks" }); // once only
+  function extraTools({ newId: id }) { return { id: "extratools", name: "Extra tools", reason: "Time and rest.", buttons: [{ id: id(), label: "+1 h", action: "time.advance", params: { seconds: 3600 } }] }; }
+  addSuggester(extraTools, { after: "partyChecks" });
+  addSuggester(extraTools, { after: "partyChecks" }); // once only
   try {
     assert.equal(SUGGESTERS.length, before + 1);
     const s = ids(suggestPages(inspect(), state(), doc(), newId));
-    assert.equal(s[s.indexOf("party") + 1], "tabletools");
-  } finally { SUGGESTERS.splice(SUGGESTERS.indexOf(tableTools), 1); }
+    assert.equal(s[s.indexOf("party") + 1], "extratools");
+  } finally { SUGGESTERS.splice(SUGGESTERS.indexOf(extraTools), 1); }
+});
+
+test("table tools: rest keys only when the system can rest", () => {
+  const withRest = suggestPages(inspect(), { ...state(), gm: { ...state().gm, canRest: true } }, doc(), newId).find((x) => x.id === "tabletools").page.buttons;
+  assert.deepEqual(withRest.map((b) => b.action), ["time.advance", "time.advance", "party.rest", "party.rest", "encounter.reveal", "view.pull", "view.ping"]);
+  const noRest = suggestPages(inspect(), state(), doc(), newId).find((x) => x.id === "tabletools").page.buttons;
+  assert.ok(!noRest.some((b) => b.action === "party.rest"));
 });

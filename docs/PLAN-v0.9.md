@@ -69,3 +69,9 @@ npm test + web build pass; new unit + fake-foundry e2e tests; PROTOCOL.md and BU
 
 ## Live verification list (QA)
 dnd5e rollSavingThrow target/isSuccess and return shape; calculateDamage; getAssociatedActivity + flag path; onSave values; Dice So Nice delay vs 30 s; Midi double-apply; playlist audio.only on sequential/shuffle; FXMaster name match; Sequencer endEffects; canvasReady after scene.view; pull-to-scene API; rest dialogs suppressed.
+
+## Status (2026-12-05)
+- Batches 0–4 built, with unit and fake-Foundry tests; docs updated.
+- Batch 4 skipped on purpose: Monk's Common Display and Automated Animations (their APIs couldn't be checked against source, so a key could silently do nothing).
+- Deferred to a later version: Midi-QOL approval queue, Syrinscape Control, Monk's Enhanced Journal slideshows, PF2e Toolbelt, PF2e saves/rests in group damage and party rest.
+- Needs checking in the live world (beyond the list above): `canvas.ping(point, {pull})`, `pullToScene` socket on v14, dnd5e `shortRest/longRest({dialog:false, advanceTime:false})`, Token Magic `getPreset({name, library})`, Scene Transitions `api.macro(opts, true)`, `game.time.calendar.format`.

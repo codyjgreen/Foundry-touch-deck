@@ -6,7 +6,7 @@ import {
 } from "lucide-preact";
 import { state, act, distFromSelected } from "../store.js";
 import { actNow } from "../lib/optimistic.js";
-import { Btn, Empty, Section, Slider, Segmented, Img } from "../components/ui.jsx";
+import { Btn, Empty, Section, Slider, Segmented, Img, Drawer } from "../components/ui.jsx";
 import { HoldButton } from "../components/DeckButton.jsx";
 import { Weather, Effects } from "./FxViews.jsx";
 import { MoodsView } from "./MoodsView.jsx";
@@ -220,14 +220,21 @@ function Audio() {
                   </button>
                 </div>
                 {openId === p.id && (
-                  <div class="grid sm:grid-cols-2 gap-1.5 px-3 pb-3">
-                    {p.sounds.map((t) => (
-                      <button type="button" key={t.id} aria-pressed={t.playing} onClick={() => actNow("audio.track", { playlistId: p.id, soundId: t.id, play: !t.playing })}
-                        class={`press flex items-center gap-2 rounded border min-h-11 px-2.5 text-left ${t.playing ? "border-brass bg-leaf" : "border-rule bg-leaf-2"}`}>
-                        {t.playing ? <Square size={14} class="text-brass-text shrink-0" aria-hidden="true" /> : <Play size={14} class="text-ink-3 shrink-0" aria-hidden="true" />}
-                        <span class="truncate">{t.name}</span>
-                      </button>
-                    ))}
+                  <div class="px-3 pb-3">
+                    <Volume label={`Every track in ${p.name}`} title="All tracks" value={p.sounds.length ? Math.max(...p.sounds.map((t) => t.volume ?? 0.5)) : 0.5}
+                      onSet={(v) => act("audio.volume", { playlistId: p.id, volume: v })} />
+                    <div class="grid sm:grid-cols-2 gap-1.5 mt-2">
+                      {p.sounds.map((t) => (
+                        <div key={t.id} class={`rounded border ${t.playing ? "border-brass bg-leaf" : "border-rule bg-leaf-2"}`}>
+                          <button type="button" aria-pressed={t.playing} onClick={() => actNow("audio.track", { playlistId: p.id, soundId: t.id, play: !t.playing })}
+                            class="press w-full flex items-center gap-2 min-h-11 px-2.5 text-left">
+                            {t.playing ? <Square size={14} class="text-brass-text shrink-0" aria-hidden="true" /> : <Play size={14} class="text-ink-3 shrink-0" aria-hidden="true" />}
+                            <span class="truncate">{t.name}</span>
+                          </button>
+                          {t.volume != null && <div class="px-2.5 pb-1.5"><Volume label={`Volume of ${t.name}`} value={t.volume} onSet={(v) => act("audio.volume", { playlistId: p.id, soundId: t.id, volume: v })} /></div>}
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
               </div>
@@ -303,8 +310,42 @@ function Triggers() {
   );
 }
 
+/** A volume slider that sends once, when you let go (every player hears the change). */
+function Volume({ value, onSet, label, title }) {
+  const [v, setV] = useState(null); // while dragging
+  const shown = v ?? value ?? 0.5;
+  return (
+    <label class="flex items-center gap-2 min-h-10">
+      {title && <span class="text-sm font-semibold text-ink-2 shrink-0">{title}</span>}
+      <Volume2 size={16} class="text-ink-3 shrink-0" aria-hidden="true" />
+      <input type="range" min="0" max="1" step="0.05" class="flex-1 accent-[var(--brass)] min-h-8" aria-label={label} value={shown}
+        onInput={(e) => setV(Number(e.currentTarget.value))}
+        onChange={(e) => { const n = Number(e.currentTarget.value); setV(null); onSet(n); }} />
+      <span class="num text-sm w-10 text-right">{Math.round(shown * 100)}%</span>
+    </label>
+  );
+}
+
+/** Scene Transitions: a title card for everyone, optionally moving to a scene. */
+function TitleCard({ scene, onClose }) {
+  const [text, setText] = useState(scene ? `<h1>${scene.name}</h1>` : "");
+  const [secs, setSecs] = useState(4);
+  const go = async () => { const ok = await act("scene.transition", { sceneId: scene?.id ?? "", text, seconds: secs }, { success: "Title card shown" }); if (ok) onClose(); };
+  return (
+    <Drawer open onClose={onClose} title={scene ? `Title card · ${scene.name}` : "Title card"}>
+      <p class="text-ink-2 mb-3">Everyone sees the card over the scene's image, then {scene ? `moves to ${scene.name}` : "goes back to the game"}. Players can click to skip it.</p>
+      <label class="block mb-3"><span class="cap text-ink-2 block mb-1">Text (HTML allowed)</span>
+        <textarea class="inp !h-28" value={text} onInput={(e) => setText(e.currentTarget.value)} /></label>
+      <label class="flex items-center gap-2 mb-4"><span class="cap text-ink-2">Seconds on screen</span>
+        <input class="inp !w-20 text-center num" inputMode="numeric" value={secs} onInput={(e) => setSecs(Number(e.currentTarget.value.replace(/\D/g, "")) || 4)} /></label>
+      <HoldButton tone="red" class="!min-h-12" onConfirm={go}>Hold: show to everyone</HoldButton>
+    </Drawer>
+  );
+}
+
 function Scenes() {
   const s = state.value;
+  const [card, setCard] = useState(null);
   const [q, setQ] = useState("");
   const list = s.scenes.filter((sc) => !q || sc.name.toLowerCase().includes(q.toLowerCase()));
   return (
@@ -327,11 +368,13 @@ function Scenes() {
                 <Btn size="sm" class="flex-1" onClick={() => act("scene.view", { sceneId: sc.id })}><Eye size={16} aria-hidden="true" />View</Btn>
                 {!sc.active && <HoldButton tone="amber" class="flex-1" onConfirm={() => act("scene.activate", { sceneId: sc.id }, { success: `Activated ${sc.name}` })}>Hold: activate</HoldButton>}
               </div>
+              {s.capabilities?.transitions && <Btn size="sm" class="w-full mt-1.5" onClick={() => setCard(sc)}>Title card…</Btn>}
             </div>
           </div>
         ))}
       </div>
       {!list.length && <Empty>No scene matches “{q}”.</Empty>}
+      {card && <TitleCard scene={card} onClose={() => setCard(null)} />}
     </Section>
   );
 }

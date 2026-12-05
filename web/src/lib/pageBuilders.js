@@ -126,6 +126,23 @@ export const SUGGESTERS = [
     };
   },
 
+  function tableTools({ state, newId }) {
+    const add = (label, icon, color, action, params = {}) => ({ id: newId(), label, icon: `lucide:${icon}`, color, action, params });
+    const rest = state.gm?.canRest;
+    return {
+      id: "tabletools", name: "Table", columns: 4,
+      reason: `Move time on${rest ? ", short and long rests for the party" : ""}, reveal an ambush and start the fight, bring players to your scene, and ping a token for everyone.`,
+      buttons: [
+        add("+10 min", "hourglass", "slate", "time.advance", { seconds: 600 }),
+        add("+1 hour", "timer", "slate", "time.advance", { seconds: 3600 }),
+        ...(rest ? [add("Short rest", "tent", "emerald", "party.rest", { kind: "short", advance: true }), add("Long rest", "bed", "emerald", "party.rest", { kind: "long", advance: true })] : []),
+        add("Reveal & fight", "eye", "red", "encounter.reveal", { addToCombat: true, rollNpc: true, start: true }),
+        add("Bring players here", "map-pin", "indigo", "view.pull"),
+        add("Look here", "megaphone", "indigo", "view.ping", { pull: true }),
+      ],
+    };
+  },
+
   function weather({ inspect, newId }) {
     const presets = inspect.weather?.presets ?? [];
     if (!presets.length) return null;

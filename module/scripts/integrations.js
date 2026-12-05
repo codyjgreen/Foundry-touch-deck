@@ -252,5 +252,13 @@ export function capabilities() {
     breaktime: hasBreakTime(),
     midi: isActive("midi-qol"),
     monksJournal: isActive("monks-enhanced-journal"),
+    tokenmagic: hasTokenMagic(),
+    transitions: hasTransitions(),
   };
 }
+
+// ---- Token Magic FX ------------------------------------------------------------------------------
+export const hasTokenMagic = () => isActive("tokenmagic") && typeof globalThis.TokenMagic?.addUpdateFilters === "function";
+
+// ---- Scene Transitions --------------------------------------------------------------------------
+export const hasTransitions = () => isActive("scene-transitions") && typeof game.modules.get("scene-transitions")?.api?.macro === "function";
