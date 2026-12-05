@@ -25,6 +25,7 @@ export function App() {
       <Toasts />
       <Header />
       <PairBanner />
+      <InstallHint />
       <main class="flex-1 min-h-0 scroll-y">
         <View />
       </main>
@@ -86,6 +87,24 @@ function Header() {
         </button>
       </div>
     </header>
+  );
+}
+
+/** iPad/iPhone Safari only: explain Add to Home Screen once (hides the URL bar, full screen). */
+function InstallHint() {
+  const isApple = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const standalone = navigator.standalone || window.matchMedia?.("(display-mode: standalone)").matches;
+  const [hidden, setHidden] = useState(localStorage.getItem("ftd.installHint") === "hidden");
+  if (!isApple || standalone || hidden) return null;
+  const hide = () => { localStorage.setItem("ftd.installHint", "hidden"); setHidden(true); };
+  return (
+    <div class="bg-sky-500/10 border-b border-sky-500/40 px-3 py-2 flex items-center gap-3">
+      <span class="text-2xl">📲</span>
+      <div class="flex-1 text-sm">
+        <b>Use it full screen:</b> tap <b>Share</b> <span class="text-slate-400">(or ••• → Share)</span>, then <b>Add to Home Screen</b>, and open <b>Touch Deck</b> from your Home Screen.
+      </div>
+      <Btn size="sm" onClick={hide}>Got it</Btn>
+    </div>
   );
 }
 

@@ -42,7 +42,7 @@ It bundles its own Node.js. Your PIN, layouts and settings are kept in your user
 
    The secret is stored only in that GM browser, so players never see it. You can paste the bridge secret into *Configure Settings → Foundry Touch Deck* instead if you prefer. If the relay is reset, Foundry simply asks to pair again.
 6. If Chrome shows *"… wants to access other apps and services on this device"*, click **Allow**. Firefox doesn't ask.
-7. On the iPad, tap **Share → Add to Home Screen** to get a full-screen app.
+7. **Make it an app (no URL bar):** in Safari on the iPad, open the deck, tap **Share** (or **••• → Share**) → **Add to Home Screen**, keep **Open as Web App** on, and launch **Touch Deck** from the Home Screen. It has its own storage, so enter the PIN once more. Tip: add it from the **"Or by computer name"** address the relay prints (`http://<computer>.local:30500`) so the icon keeps working if your laptop's IP changes.
 
 You can try the deck without Foundry: run `npm start` in one terminal and `npm run demo` in another. The demo connects the real module code to a fake world.
 

@@ -1,5 +1,6 @@
 // Foundry Touch Deck relay: serves the deck web app + routes WebSocket traffic.
 import http from "node:http";
+import os from "node:os";
 import path from "node:path";
 import fs from "node:fs";
 import express from "express";
@@ -102,6 +103,8 @@ server.listen(cfg.port, cfg.host, async () => {
   const urls = lanAddresses().map((a) => `http://${a}:${cfg.port}`);
   console.log(`\n  Foundry Touch Deck relay\n  ────────────────────────`);
   console.log(`  Deck (iPad / any browser):  ${urls.join("  ") || `http://localhost:${cfg.port}`}`);
+  const byName = `http://${os.hostname().replace(/\.local$/i, "").toLowerCase()}.local:${cfg.port}`;
+  console.log(`  Or by computer name:        ${byName}   (survives IP changes; best for an iPad Home Screen icon)`);
   console.log(`  Deck PIN:                   ${cfg.pin}`);
   console.log(`  Foundry module settings →   Relay URL: ws://127.0.0.1:${cfg.port}/ws`);
   console.log(`                              Pair from the deck, or use the bridge secret in the config file`);
