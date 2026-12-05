@@ -51,7 +51,7 @@ function Check({ c }) {
         <button type="button" class="press -mr-1 w-9 h-8 grid place-items-center rounded-[3px] hover:bg-black/15" aria-label={`Dismiss ${c.name}'s concentration check`} onClick={() => drop(c.key)}><X size={16} /></button>
       </div>
       <div class="p-3">
-        <p class="text-ink-2 mb-2">Took {c.damage} damage{c.spell ? ` while concentrating on ${c.spell}` : ""}.</p>
+        <p class="text-ink-2 mb-2">Took {c.damage} damage{c.spell ? ` while concentrating on ${c.spell}` : " while concentrating"}.</p>
         {!r ? (
           <div class="flex items-center gap-3">
             <span class="cap text-ink-2">DC</span><span class="num text-3xl leading-none">{c.dc}</span>

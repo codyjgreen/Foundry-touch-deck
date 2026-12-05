@@ -1162,3 +1162,10 @@ test("Monk's Enhanced Journal: slideshows listed with their state; play, next an
     await assert.rejects(call("slideshow.control", { journalId: "ss1", op: "rewind" }), /op must be/);
   } finally { game.journal.delete("ss1"); delete game.MonksEnhancedJournal; game.modules.delete("monks-enhanced-journal"); }
 });
+
+test("concentration prompt names the spell, but not the bare 'Concentrating' status", async () => {
+  const { concentrationName } = await import("../module/scripts/combat.js");
+  assert.equal(concentrationName({ concentration: { effects: new Set([{ name: "Bless" }]) } }), "Bless");
+  assert.equal(concentrationName({ concentration: { effects: new Set([{ name: "Concentrating" }]) } }), null);
+  assert.equal(concentrationName({ effects: [{ name: "Concentration", statuses: new Set(["concentrating"]) }] }), null);
+});

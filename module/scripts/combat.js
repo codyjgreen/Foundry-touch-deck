@@ -26,12 +26,14 @@ export function concentrationDc(damage) {
 
 /** What the creature is concentrating on, for the prompt ("Bless"). */
 export function concentrationName(actor) {
+  // The bare status effect is itself called "Concentrating"; that isn't a spell name.
+  const spell = (n) => (n && !/^concentrat/i.test(n) ? n : null);
   try {
     const eff = [...(actor.concentration?.effects ?? [])][0];
-    if (eff) return eff.name ?? null;
+    if (eff) return spell(eff.name);
   } catch { /* not dnd5e */ }
   const e = (actor.appliedEffects ?? actor.effects ?? []).find?.((x) => x.statuses?.has?.("concentrating"));
-  return e?.name ?? null;
+  return spell(e?.name);
 }
 
 export const isConcentrating = (actor) => !!actor?.statuses?.has?.("concentrating");

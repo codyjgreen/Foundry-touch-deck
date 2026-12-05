@@ -162,8 +162,10 @@ function Header() {
   const [statusOpen, setStatusOpen] = useState(false);
   const [bandOpen, setBandOpen] = useState(false);
   return (
+    <>
+    {/* Outside the header so it doesn't inherit the header's light text colour. */}
+    {statusOpen && <StatusPanel onClose={() => setStatusOpen(false)} />}
     <header class="safe-top bg-ox text-ox-ink">
-      {statusOpen && <StatusPanel onClose={() => setStatusOpen(false)} />}
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5 min-h-14">
         <div class="flex items-center gap-2.5 min-w-0 flex-1 basis-full sm:basis-0">
           <button type="button" onClick={() => setStatusOpen(true)} aria-label={`Status: ${status[1]}. Open the status page`} title="Status"
@@ -216,6 +218,7 @@ function Header() {
         </div>
       </div>
     </header>
+    </>
   );
 }
 
