@@ -1,5 +1,6 @@
 import { signal, computed } from "@preact/signals";
 import { on, request, connect } from "./net/socket.js";
+import { createQueue, OFFLINE_CODES } from "./lib/offlineQueue.js";
 
 export const conn = signal("connecting"); // login | connecting | online | offline
 export const loginError = signal(null);
@@ -78,10 +79,32 @@ export async function act(action, params = {}, { success } = {}) {
     if (success) toast(typeof success === "function" ? success(data) : success, "ok", 1400);
     return data;
   } catch (e) {
+    // Not reachable right now: hold game-changing taps for a few seconds instead of losing them.
+    if (OFFLINE_CODES.has(e.code) && tapQueue.add(action, params)) {
+      queued.value = tapQueue.size;
+      toast(`Not connected. ${tapQueue.size} tap${tapQueue.size === 1 ? "" : "s"} will be sent when Foundry is back (within 30 s).`, "info", 4000,
+        { label: "Discard", run: () => { tapQueue.clear(); queued.value = 0; } });
+      return undefined;
+    }
     toast(e.message || "Action failed", "error", 4000);
     navigator.vibrate?.(60);
     return undefined;
   }
+}
+
+/** Taps held while Foundry was unreachable (see lib/offlineQueue.js). */
+const tapQueue = createQueue();
+export const queued = signal(0);
+let flushing = false;
+async function flushTaps() {
+  if (flushing || !tapQueue.size) return;
+  flushing = true;
+  try {
+    const r = await tapQueue.flush((a, p) => request(a, p));
+    queued.value = tapQueue.size;
+    const parts = [r.sent && `Sent ${r.sent} held tap${r.sent === 1 ? "" : "s"}`, r.dropped && `dropped ${r.dropped} older than 30 s`, r.failed && `${r.failed} failed`].filter(Boolean);
+    if (parts.length) toast(parts.join(", ") + ".", r.failed || r.dropped ? "info" : "ok", 3000);
+  } finally { flushing = false; }
 }
 
 async function refreshState() {
@@ -94,12 +117,12 @@ export function start() {
     bridge.value = m.bridge;
     deck.value = m.deck;
     pairs.value = m.pairs ?? [];
-    if (m.bridge?.online) refreshState(); else state.value = emptyState();
+    if (m.bridge?.online) { refreshState(); flushTaps(); } else state.value = emptyState();
   });
   on("bridge.status", (b) => {
     const was = bridge.value.online;
     bridge.value = b;
-    if (b.online && !was) { toast(`Foundry connected — ${b.world ?? ""}`, "ok"); refreshState(); }
+    if (b.online && !was) { toast(`Foundry connected — ${b.world ?? ""}`, "ok"); refreshState(); flushTaps(); }
     if (!b.online && was) toast("Foundry disconnected", "error");
   });
   on("state.full", (s) => { state.value = { ...emptyState(), ...s }; });

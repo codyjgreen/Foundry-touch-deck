@@ -2,7 +2,7 @@
 import { absUrl, stripHtml } from "./compat.js";
 import { getAdapter } from "./systems/index.js";
 import { capabilities, tagsOf, isActiveTile, hasMatt, convenientEffects, pileStatus, onBreak } from "./integrations.js";
-import { MODULE_ID, PROTOCOL_VERSION } from "./constants.js";
+import { MODULE_ID, PROTOCOL_VERSION, MODULE_VERSION } from "./constants.js";
 import { worldTime } from "./time.js";
 import { bossInfo } from "./combat.js";
 
@@ -188,7 +188,7 @@ const BUILDERS = {
     world: { id: game.world.id, title: game.world.title },
     system: { id: game.system.id, version: game.system.version },
     foundry: game.version,
-    module: game.modules.get(MODULE_ID)?.version,
+    module: MODULE_VERSION,
     protocol: PROTOCOL_VERSION,
     capabilities: capabilities(),
     saveOptions: (() => { try { return getAdapter().saveOptions() ?? []; } catch { return []; } })(),

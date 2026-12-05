@@ -1,5 +1,5 @@
 // WebSocket client from the GM's browser to the local relay. Reconnects forever with backoff.
-import { MODULE_ID, PROTOCOL_VERSION, log, warn } from "./constants.js";
+import { MODULE_ID, PROTOCOL_VERSION, log, warn, MODULE_VERSION } from "./constants.js";
 import { dispatch } from "./actions.js";
 import { setting } from "./settings.js";
 import { stats } from "./state.js";
@@ -46,7 +46,7 @@ export class Bridge {
         v: PROTOCOL_VERSION, kind: "auth", role: "bridge", secret, pair: this.pairing || undefined,
         info: {
           user: game.user.name, world: game.world.title, system: `${game.system.id} ${game.system.version}`,
-          foundry: game.version, module: game.modules.get(MODULE_ID)?.version, origin: window.location.origin,
+          foundry: game.version, module: MODULE_VERSION, origin: window.location.origin,
         },
       }));
     };

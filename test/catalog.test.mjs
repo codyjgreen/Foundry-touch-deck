@@ -86,3 +86,10 @@ test("moveItem reorders in place and ignores out-of-range moves", () => {
   assert.deepEqual(moveItem(["a", "b"], 0, -1), ["a", "b"]);
   assert.deepEqual(moveItem(["a", "b"], 1, 2), ["a", "b"]);
 });
+
+test("the module's built-in version matches module.json (the status page relies on it)", async () => {
+  const { readFileSync } = await import("node:fs");
+  const manifest = JSON.parse(readFileSync(new URL("../module/module.json", import.meta.url), "utf8"));
+  const src = readFileSync(new URL("../module/scripts/constants.js", import.meta.url), "utf8");
+  assert.equal(src.match(/MODULE_VERSION = "([^"]+)"/)?.[1], manifest.version);
+});

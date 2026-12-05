@@ -1,5 +1,5 @@
 import { useState } from "preact/hooks";
-import { conn, bridge, state, tab, setTab, loginError, rollPrefs, setRollPrefs, deck, pairs, act, partyResults } from "./store.js";
+import { conn, bridge, state, tab, setTab, loginError, rollPrefs, setRollPrefs, deck, pairs, act, partyResults, queued } from "./store.js";
 import { login, connect } from "./net/socket.js";
 import { Toasts, Segmented, Btn, Img, Drawer } from "./components/ui.jsx";
 import { LayoutGrid, Swords, Users, Dices, Map as MapIcon, BookOpen, Sun, Moon, SunMoon, Lock, RotateCcw, ChevronUp, ChevronDown, Zap, Link2, Share, Delete, ArrowRight } from "lucide-preact";
@@ -13,6 +13,7 @@ import { PartyView } from "./views/PartyView.jsx";
 import { RollsView } from "./views/RollsView.jsx";
 import { GroupDamage } from "./components/GroupDamage.jsx";
 import { ConcentrationChecks } from "./components/Concentration.jsx";
+import { StatusPanel } from "./components/StatusPanel.jsx";
 
 const TABS = [
   { id: "deck", label: "Deck", icon: LayoutGrid },
@@ -148,6 +149,9 @@ function LastRoll() {
 const THEME_ICON = { auto: SunMoon, dark: Moon, light: Sun };
 const THEME_LABEL = { auto: "Theme: follows device", dark: "Theme: dark", light: "Theme: light" };
 
+const MODE_LABEL = { dis: "Disadv.", normal: "Normal", adv: "Adv." };
+const WHO_LABEL = { public: "Public", gm: "GM", blind: "Blind", self: "Self" };
+
 function Header() {
   const b = bridge.value;
   const s = state.value;
@@ -155,16 +159,30 @@ function Header() {
     : !b.online ? ["bg-warn", "Waiting for Foundry: log in as GM with the module on"] : ["bg-ok", s.world?.title ?? b.world ?? "Connected"];
   const p = rollPrefs.value;
   const ThemeIcon = THEME_ICON[themePref.value] ?? SunMoon;
+  const [statusOpen, setStatusOpen] = useState(false);
+  const [bandOpen, setBandOpen] = useState(false);
   return (
     <header class="safe-top bg-ox text-ox-ink">
+      {statusOpen && <StatusPanel onClose={() => setStatusOpen(false)} />}
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-1.5 min-h-14">
         <div class="flex items-center gap-2.5 min-w-0 flex-1 basis-full sm:basis-0">
-          <span class={`w-2.5 h-2.5 rounded-full shrink-0 ring-2 ring-ox-ink/40 ${status[0]}`} aria-hidden="true" />
+          <button type="button" onClick={() => setStatusOpen(true)} aria-label={`Status: ${status[1]}. Open the status page`} title="Status"
+            class="press -m-2 p-2 rounded-full hover:bg-black/15 shrink-0 grid place-items-center">
+            <span class={`block w-2.5 h-2.5 rounded-full ring-2 ring-ox-ink/40 ${status[0]}`} aria-hidden="true" />
+            {queued.value > 0 && <span class="sr-only">{queued.value} taps waiting</span>}
+          </button>
           <div class="min-w-0">
             <div class="cap text-lg leading-tight truncate">{status[1]}</div>
             <div class="text-sm text-ox-ink/80 truncate">{s.scene ? s.scene.name : b.system ?? ""}{s.combat?.started ? ` · Round ${s.combat.round}` : ""}</div>
           </div>
         </div>
+        {/* Phones: the roll settings fold behind one summary button so the page gets the room. */}
+        <button type="button" class="sm:hidden press inline-flex items-center gap-1.5 rounded min-h-10 px-3 text-sm font-semibold border border-ox-ink/35"
+          aria-expanded={bandOpen} aria-controls="ftd-roll-settings" onClick={() => setBandOpen(!bandOpen)}>
+          {MODE_LABEL[p.mode]} · {WHO_LABEL[p.rollMode]}{p.sticky ? " · Keep" : ""}
+          {bandOpen ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
+        </button>
+        <div id="ftd-roll-settings" class={`${bandOpen ? "flex" : "hidden"} sm:contents flex-wrap items-center gap-x-3 gap-y-1.5 basis-full sm:basis-auto`}>
         <Segmented
           variant="band" label="Roll mode"
           value={p.mode}
@@ -195,6 +213,7 @@ function Header() {
           class="press inline-flex items-center justify-center rounded min-h-10 w-10 border border-ox-ink/35 text-ox-ink/90">
           <ThemeIcon size={18} aria-hidden="true" />
         </button>
+        </div>
       </div>
     </header>
   );

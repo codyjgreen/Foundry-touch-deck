@@ -1,0 +1,89 @@
+// Status: is everything connected, are the versions from the same release, which modules were found,
+// and why any key says "Missing". Opened from the connection dot in the header.
+import { useEffect, useState } from "preact/hooks";
+import { RefreshCw, CircleCheck, CircleAlert, CircleX, Check } from "lucide-preact";
+import { conn, bridge, state, deck, queued } from "../store.js";
+import { request } from "../net/socket.js";
+import { liveStatus } from "../lib/live.js";
+import { MODULE_NAMES, keyProblems, versionNotes } from "../lib/status.js";
+import { Btn, Drawer } from "./ui.jsx";
+
+/* global __APP_VERSION__ */
+const APP_VERSION = typeof __APP_VERSION__ === "string" ? __APP_VERSION__ : null;
+
+function Row({ ok, label, value }) {
+  const Icon = ok === true ? CircleCheck : ok === false ? CircleX : CircleAlert;
+  return (
+    <div class="flex items-center gap-3 px-3 py-2 min-h-11">
+      <Icon size={18} class={ok === true ? "text-ok" : ok === false ? "text-bad" : "text-ink-3"} aria-hidden="true" />
+      <span class="flex-1 text-ink-2">{label}</span>
+      <span class="font-semibold text-right">{value}</span>
+    </div>
+  );
+}
+
+export function StatusPanel({ onClose }) {
+  const [info, setInfo] = useState(null); // relay.info + measured round trip
+  const load = async () => {
+    const t0 = performance.now();
+    try { const d = await request("relay.info"); setInfo({ ...d, ms: Math.round(performance.now() - t0) }); }
+    catch (e) { setInfo({ error: e.message }); }
+  };
+  useEffect(() => { load(); }, []);
+  const b = bridge.value;
+  const s = state.value;
+  const caps = Object.entries(s.capabilities ?? {}).filter(([k]) => MODULE_NAMES[k]);
+  const problems = keyProblems(deck.value, s, liveStatus);
+  const notes = versionNotes({ app: APP_VERSION, relay: info?.version, module: b.module });
+  return (
+    <Drawer open onClose={onClose} title="Status">
+      <section class="leaf mb-4" aria-label="Connection">
+        <div class="bar flex items-center">Connection<Btn size="sm" class="ml-auto !min-h-8" onClick={load} aria-label="Check again"><RefreshCw size={14} aria-hidden="true" /></Btn></div>
+        <div class="ruled">
+          <Row ok={conn.value === "online"} label="Deck → relay" value={conn.value === "online" ? (info?.ms != null ? `Connected · ${info.ms} ms` : "Connected") : conn.value === "connecting" ? "Connecting…" : "Offline"} />
+          <Row ok={!!b.online} label="Relay → Foundry" value={b.online ? `${b.user ?? "GM"} in ${b.world ?? s.world?.title ?? "the world"}` : "Waiting for the GM to log in with the module on"} />
+          {queued.value > 0 && <Row ok={null} label="Held taps" value={`${queued.value} waiting to send`} />}
+        </div>
+      </section>
+
+      <section class="leaf mb-4" aria-label="Versions">
+        <div class="bar">Versions</div>
+        <div class="ruled">
+          <Row ok={null} label="Deck" value={APP_VERSION ?? "?"} />
+          <Row ok={null} label="Relay" value={info?.version ?? (info?.error ? "can't tell" : "…")} />
+          <Row ok={b.online ? null : false} label="Foundry module" value={b.module ?? "not connected"} />
+          <Row ok={null} label="Foundry" value={b.foundry ?? s.foundry ?? "?"} />
+          <Row ok={null} label="Game system" value={s.system?.id ? `${s.system.id} ${s.system.version ?? ""}` : b.system ?? "?"} />
+        </div>
+        {notes.map((n) => <p key={n} class="px-3 py-2 text-sm text-bad border-t border-rule" role="alert">{n}</p>)}
+      </section>
+
+      <section class="leaf mb-4" aria-label="Optional modules">
+        <div class="bar">Optional modules</div>
+        {b.online ? (
+          <div class="p-3 flex flex-wrap gap-1.5">
+            {caps.map(([k, on]) => (
+              <span key={k} class={`inline-flex items-center gap-1 text-sm rounded-[3px] px-2 py-1 border ${on ? "border-ok text-ink" : "border-rule text-ink-3"}`}>
+                {on && <Check size={14} class="text-ok" aria-hidden="true" />}{MODULE_NAMES[k]}<span class="sr-only">{on ? " active" : " not active"}</span>
+              </span>
+            ))}
+          </div>
+        ) : <p class="p-3 text-ink-2">Shown once Foundry is connected.</p>}
+      </section>
+
+      <section class="leaf" aria-label="Keys with problems">
+        <div class="bar">Keys{problems.length ? ` · ${problems.length} need${problems.length === 1 ? "s" : ""} attention` : ""}</div>
+        {problems.length ? (
+          <div class="ruled">
+            {problems.map((x) => (
+              <div key={`${x.where}:${x.id}`} class="px-3 py-2">
+                <div class="font-semibold">{x.label} <span class="text-sm text-ink-3 font-normal">· {x.where}</span></div>
+                <div class="text-sm text-ink-2">{x.reason}</div>
+              </div>
+            ))}
+          </div>
+        ) : <p class="p-3 text-ink-2">Every key can find what it points at.</p>}
+      </section>
+    </Drawer>
+  );
+}

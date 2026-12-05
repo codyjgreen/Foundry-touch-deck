@@ -7,6 +7,15 @@
 //   relay  -> deck  : res{id: "<reqId>", ...} | evt{topic, data}
 // Actions handled by the relay itself (never forwarded): "deck.get", "deck.save", "relay.info".
 import crypto from "node:crypto";
+import fs from "node:fs";
+
+/** The release this relay came from: module/module.json sits next to relay/ in the repo and the portable zip. */
+export const RELAY_VERSION = (() => {
+  for (const rel of ["../../module/module.json", "../package.json"]) {
+    try { return JSON.parse(fs.readFileSync(new URL(rel, import.meta.url), "utf8")).version ?? null; } catch { /* next */ }
+  }
+  return null;
+})();
 
 export const PROTOCOL_VERSION = 1;
 /**
@@ -70,7 +79,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
         return send(client.ws, { kind: "res", id, ok: true, data: { allowed: !!params.allow } });
       }
       case "relay.info":
-        return send(client.ws, { kind: "res", id, ok: true, data: { bridge: bridgeStatus(), decks: decksClients.size } });
+        return send(client.ws, { kind: "res", id, ok: true, data: { bridge: bridgeStatus(), decks: decksClients.size, version: RELAY_VERSION, protocol: PROTOCOL_VERSION } });
       case "deck.get":
         return send(client.ws, { kind: "res", id, ok: true, data: deckDoc });
       case "deck.save":
