@@ -1,0 +1,25 @@
+{
+  "format": "foundry-touch-deck/layout",
+  "version": 1,
+  "pages": [
+    {
+      "id": "table",
+      "name": "Table",
+      "columns": 4,
+      "buttons": [
+        { "id": "t1", "label": "+10 min", "icon": "lucide:hourglass", "color": "slate", "action": "time.advance", "params": { "seconds": 600 } },
+        { "id": "t2", "label": "+1 hour", "icon": "lucide:timer", "color": "slate", "action": "time.advance", "params": { "seconds": 3600 } },
+        { "id": "t3", "label": "Short rest", "icon": "lucide:tent", "color": "emerald", "action": "party.rest", "params": { "kind": "short", "advance": true } },
+        { "id": "t4", "label": "Long rest", "icon": "lucide:bed", "color": "emerald", "action": "party.rest", "params": { "kind": "long", "advance": true } },
+        { "id": "t5", "label": "Reveal & fight", "icon": "lucide:eye", "color": "red", "action": "encounter.reveal", "params": { "addToCombat": true, "rollNpc": true, "start": true } },
+        { "id": "t6", "label": "Bring players here", "icon": "lucide:map-pin", "color": "indigo", "action": "view.pull", "params": {} },
+        { "id": "t7", "label": "Look here", "icon": "lucide:megaphone", "color": "indigo", "action": "view.ping", "params": { "pull": true } },
+        { "id": "t8", "label": "Pause", "icon": "lucide:pause", "color": "amber", "action": "game.pause", "params": { "paused": "toggle" } },
+        { "id": "t9", "label": "Daylight", "icon": "lucide:sun", "color": "amber", "action": "scene.darkness", "params": { "value": 0, "animate": true } },
+        { "id": "t10", "label": "Night", "icon": "lucide:moon", "color": "indigo", "action": "scene.darkness", "params": { "value": 1, "animate": true } },
+        { "id": "t11", "label": "Every light on", "icon": "lucide:lightbulb", "color": "amber", "action": "light.all", "params": { "on": true } },
+        { "id": "t12", "label": "Stop audio", "icon": "lucide:stop", "color": "red", "action": "audio.stopAll", "params": {} }
+      ]
+    }
+  ]
+}

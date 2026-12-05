@@ -40,6 +40,10 @@ export function setDeckPage(id) {
 /** True while the Deck tab is in edit mode (scene following never switches or hides pages then). */
 export const deckEditing = signal(false);
 
+/** This device's profile (an id from deck.profiles), or null for every page. */
+export const profile = signal(localStorage.getItem("ftd.profile") || null);
+export function setProfile(id) { profile.value = id || null; if (id) localStorage.setItem("ftd.profile", id); else localStorage.removeItem("ftd.profile"); }
+
 /** Per-device scene following for linked pages: "viewed" (default), "active" or "off". */
 export const follow = signal(["viewed", "active", "off"].includes(localStorage.getItem("ftd.follow")) ? localStorage.getItem("ftd.follow") : "viewed");
 export function setFollow(mode) { follow.value = mode; localStorage.setItem("ftd.follow", mode); }

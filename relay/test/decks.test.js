@@ -57,3 +57,13 @@ test("setup wizard fields are rejected when malformed", () => {
     assert.equal(validDecks({ ...base(), setup }), false, JSON.stringify(setup));
   }
 });
+
+test("profiles: a list of {id, name} with unique ids; pages[].profiles a list of strings", () => {
+  const d = base();
+  d.profiles = [{ id: "ipad", name: "iPad" }, { id: "laptop", name: "Laptop" }];
+  d.pages[0].profiles = ["ipad"];
+  assert.equal(validDecks(d), true);
+  for (const profiles of [{}, [{ id: "a" }], [{ id: "a", name: "A" }, { id: "a", name: "B" }], ["ipad"]]) assert.equal(validDecks({ ...base(), profiles }), false, JSON.stringify(profiles));
+  const e = base(); e.pages[0].profiles = "ipad";
+  assert.equal(validDecks(e), false);
+});

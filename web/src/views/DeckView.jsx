@@ -5,7 +5,8 @@ import {
   Pencil, Check, Plus, Sparkles, Download, Upload, Undo2, RefreshCw, GripVertical, Zap, Search, Copy, Play,
   ChevronLeft, ChevronRight, FileJson, X, LayoutGrid, ArrowLeftRight, MapPin, WandSparkles, Link2,
 } from "lucide-preact";
-import { deck, state, act, toast, deckPage, setDeckPage, deckEditing, follow, setFollow } from "../store.js";
+import { deck, state, act, toast, deckPage, setDeckPage, deckEditing, follow, setFollow, profile, setProfile } from "../store.js";
+import { layoutsFor } from "../lib/layouts.js";
 import { DeckButton, HoldButton, runButton } from "../components/DeckButton.jsx";
 import { Btn, Drawer, Empty, Segmented, IconGrid, ColorRow, thumb } from "../components/ui.jsx";
 import { ActionForm } from "../components/ActionForm.jsx";
@@ -29,6 +30,7 @@ export function DeckView() {
   const setEditing = (v) => { deckEditing.value = v; };
   useEffect(() => () => { deckEditing.value = false; }, []); // leaving the tab ends editing, so following resumes
   const [wizard, setWizard] = useState(false);
+  const [library, setLibrary] = useState(false);
   const [linksOpen, setLinksOpen] = useState(false); // Follow scene + this page's scene links, folded away by default
   const [linkOfferOff, setLinkOfferOff] = useState(() => localStorage.getItem("ftd.linkOffer") === "off");
   const [edit, setEdit] = useState(null); // { where: "page"|"hotbar", button }
@@ -41,7 +43,8 @@ export function DeckView() {
   const mode = follow.value;
   // Hiding uses the followed scene (the viewed one when following is off); editing shows every page.
   const pageSceneId = currentSceneId(s, mode === "off" ? "viewed" : mode);
-  const pages = visiblePages(doc.pages, pageSceneId, { editing, name: sceneName(s, pageSceneId) });
+  const profiles = doc.profiles ?? [];
+  const pages = visiblePages(doc.pages, pageSceneId, { editing, name: sceneName(s, pageSceneId), profile: profiles.some((pr) => pr.id === profile.value) ? profile.value : null });
   const page = macrosPage ? null : pages.find((p) => p.id === pageId) ?? pages[0];
   const selectPage = setDeckPage;
   const pageOf = (d) => d.pages.find((p) => p.id === page.id);
@@ -108,6 +111,11 @@ export function DeckView() {
   const saveName = (name) => {
     const n = name.trim().slice(0, 40);
     if (!n) return setNaming(null);
+    if (naming === "profile") {
+      const id = uid();
+      mutate((d) => { d.profiles = [...(d.profiles ?? []), { id, name: n }]; }).then((ok) => { if (ok) { setProfile(id); toast(`This device now uses “${n}”. Choose which pages it shows under This page.`, "ok", 3500); } });
+      return setNaming(null);
+    }
     if (naming === "new") { const id = uid(); mutate((d) => d.pages.push({ id, name: n, columns: 5, buttons: [] })); selectPage(id); }
     else mutate((d) => { pageOf(d).name = n; });
     setNaming(null);
@@ -181,6 +189,7 @@ export function DeckView() {
           </button>
         </div>
         <div class="flex items-center gap-1.5 pb-1.5 shrink-0">
+          {!editing && profile.value && profiles.some((pr) => pr.id === profile.value) && <span class="text-sm text-ink-2 hidden sm:inline">Profile: {profiles.find((pr) => pr.id === profile.value).name}</span>}
           {editing && history.value.length > 0 && <Btn size="sm" onClick={undo}><Undo2 size={16} aria-hidden="true" />Undo</Btn>}
           <Btn size="sm" tone={editing ? "amber" : "slate"} onClick={() => { setEditing(!editing); setNaming(null); }}>
             {editing ? <><Check size={16} aria-hidden="true" />Done</> : <><Pencil size={16} aria-hidden="true" />Edit deck</>}
@@ -192,17 +201,33 @@ export function DeckView() {
         <div class="leaf mb-3">
           <div class="bar">Edit deck<span class="bar-note">Drag a key by its grip to move it. Tap a key to change it.</span></div>
           <div class="p-2.5 flex flex-wrap items-center gap-2">
-            {naming ? <NameInput initial={naming === "rename" ? page?.name : ""} label={naming === "new" ? "New page name" : "Page name"} onDone={saveName} onCancel={() => setNaming(null)} /> : <>
+            {naming ? <NameInput initial={naming === "rename" ? page?.name : ""} label={naming === "new" ? "New page name" : naming === "profile" ? "Profile name (e.g. iPad, Laptop, Curse of Strahd)" : "Page name"} onDone={saveName} onCancel={() => setNaming(null)} /> : <>
               <Btn size="sm" onClick={() => setNaming("new")}><Plus size={16} aria-hidden="true" />New page</Btn>
               <Btn size="sm" onClick={generatePage}><Sparkles size={16} aria-hidden="true" />Page from this scene</Btn>
               <Btn size="sm" onClick={importHotbar}><Zap size={16} aria-hidden="true" />Copy Foundry hotbar</Btn>
               <Btn size="sm" onClick={() => setWizard(true)}><WandSparkles size={16} aria-hidden="true" />Add suggested pages</Btn>
+              <Btn size="sm" onClick={() => setLibrary(true)}><LayoutGrid size={16} aria-hidden="true" />Layouts…</Btn>
               <span class="w-px self-stretch bg-rule mx-1" aria-hidden="true" />
               <Btn size="sm" onClick={exportLayout}><Download size={16} aria-hidden="true" />Export layout</Btn>
               <Btn size="sm" onClick={() => fileRef.current?.click()}><Upload size={16} aria-hidden="true" />Import layout</Btn>
               <input ref={fileRef} type="file" accept="application/json,.json" class="hidden" onChange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ""; if (f) readImport(f); }} />
             </>}
           </div>
+          {!naming && (
+            <div class="px-2.5 py-2 border-t border-rule flex flex-wrap items-center gap-2">
+              <span class="cap text-ink-2 mr-1">This device</span>
+              {profiles.length ? (
+                <Segmented label="Profile for this device" value={profile.value ?? ""} onChange={(v) => setProfile(v)}
+                  options={[{ value: "", label: "Every page" }, ...profiles.map((pr) => ({ value: pr.id, label: pr.name }))]} />
+              ) : <span class="text-sm text-ink-2">Shows every page.</span>}
+              <Btn size="sm" onClick={() => setNaming("profile")}><Plus size={15} aria-hidden="true" />New profile</Btn>
+              {profile.value && profiles.some((pr) => pr.id === profile.value) && (
+                <HoldButton tone="slate" onConfirm={() => { const id = profile.value; mutate((d) => { d.profiles = (d.profiles ?? []).filter((pr) => pr.id !== id); for (const pg of d.pages) if (pg.profiles) { pg.profiles = pg.profiles.filter((x) => x !== id); if (!pg.profiles.length) delete pg.profiles; } }); setProfile(null); }}>
+                  Hold: delete profile
+                </HoldButton>
+              )}
+            </div>
+          )}
           {importing && (
             <div class="px-3 py-2.5 border-t border-rule bg-brass-soft flex flex-wrap items-center gap-2" role="alert">
               <FileJson size={18} aria-hidden="true" />
@@ -229,6 +254,29 @@ export function DeckView() {
                 options={[3, 4, 5, 6, 8].map((n) => ({ value: n, label: `${n} across` }))} />
               {page.source?.kind === "scene" && <Btn size="sm" onClick={refreshPage}><RefreshCw size={15} aria-hidden="true" />Rebuild from this scene</Btn>}
               {doc.pages.length > 1 && <HoldButton onConfirm={() => { mutate((d) => { d.pages = d.pages.filter((p) => p.id !== page.id); }); toast("Page deleted. Undo is in the toolbar.", "info"); }}>Hold: delete page</HoldButton>}
+            </div>
+          )}
+          {page && !naming && profiles.length > 0 && (
+            <div class="px-2.5 py-2 border-t border-rule flex flex-wrap items-center gap-2" role="group" aria-label="Profiles that show this page">
+              <span class="cap text-ink-2 mr-1">Show on</span>
+              {profiles.map((pr) => {
+                const on = !page.profiles?.length || page.profiles.includes(pr.id);
+                return (
+                  <label key={pr.id} class="inline-flex items-center gap-2 cursor-pointer min-h-10 mr-2">
+                    <input type="checkbox" class="w-5 h-5 accent-[var(--ox)]" checked={on} onChange={(e) => {
+                      const want = e.currentTarget.checked;
+                      mutate((d) => {
+                        const pg = pageOf(d);
+                        const cur = pg.profiles?.length ? pg.profiles : profiles.map((x) => x.id);
+                        const next = want ? [...new Set([...cur, pr.id])] : cur.filter((x) => x !== pr.id);
+                        if (next.length === profiles.length) delete pg.profiles; else pg.profiles = next;
+                      });
+                    }} />
+                    <span class="text-sm font-semibold">{pr.name}</span>
+                  </label>
+                );
+              })}
+              {page.profiles?.length === 0 && <span class="text-sm text-bad">Shown on no profile</span>}
             </div>
           )}
           {linksOpen && <div id="ftd-scene-links" class="bg-leaf-2/40">
@@ -313,6 +361,7 @@ export function DeckView() {
       )}
 
       <SetupWizard open={wizard} onClose={() => setWizard(false)} />
+      {library && <LayoutLibrary onPick={(l) => { setLibrary(false); setImporting(structuredClone(l.layout)); }} onClose={() => setLibrary(false)} />}
 
       <ButtonEditor
         edit={edit}
@@ -550,6 +599,30 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove, on
 }
 
 const params0 = (text) => { try { return JSON.parse(text || "{}"); } catch { return null; } };
+
+/** Ready-made layouts: this world's system first. Picking one goes through the usual Add pages / Replace deck choice. */
+function LayoutLibrary({ onPick, onClose }) {
+  const list = layoutsFor(state.value.system?.id ?? null);
+  return (
+    <Drawer open onClose={onClose} title="Layouts">
+      <p class="text-ink-2 mb-3">Ready-made pages to start from. Next you choose to add them after your own pages or replace your deck, and Undo takes them back.</p>
+      <div class="leaf ruled">
+        {list.map((l) => (
+          <div key={l.id} class={`px-3 py-3 ${l.other ? "opacity-70" : ""}`}>
+            <div class="flex items-start gap-2">
+              <span class="flex-1 min-w-0">
+                <span class="font-semibold block">{l.name}{l.other && <span class="text-sm text-ink-3 font-normal"> · for {l.system === "pf2e" ? "PF2e" : "D&D 5e"} worlds</span>}</span>
+                <span class="text-sm text-ink-2 block">{l.about}</span>
+                <span class="text-sm text-ink-3 block mt-0.5">{l.pages.join(", ")} · {l.keys} keys</span>
+              </span>
+              <Btn size="sm" tone={l.other ? "slate" : "amber"} onClick={() => onPick(l)}>Use…</Btn>
+            </div>
+          </div>
+        ))}
+      </div>
+    </Drawer>
+  );
+}
 
 /** "Scenes…": link the page to any scene in Foundry's navigation list. */
 function ScenePicker({ scenes, onPick }) {

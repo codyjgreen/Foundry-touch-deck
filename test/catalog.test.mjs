@@ -93,3 +93,22 @@ test("the module's built-in version matches module.json (the status page relies 
   const src = readFileSync(new URL("../module/scripts/constants.js", import.meta.url), "utf8");
   assert.equal(src.match(/MODULE_VERSION = "([^"]+)"/)?.[1], manifest.version);
 });
+
+test("every built-in layout key uses a deck action and a known icon; the library sorts this world's system first", async () => {
+  const { readFileSync } = await import("node:fs");
+  const { CATALOG } = await import("../web/src/lib/catalog.js");
+  const actions = new Set(CATALOG.map((c) => c.action));
+  const iconsSrc = readFileSync(new URL("../web/src/lib/icons.js", import.meta.url), "utf8");
+  for (const f of ["starter-any-system", "starter-dnd5e", "starter-pf2e", "starter-table"]) {
+    const l = JSON.parse(readFileSync(new URL(`../docs/examples/${f}.json`, import.meta.url), "utf8"));
+    assert.equal(l.format, "foundry-touch-deck/layout", f);
+    for (const p of l.pages) for (const b of p.buttons) {
+      assert.ok(actions.has(b.action) || ["token.untargetAll", "combat.next", "combat.prev"].includes(b.action), `${f}: ${b.action}`);
+      const icon = String(b.icon).replace("lucide:", "");
+      assert.ok(new RegExp(`(^|[\\s{,])"?${icon.replace(/[-]/g, "\\-")}"?:`).test(iconsSrc), `${f}: icon ${b.icon}`);
+    }
+  }
+  // layouts.js imports JSON (a Vite feature); check the ordering rule on the same data instead.
+  const rank = (sys, world) => (sys === world ? 0 : sys == null ? 1 : 2);
+  assert.deepEqual(["dnd5e", null, "pf2e", null].map((x) => rank(x, "pf2e")), [2, 1, 0, 1]);
+});

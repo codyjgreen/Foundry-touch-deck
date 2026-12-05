@@ -57,6 +57,15 @@ export function validDecks(doc) {
     if (p.sceneNames != null && !isStrList(p.sceneNames)) return false;
     if (p.hideOffScene != null && typeof p.hideOffScene !== "boolean") return false;
     if (p.source != null && (!isObj(p.source) || typeof p.source.kind !== "string")) return false;
+    if (p.profiles != null && !isStrList(p.profiles)) return false;
+  }
+  if (doc.profiles != null) {
+    if (!Array.isArray(doc.profiles)) return false;
+    const ids = new Set();
+    for (const pr of doc.profiles) {
+      if (!isObj(pr) || typeof pr.id !== "string" || typeof pr.name !== "string" || ids.has(pr.id)) return false;
+      ids.add(pr.id);
+    }
   }
   if (doc.setup != null && (!isObj(doc.setup) || typeof doc.setup.done !== "boolean" || (doc.setup.at != null && typeof doc.setup.at !== "number"))) return false;
   if (doc.moods != null) {

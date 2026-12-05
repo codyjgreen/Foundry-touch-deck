@@ -88,3 +88,11 @@ test("startSceneFollow: opens the linked page when the viewed scene changes, the
     assert.equal(mem.get("ftd.followScene"), "town", "remembered per device, so a reload on the same scene doesn't switch");
   } finally { stop(); }
 });
+
+test("profiles: a page limited to some profiles shows only on those devices; never empty; all while editing", () => {
+  const ps = [{ id: "a", buttons: [] }, { id: "b", buttons: [], profiles: ["ipad"] }, { id: "c", buttons: [], profiles: ["laptop"] }];
+  assert.deepEqual(visiblePages(ps, null, { profile: "ipad" }).map((p) => p.id), ["a", "b"]);
+  assert.deepEqual(visiblePages(ps, null, { profile: null }).map((p) => p.id), ["a", "b", "c"], "no profile: every page");
+  assert.deepEqual(visiblePages(ps, null, { profile: "ipad", editing: true }).map((p) => p.id), ["a", "b", "c"]);
+  assert.deepEqual(visiblePages([ps[2]], null, { profile: "ipad" }).map((p) => p.id), ["c"], "never hide everything");
+});

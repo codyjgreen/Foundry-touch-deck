@@ -1,0 +1,37 @@
+{
+  "format": "foundry-touch-deck/layout",
+  "version": 1,
+  "pages": [
+    {
+      "id": "checks",
+      "name": "Checks",
+      "columns": 5,
+      "buttons": [
+        { "id": "p1", "label": "Secret Perception", "icon": "lucide:eye", "color": "sky", "action": "party.roll", "params": { "kind": "perception", "key": "perception", "rollMode": "blind" } },
+        { "id": "p2", "label": "Secret Stealth", "icon": "lucide:footprints", "color": "sky", "action": "party.roll", "params": { "kind": "skill", "key": "stealth", "rollMode": "blind" } },
+        { "id": "p3", "label": "Secret Survival", "icon": "lucide:compass", "color": "sky", "action": "party.roll", "params": { "kind": "skill", "key": "survival", "rollMode": "blind" } },
+        { "id": "p4", "label": "Recall: Arcana", "icon": "lucide:wand", "color": "sky", "action": "party.roll", "params": { "kind": "skill", "key": "arcana", "rollMode": "blind" } },
+        { "id": "p5", "label": "Recall: Occultism", "icon": "lucide:ghost", "color": "sky", "action": "party.roll", "params": { "kind": "skill", "key": "occultism", "rollMode": "blind" } },
+        { "id": "p6", "label": "Fortitude saves", "icon": "lucide:shield", "color": "violet", "action": "party.roll", "params": { "kind": "save", "key": "fortitude", "rollMode": "blind" } },
+        { "id": "p7", "label": "Reflex saves", "icon": "lucide:shield", "color": "violet", "action": "party.roll", "params": { "kind": "save", "key": "reflex", "rollMode": "blind" } },
+        { "id": "p8", "label": "Will saves", "icon": "lucide:shield", "color": "violet", "action": "party.roll", "params": { "kind": "save", "key": "will", "rollMode": "blind" } },
+        { "id": "p9", "label": "Rest for the night", "icon": "lucide:bed", "color": "emerald", "action": "party.rest", "params": { "kind": "long", "advance": true } },
+        { "id": "p10", "label": "+10 min (explore)", "icon": "lucide:hourglass", "color": "slate", "action": "time.advance", "params": { "seconds": 600 } }
+      ]
+    },
+    {
+      "id": "conditions",
+      "name": "Conditions",
+      "columns": 5,
+      "buttons": [
+        { "id": "c1", "label": "Off-Guard", "icon": "lucide:target", "color": "pink", "action": "actor.condition", "params": { "statusId": "off-guard", "on": "toggle" } },
+        { "id": "c2", "label": "Frightened", "icon": "lucide:ghost", "color": "pink", "action": "actor.condition", "params": { "statusId": "frightened", "on": "toggle" } },
+        { "id": "c3", "label": "Prone", "icon": "lucide:footprints", "color": "pink", "action": "actor.condition", "params": { "statusId": "prone", "on": "toggle" } },
+        { "id": "c4", "label": "Grabbed", "icon": "lucide:hand", "color": "pink", "action": "actor.condition", "params": { "statusId": "grabbed", "on": "toggle" } },
+        { "id": "c5", "label": "Hidden", "icon": "lucide:eye-off", "color": "pink", "action": "actor.condition", "params": { "statusId": "hidden", "on": "toggle" } },
+        { "id": "c6", "label": "Next turn", "icon": "lucide:skip-forward", "color": "indigo", "action": "combat.next", "params": {} },
+        { "id": "c7", "label": "Clear targets", "icon": "lucide:crosshair", "color": "slate", "action": "token.untargetAll", "params": {} }
+      ]
+    }
+  ]
+}

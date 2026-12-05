@@ -46,10 +46,14 @@ export function pageForScene(pages = [], sceneId, name) {
  * "Hide on other scenes" are left out unless linked to this scene. With no scene known, nothing hides, and
  * if every page would hide, all show.
  */
-export function visiblePages(pages = [], sceneId, { editing = false, name } = {}) {
-  if (editing || !sceneId) return pages;
-  const shown = pages.filter((p) => !(p.hideOffScene && isLinked(p)) || linkedTo(p, sceneId, name));
-  return shown.length ? shown : pages;
+export function visiblePages(pages = [], sceneId, { editing = false, name, profile = null } = {}) {
+  if (editing) return pages;
+  // Device profiles: a page limited to some profiles only shows on devices using one of them.
+  const forDevice = profile ? pages.filter((p) => !p.profiles?.length || p.profiles.includes(profile)) : pages;
+  const base = forDevice.length ? forDevice : pages;
+  if (!sceneId) return base;
+  const shown = base.filter((p) => !(p.hideOffScene && isLinked(p)) || linkedTo(p, sceneId, name));
+  return shown.length ? shown : base;
 }
 
 /**
