@@ -101,11 +101,12 @@ export function SetupWizard({ open, onClose }) {
             <div class="p-2.5 flex flex-wrap items-center gap-2 border-b border-rule">
               <label class="flex items-center gap-2 flex-1 min-w-48">
                 <span class="cap text-ink-2">Name</span>
-                <input class="inp !w-64 max-w-full" maxLength={40} aria-label={`Name for the ${x.id} page`} value={x.name} onInput={(e) => set(x.id, { name: e.currentTarget.value })} />
+                <input class="inp !w-64 max-w-full" maxLength={40} aria-label={`Name for the page suggested as “${x.name}”`} value={x.name} onInput={(e) => set(x.id, { name: e.currentTarget.value })} />
               </label>
               {x.page.scenes?.length ? <span class="text-sm text-ink-2 inline-flex items-center gap-1"><MapPin size={15} aria-hidden="true" />Opens when you view {x.page.sceneNames?.[0] ?? "its scene"}</span> : null}
             </div>
-            <div class="p-2.5 flex flex-wrap gap-2 pointer-events-none" inert aria-label={`Keys on ${x.name}`}>
+            <p class="sr-only">{x.page.buttons.length} keys: {x.page.buttons.map((b) => b.label).join(", ")}.</p>
+            <div class="p-2.5 flex flex-wrap gap-2 pointer-events-none" inert aria-hidden="true">
               {x.page.buttons.slice(0, 18).map((b) => <DeckButton key={b.id} button={b} compact editing={false} onEdit={() => {}} />)}
               {x.page.buttons.length > 18 && <span class="self-center text-sm text-ink-2">and {x.page.buttons.length - 18} more</span>}
             </div>

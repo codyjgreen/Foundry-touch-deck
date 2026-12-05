@@ -30,8 +30,9 @@ export function captureMood(s, include = {}, { weatherActive = null } = {}) {
   if (inc.scene && s.scene) { out.sceneId = s.scene.id; out.sceneName = s.scene.name; }
   else { out.sceneId = null; out.sceneName = null; }
   out.darkness = inc.darkness && s.scene ? Math.round((s.scene.darkness ?? 0) * 100) / 100 : null;
-  out.lightsOn = inc.lights ? (s.lights ?? []).filter((l) => l.on).map((l) => l.id) : null;
-  out.ambientOn = inc.ambient ? (s.sounds ?? []).filter((a) => a.on).map((a) => a.id) : null;
+  // A scene with no lights (or no ambient sounds) has nothing to record; null leaves them alone.
+  out.lightsOn = inc.lights && s.lights?.length ? s.lights.filter((l) => l.on).map((l) => l.id) : null;
+  out.ambientOn = inc.ambient && s.sounds?.length ? s.sounds.filter((a) => a.on).map((a) => a.id) : null;
   out.audio = inc.audio ? { tracks: playingTracks(s), playlists: [], stopOthers: true } : null;
   out.weather = inc.weather && Array.isArray(weatherActive) ? { presets: [...weatherActive] } : null;
   return out;

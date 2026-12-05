@@ -108,12 +108,13 @@ function PlayersView() {
   return (
     <Section title="Players' view">
       <div class="flex flex-wrap gap-2">
-        <HoldButton tone="slate" onConfirm={() => act("view.pull", {}, { success: (d) => (d.pulled.length ? `Brought ${d.pulled.join(", ")} to ${d.scene}` : `Everyone is already on ${d.scene}`) })}>
+        <HoldButton tone="slate" onConfirm={() => act("view.pull", {}, { success: (d) => (d.pulled.length ? `Brought ${d.pulled.join(", ")} to ${d.scene}` : d.online === 0 ? "No players are connected right now" : `Everyone is already on ${d.scene}`) })}>
           <MapPinned size={16} aria-hidden="true" />Hold: bring players here
         </HoldButton>
         <Btn disabled={!s.selected?.length && !s.targets?.length} onClick={() => act("view.ping", { pull: true }, { success: "Pinged for everyone" })}>
           <Megaphone size={16} aria-hidden="true" />Look here
         </Btn>
+        {!s.selected?.length && !s.targets?.length && <span class="self-center text-sm text-ink-2">Select a token in Foundry to use Look here.</span>}
       </div>
       <p class="text-sm text-ink-2 mt-2">
         <b>Bring players here</b> moves every connected player to {s.scene ? `“${s.scene.name}”` : "the scene you're viewing"}{elsewhere ? "" : " (no players online right now)"}. <b>Look here</b> pings the selected token and moves their view to it.

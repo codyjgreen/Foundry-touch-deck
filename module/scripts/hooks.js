@@ -133,7 +133,12 @@ export function registerStateHooks(bridge) {
   onDocs(["Note"], (doc) => { if (isViewed(doc)) mark("doors", "lights"); });
   onDocs(["Tile"], (doc) => { if (isViewed(doc)) mark("tiles"); });
   onDocs(["Region", "RegionBehavior"], (doc) => { if (isViewed(doc) || isViewed(doc.parent)) mark("regions"); });
-  onDocs(["Scene"], (doc, verb) => mark("scenes", ...(isViewed(doc) && verb === "update" ? ["scene"] : [])));
+  onDocs(["Scene"], (doc, verb, changes, options) => {
+    mark("scenes", ...(isViewed(doc) && verb === "update" ? ["scene"] : []));
+    // A faded darkness change (moods, "Fade slowly" keys) settles after the fade; read it again then.
+    const fade = Number(options?.animateDarkness);
+    if (verb === "update" && isViewed(doc) && fade > 0) setTimeout(() => mark("scene"), Math.min(fade, 30000) + 250);
+  });
 
   // World-level lists
   onDocs(["Playlist", "PlaylistSound"], () => mark("playlists"));

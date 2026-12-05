@@ -101,7 +101,7 @@ export function DeckButton({ button: b, compact, editing, onEdit }) {
       <span class={`${compact ? "mt-0.5" : "mt-2"} leading-tight line-clamp-2 pointer-events-none`} style={compact ? undefined : BIG_LABEL}>{b.label}</span>
       {live.sub && !compact && <span class="text-xs font-medium opacity-80 truncate max-w-full pointer-events-none">{live.sub}</span>}
       {live.badge && <span class="absolute top-1 left-1 num text-xs leading-none bg-black/45 text-white rounded-[3px] px-1.5 py-1 pointer-events-none">{live.badge}</span>}
-      {live.current ? tag("Turn", "bg-ox text-ox-ink") : on && !compact ? tag(live.tag ?? "On", "bg-brass text-brass-ink max-w-[calc(100%-0.5rem)] truncate") : null}
+      {editing && !compact ? null : live.current ? tag("Turn", "bg-ox text-ox-ink") : on && !compact ? tag(live.tag ?? "On", "bg-brass text-brass-ink max-w-[calc(100%-0.5rem)] truncate") : null}
       {hpPct != null && (
         <span class="absolute inset-x-0 bottom-0 h-2 bg-black/50 pointer-events-none">
           <span class={`block h-full ${hpPct > 0.5 ? "bg-ok" : hpPct > 0.25 ? "bg-warn" : "bg-bad"}`} style={{ width: `${hpPct * 100}%` }} />

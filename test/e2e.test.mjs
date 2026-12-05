@@ -859,6 +859,11 @@ test("time.advance moves world time and the gm slice shows it (plain label witho
   assert.equal(s.gm.canRest, true, "dnd5e can rest");
   await assert.rejects(call("time.advance", { seconds: 0 }), /non-zero/);
   await assert.rejects(call("time.advance", { seconds: 99999999 }), /30 days/);
+  game.time.calendar = { format: (t) => "0000-01-02 06:10:00" }; // core's default prints a bare timestamp
+  assert.equal((await call("state.get")).gm.time.label, "Day 2 · 06:10", "bare timestamps fall back to Day N · HH:MM");
+  game.time.calendar = { format: () => "Hammer 3rd, 06:10" };
+  assert.equal((await call("state.get")).gm.time.label, "Hammer 3rd, 06:10", "a real calendar format is used");
+  delete game.time.calendar;
   game.seasonsStars = { api: { getCurrentDate: () => ({}), formatDate: () => "3rd of Hammer, 1492 DR" } };
   game.modules.set("seasons-and-stars", { active: true });
   try {
@@ -904,7 +909,7 @@ test("view.pull pulls each connected player who is elsewhere; view.ping pings th
   const player = game.users.get("u1");
   player.viewedScene = "scene2";
   const r = await call("view.pull");
-  assert.deepEqual(r, { scene: "Goblin Cave", pulled: ["Alex"] });
+  assert.deepEqual(r, { scene: "Goblin Cave", pulled: ["Alex"], online: 1 });
   assert.deepEqual(game.socket.sent, [["pullToScene", "scene1", "u1"]]);
   player.viewedScene = "scene1";
   assert.deepEqual((await call("view.pull")).pulled, [], "already there");
@@ -970,4 +975,15 @@ test("Scene Transitions: a title card through the module's api, with the scene's
     assert.equal(sent[0][1], true);
     await assert.rejects(call("scene.transition", { sceneId: "nope" }), /Scene not found/);
   } finally { game.modules.delete("scene-transitions"); delete fake.scene.background; }
+});
+
+test("a faded darkness change is read again when the fade ends, so the deck isn't left on the old value", async () => {
+  const { scene } = fake;
+  msgs.length = 0;
+  scene.environment.darknessLevel = 0.2;
+  await scene.update({ "environment.darknessLevel": 0.2 }, { animateDarkness: 150 });
+  scene.environment.darknessLevel = 0.9; // the value only settles after the fade (no update hook)
+  const patch = await waitFor((m) => m.kind === "evt" && m.topic === "state.patch" && m.data.scene?.darkness === 0.9, 2000);
+  assert.equal(patch.data.scene.darkness, 0.9);
+  scene.environment.darknessLevel = 0.2;
 });

@@ -32,7 +32,8 @@ export function worldTime() {
   try {
     const cal = game.time?.calendar;
     const label = typeof cal?.format === "function" ? cal.format(t) : null;
-    if (label && typeof label === "string") return { ...out, label };
+    // Core's default calendar prints "0000-01-01 00:10:00"; "Day 1 · 00:10" reads better at the table.
+    if (label && typeof label === "string" && !/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(label)) return { ...out, label };
   } catch { /* fall through */ }
   return { ...out, label: plainTime(t) };
 }

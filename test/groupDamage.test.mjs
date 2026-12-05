@@ -82,3 +82,12 @@ test("starting save: the spell's, else the last one used, else Dexterity; healin
   assert.equal(initialSave({ heal: true }, opts), null);
   assert.equal(initialSave({}, []), null, "a system with no saves");
 });
+
+test("resulting HP per row: temp HP first, never below 0, healing capped at max", async () => {
+  const { hpAfter } = await import("../web/src/lib/groupDamage.js");
+  assert.equal(hpAfter([17, 35, 0], 14), 3);
+  assert.equal(hpAfter([5, 5, 0], 14), 0);
+  assert.equal(hpAfter([10, 20, 4], 6), 8, "4 temp, then 2 HP");
+  assert.equal(hpAfter([10, 20, 4], 3), 10, "all in temp");
+  assert.equal(hpAfter([18, 20, 0], 5, true), 20);
+});

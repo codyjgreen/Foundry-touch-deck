@@ -83,3 +83,9 @@ export function initialSave(src, saveOptions = [], last = null) {
 export function resultLine(a) {
   return `${a.name}${a.dealt != null ? `: −${a.dealt}` : ""}${a.hp ? ` → ${a.hp[0]}/${a.hp[1]}${a.hp[2] ? ` (+${a.hp[2]} temp)` : ""}` : ""}`;
 }
+
+/** HP after this row is applied: damage eats temp HP first and stops at 0; healing stops at max. */
+export function hpAfter([value, max, temp = 0], amount, heal = false) {
+  if (heal) return Math.min(max, value + amount);
+  return Math.max(0, value - Math.max(0, amount - (temp ?? 0)));
+}

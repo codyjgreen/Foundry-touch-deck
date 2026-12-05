@@ -133,3 +133,13 @@ test("pickers, hints and page builders are pure and shared", () => {
   assert.deepEqual(hotbarButtons([{ id: "m1", name: "Boom", img: "" }], ids)[0], { id: next, label: "Boom", icon: "lucide:zap", color: "slate", action: "macro.execute", params: { id: "m1", name: "Boom" } });
   assert.deepEqual(moodButton(full, () => "x").params, { moodId: "m1" });
 });
+
+test("capture: a scene with no lights or ambient sounds records nothing for them (left alone, not 'every light off')", async () => {
+  const { captureMood, moodParts } = await import("../web/src/lib/mood.js");
+  const m = captureMood({ scene: { id: "s", name: "Briefing", darkness: 0 }, lights: [], sounds: [], playlists: [] });
+  assert.equal(m.lightsOn, null);
+  assert.equal(m.ambientOn, null);
+  assert.ok(!moodParts(m).some((p) => /light|Ambient/.test(p)));
+  const n = captureMood({ scene: { id: "s", name: "Cave", darkness: 0 }, lights: [{ id: "l1", on: false }], sounds: [], playlists: [] });
+  assert.deepEqual(n.lightsOn, []);
+});

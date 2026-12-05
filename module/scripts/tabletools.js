@@ -91,9 +91,10 @@ export const TABLE_ACTIONS = {
   "view.pull": async ({ sceneId } = {}) => {
     const scene = sceneId ? game.scenes.get(sceneId) : canvas?.scene;
     if (!scene) throw new ActionError("NOT_FOUND", "Scene not found");
-    const players = game.users.filter((u) => u.active && !u.isGM && u.viewedScene !== scene.id);
+    const online = game.users.filter((u) => u.active && !u.isGM);
+    const players = online.filter((u) => u.viewedScene !== scene.id);
     for (const u of players) game.socket.emit("pullToScene", scene.id, u.id);
-    return { scene: scene.navName || scene.name, pulled: players.map((u) => u.name) };
+    return { scene: scene.navName || scene.name, pulled: players.map((u) => u.name), online: online.length };
   },
   /** Ping a spot on the map for everyone (the selected token by default); pull = move their view there too. */
   "view.ping": async ({ tokenId, x, y, pull = true } = {}) => {

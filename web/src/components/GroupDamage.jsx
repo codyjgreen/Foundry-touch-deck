@@ -7,7 +7,7 @@ import { request } from "../net/socket.js";
 import { Btn, Drawer, Segmented, Img } from "./ui.jsx";
 import {
   groupDamage, lastDamageUndo, ON_SAVE, rowsFromPrep, rowAmount, toggleOutcome, toggleMultiplier, isImmune, sumRows,
-  applyPayload, initialSave, resultLine,
+  applyPayload, initialSave, resultLine, hpAfter,
 } from "../lib/groupDamage.js";
 
 const LAST_SAVE_KEY = "ftd.lastSave";
@@ -85,7 +85,7 @@ function GroupDamageDrawer({ g }) {
         setResult((r) => ({ ...r, undoId: u.undoId, undone: !u.undoId, partly: true }));
       } else {
         toast(`Put back HP for ${u.restored.map((x) => x.name).join(", ")}`, "ok", 2400);
-        setResult((r) => ({ ...r, undoId: null, undone: true }));
+        setResult((r) => ({ ...r, undoId: null, undone: true, restored: u.restored }));
       }
       if (!u.undoId && lastDamageUndo.value?.undoId === id) lastDamageUndo.value = null;
     } catch (e) { toast(e.message, "error", 4000); setResult((r) => ({ ...r, undoId: null })); }
@@ -129,7 +129,7 @@ function GroupDamageDrawer({ g }) {
             </>}
             <div class="flex flex-wrap gap-2">
               {useSave && save ? <>
-                <Btn tone="red" size="lg" disabled={!!busy} onClick={() => start(true)}><Dices size={18} aria-hidden="true" />{prep ? "Roll saves again" : "Roll saves"}</Btn>
+                <Btn tone={prep ? "slate" : "red"} size={prep ? "md" : "lg"} disabled={!!busy} onClick={() => start(true)}><Dices size={18} aria-hidden="true" />{prep ? "Roll all saves again" : "Roll saves"}</Btn>
                 {!prep && <Btn disabled={!!busy} onClick={() => start(false)}>Skip the roll, set results by hand</Btn>}
               </> : !prep && <Btn tone="red" size="lg" disabled={!!busy} onClick={() => start(false)}>Show damage per target</Btn>}
             </div>
@@ -145,6 +145,7 @@ function GroupDamageDrawer({ g }) {
           <div class="leaf ruled mb-3" role="table" aria-label={`${kind} per target`}>
             {rows.map((r) => {
               const amt = rowAmount(r, total);
+              const after = r.hp ? hpAfter(r.hp, amt, !!src.heal) : null;
               const immune = isImmune(r, total);
               const pass = r.outcome === "success", fail = r.outcome === "failure";
               return (
@@ -152,7 +153,7 @@ function GroupDamageDrawer({ g }) {
                   <Img src={r.img} alt="" class="w-9 h-9 rounded object-cover shrink-0" />
                   <div class="flex-1 min-w-32" role="cell">
                     <div class="font-semibold truncate">{r.name}{r.pc ? "" : <span class="text-sm text-ink-3 font-normal"> · NPC</span>}</div>
-                    <div class="text-sm text-ink-2 num">{r.hp ? `HP ${r.hp[0]}/${r.hp[1]}${r.hp[2] ? ` +${r.hp[2]}` : ""}` : ""}</div>
+                    <div class="text-sm text-ink-2 num">{r.hp ? <>HP {r.hp[0]}/{r.hp[1]}{r.hp[2] ? ` +${r.hp[2]}` : ""} <span class={after === 0 && !src.heal ? "text-bad font-semibold" : "text-ink"}>→ {after}{after === 0 && !src.heal ? ", down" : ""}</span></> : ""}</div>
                   </div>
                   {hasSave && (
                     <div class="flex items-center gap-2" role="cell">
@@ -195,7 +196,9 @@ function GroupDamageDrawer({ g }) {
         <section class="leaf mb-3" aria-label="Applied">
           <div class="bar">{result.undone ? "Undone" : "Applied"}</div>
           <div class="ruled">
-            {result.applied.map((a) => <div key={a.key} class="px-3 py-2 min-h-11 flex items-center num text-lg">{resultLine(a)}</div>)}
+            {result.undone && result.restored
+              ? result.restored.map((a) => <div key={a.name} class="px-3 py-2 min-h-11 flex items-center num text-lg">{a.name}{a.hp ? `: back to ${a.hp[0]}/${a.hp[1]}` : ""}</div>)
+              : result.applied.map((a) => <div key={a.key} class="px-3 py-2 min-h-11 flex items-center num text-lg">{resultLine(a)}</div>)}
             {result.skipped?.map((a) => <div key={a.key} class="px-3 py-2 text-ink-2">{a.name}: not found on this scene</div>)}
           </div>
           <div class="p-3 flex flex-wrap gap-2 border-t border-rule">
