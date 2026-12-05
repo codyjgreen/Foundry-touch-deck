@@ -26,6 +26,7 @@ const PREDICT = {
     const lights = s.lights.map((l) => ({ ...l, on: !!p.on }));
     return { lights, lightGroups: regroup(lights, s.lightGroups) };
   },
+  "game.pause": (s, p) => ({ gm: { ...s.gm, paused: p.paused === "toggle" || p.paused == null ? !s.gm.paused : !!p.paused } }),
   "door.set": (s, p) => ({ doors: s.doors.map((d) => (d.id === p.wallId ? { ...d, state: p.state } : d)) }),
   "door.all": (s, p) => ({ doors: s.doors.map((d) => ({ ...d, state: p.state })) }),
   "door.reveal": (s, p) => ({ doors: s.doors.map((d) => (d.id === p.wallId ? { ...d, type: "door" } : d)) }),

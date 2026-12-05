@@ -6,7 +6,7 @@ import { MODULE_ID, PROTOCOL_VERSION } from "./constants.js";
 
 const DOOR_STATE = { 0: "closed", 1: "open", 2: "locked" };
 
-export const ALL_KEYS = ["meta", "scene", "scenes", "tokens", "selected", "selPos", "combat", "doors", "lights", "sounds", "playlists", "tiles", "regions", "macros"];
+export const ALL_KEYS = ["meta", "scene", "scenes", "tokens", "selected", "selPos", "combat", "doors", "lights", "sounds", "playlists", "tiles", "regions", "macros", "party", "gm"];
 
 /** Rolling performance counters, readable via the `debug.stats` action. */
 export const stats = { builds: {}, emits: 0, emitBytes: 0, since: Date.now() };
@@ -218,7 +218,51 @@ const BUILDERS = {
     };
   },
 
+  /** The player characters, for the Party (GM screen) view. */
+  party: () => ({ party: partyActors().map(partyEntry) }),
+
+  /** World-level GM controls: pause state and roll tables. */
+  gm: () => ({
+    gm: {
+      paused: !!game.paused,
+      tables: game.tables.contents.sort((a, b) => a.name.localeCompare(b.name)).slice(0, 300)
+        .map((t) => ({ id: t.id, name: t.name, img: absUrl(t.img), folder: t.folder?.name ?? null })),
+    },
+  }),
+
   macros: () => ({
     macros: game.macros.contents.sort((a, b) => a.name.localeCompare(b.name)).slice(0, 300).map((m) => ({ id: m.id, name: m.name, img: absUrl(m.img) })),
   }),
 };
+
+/** Party = characters assigned to players; falls back to all player-owned characters. */
+export function partyActors() {
+  const players = game.users.filter((u) => !u.isGM);
+  const assigned = new Map();
+  for (const u of players) if (u.character) assigned.set(u.character.id, u.character);
+  // Player-owned characters with a token on the viewed scene also count (e.g. a sidekick).
+  for (const t of canvas?.tokens?.placeables ?? []) {
+    const a = t.actor;
+    if (a?.type === "character" && a.hasPlayerOwner && !assigned.has(a.id) && t.document.actorLink) assigned.set(a.id, game.actors.get(a.id) ?? a);
+  }
+  if (assigned.size) return [...assigned.values()].slice(0, 16);
+  return game.actors.filter((a) => a.type === "character" && a.hasPlayerOwner).slice(0, 16);
+}
+
+function partyEntry(a) {
+  const adapter = getAdapter();
+  const tok = canvas?.tokens?.placeables.find((t) => t.actor?.id === a.id && t.document.actorLink) ?? null;
+  const players = game.users.filter((u) => !u.isGM);
+  const user = players.find((u) => u.character?.id === a.id) ?? players.find((u) => a.testUserPermission?.(u, "OWNER"));
+  const hp = adapter.hp(a, tok);
+  let info = {};
+  try { info = adapter.partyInfo(a) ?? {}; } catch (e) { console.warn("Touch Deck | partyInfo failed", a.name, e); }
+  return {
+    id: a.id, name: a.name, img: absUrl(a.img), tokenId: tok?.id ?? null,
+    player: user?.name ?? null, online: !!user?.active,
+    hp: hp ? [hp.value, hp.max, hp.temp || 0] : null,
+    ac: adapter.ac(a), subtitle: adapter.subtitle(a),
+    conditions: adapter.conditions(a).map((c) => c.label),
+    passives: [], ...info,
+  };
+}

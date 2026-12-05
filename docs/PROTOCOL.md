@@ -24,13 +24,16 @@ Response: `{kind:"res", id, ok:true, data}` or `{kind:"res", id, ok:false, error
 | Topic | Data |
 |---|---|
 | `state.full` | Complete state (sent when the canvas changes or the bridge connects) |
-| `state.patch` | Partial state: only the top-level keys that changed, batched over 80 ms |
+| `state.patch` | Partial state: only the top-level keys that changed, batched over 80 ms. Unchanged keys are never sent |
+| `state.diff` | Item-level changes for big id-keyed lists: `{key: {upsert: [items], remove: [ids]}}` |
 | `bridge.status` | `{online, world, user, system, …}` (sent by the relay) |
 | `deck.updated` | Deck layout saved from another device (sent by the relay) |
 | `pair.updated` | Pending pairing requests `[{pairId, user, world, system}]` (sent by the relay) |
 | `notify` | `{text, kind}` toast |
 
-State keys: `world, system, foundry, capabilities, scene, scenes, tokens, selected, combat, doors, lights, lightGroups, sounds, playlists, tiles, regions, macros`.
+State keys: `world, system, foundry, capabilities, scene, scenes, tokens, selected, selPos, combat, doors, lights, lightGroups, sounds, playlists, tiles, regions, macros, party, gm`.
+
+`selPos` holds the selected tokens' centers; the deck computes door/light distances from it, so token movement doesn't rebuild heavy lists. `tokens[].hp` and `party[].hp` are compact `[value, max(, temp)]` arrays. `gm` = `{paused, tables: [{id, name, img, folder}]}`.
 
 ## Actions
 `mode` is `normal|adv|dis`. `rollMode` is `public|gm|blind|self` (v14 message modes). `on`, `play` and `disabled` accept `true`, `false` or `"toggle"`.
@@ -71,3 +74,7 @@ State keys: `world, system, foundry, capabilities, scene, scenes, tokens, select
 | `fx.play` | `{file \| preset, at: selected\|target\|point, x?, y?, scale?, name?, persist?, duration?}` (Sequencer) |
 | `fx.stop` | `{name?}` (Sequencer) |
 | `tokenbar.request` | `{request, dc?, silent?, fastForward?, rollMode?}` (Monk's TokenBar) |
+| `party.roll` | `{kind, key, mode?, rollMode? = "blind", actorIds?}` → `{results: [{actorId, name, total, error?}]}` sorted high→low; default = whole party |
+| `table.roll` | `{tableId, rollMode? = "gm"}` → `{table, total, results: [text]}` |
+| `game.pause` | `{paused: true\|false\|"toggle"}` → `{paused}` (broadcast to all clients) |
+| `actor.hp` / `actor.statblock` | also accept `{actorId}` instead of `tokenId`, for PCs not on the viewed scene |

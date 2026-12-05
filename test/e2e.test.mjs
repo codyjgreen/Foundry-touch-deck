@@ -183,3 +183,44 @@ test("HP adjust, statblock, tiles, regions, macros, audio, journals", async () =
 
   await assert.rejects(call("nope.nothing"), (e) => e.code === "UNKNOWN_ACTION");
 });
+
+test("party: PCs with passives, off-scene HP, secret group rolls", async () => {
+  const s = await call("state.get");
+  const sera = s.party.find((p) => p.id === "pc1");
+  assert.ok(sera, "player's assigned character is in the party");
+  assert.equal(sera.player, "Alex");
+  assert.equal(sera.online, true);
+  assert.deepEqual(sera.hp, [30, 38, 0]);
+  assert.equal(sera.dc, 15);
+  assert.deepEqual(sera.passives.map((x) => x.value), [15, 13, 11]);
+  assert.equal(sera.concentrating, true);
+  assert.equal(sera.tokenId, null, "not on the viewed scene");
+
+  const hp = await call("actor.hp", { actorId: "pc1", delta: -7 });
+  assert.equal(fake.pc.system.attributes.hp.value, 23);
+  const upd = await waitFor((m) => (m.topic === "state.diff" || m.topic === "state.patch") && m.data.party);
+  const pushed = upd.data.party.upsert ?? upd.data.party; // tiny lists go as a patch, big ones as a diff
+  assert.deepEqual(pushed.find((p) => p.id === "pc1").hp, [23, 38, 0], "party HP pushed live");
+  await call("actor.hp", { actorId: "pc1", delta: 7 });
+
+  const r = await call("party.roll", { kind: "skill", key: "prc", rollMode: "blind" });
+  assert.deepEqual(r.results, [{ actorId: "pc1", name: "Seraphine", total: 18 }]);
+  const roll = fake.rolls.findLast((x) => x.actor === "pc1");
+  assert.equal(roll.config.skill, "prc");
+  assert.equal(roll.message.rollMode, "blind", "v14 blind mode: players see nothing");
+});
+
+test("gm controls: pause toggle and roll tables", async () => {
+  let s = await call("state.get");
+  assert.equal(s.gm.paused, false);
+  assert.deepEqual(s.gm.tables.map((t) => t.name), ["Wild Magic"]);
+  const p = await call("game.pause", { paused: "toggle" });
+  assert.equal(p.paused, true);
+  assert.deepEqual(game.lastPauseOpts, { broadcast: true });
+  const evt = await waitFor((m) => m.topic === "state.patch" && m.data.gm);
+  assert.equal(evt.data.gm.paused, true);
+  await call("game.pause", { paused: false });
+
+  const t = await call("table.roll", { tableId: "rt1", rollMode: "gm" });
+  assert.deepEqual(t, { table: "Wild Magic", total: 42, results: ["You turn blue"] });
+});

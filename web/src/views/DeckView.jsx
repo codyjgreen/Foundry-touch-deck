@@ -187,6 +187,7 @@ function ButtonEditor({ edit, onClose, onSave, onDelete, onMove }) {
     macro: s.macros?.map((m) => ({ label: m.name, icon: m.img, apply: () => { setParams({ ...parsed(), name: m.name, id: m.id }); set({ label: b.label === "New" ? m.name : b.label, icon: b.icon === "✨" && m.img ? m.img : b.icon }); } })),
     playlist: s.playlists?.map((p) => ({ label: p.name, apply: () => setParams({ ...parsed(), name: p.name, playlistId: p.id }) })),
     tile: s.tiles?.map((t) => ({ label: t.label, icon: t.img, apply: () => setParams({ ...parsed(), tileId: t.id }) })),
+    table: s.gm?.tables?.map((t) => ({ label: t.name, icon: t.img, apply: () => { setParams({ ...parsed(), tableId: t.id }); set({ label: b.label === "New" ? t.name : b.label }); } })),
     token: s.tokens?.map((t) => ({ label: t.name, icon: t.img, apply: () => { setParams({ ...parsed(), tokenId: t.id, name: t.name }); set({ label: b.label === "New" ? t.name : b.label, icon: "" }); } })),
   };
   const options = (entry?.picker ? pickers[entry.picker] ?? [] : []).filter((o) => !pickQ || o.label.toLowerCase().includes(pickQ.toLowerCase()));

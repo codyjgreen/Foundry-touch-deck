@@ -17,9 +17,10 @@ export function liveStatus(b) {
       if (!s.lights.length) return { on: null };
       const n = s.lights.filter((l) => l.on).length;
       const allOn = n === s.lights.length, allOff = n === 0;
-      return { on: p.on ? allOn : allOff };
+      // One-shot key: glow when already true, but never look "disabled".
+      return { on: (p.on ? allOn : allOff) || null };
     }
-    case "scene.darkness": return { on: near(s.scene?.darkness, p.value) };
+    case "scene.darkness": return { on: near(s.scene?.darkness, p.value) || null };
     case "audio.playlist": {
       const pl = s.playlists.find((x) => x.id === p.playlistId) ?? s.playlists.find((x) => x.name === p.name);
       return pl ? { on: pl.playing } : { on: null, missing: true };
@@ -42,6 +43,7 @@ export function liveStatus(b) {
       return { on: null, badge: `R${c.round}`, sub: b.action === "combat.next" ? `→ ${next?.name ?? ""}` : null };
     }
     case "combat.start": return { on: !!s.combat?.started };
+    case "game.pause": return { on: !!s.gm?.paused, badge: s.gm?.paused ? "PAUSED" : null };
     case "token.control": {
       const t = s.tokens.find((x) => x.id === p.tokenId) ?? s.tokens.find((x) => x.name === p.name);
       if (!t) return { on: null, missing: true };

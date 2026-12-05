@@ -1,6 +1,9 @@
 // Actions a deck button can fire, with friendly names and parameter templates.
 // The Foundry module validates params; this is only for the button editor.
 export const CATALOG = [
+  { action: "game.pause", label: "Pause / resume game", params: { paused: "toggle" } },
+  { action: "party.roll", label: "Secret party roll (e.g. Perception)", params: { kind: "skill", key: "prc", rollMode: "blind" } },
+  { action: "table.roll", label: "Roll a table", params: { tableId: "", rollMode: "gm" }, picker: "table" },
   { action: "token.control", label: "Token key (portrait + HP, tap to select)", params: { tokenId: "", pan: true }, picker: "token" },
   { action: "macro.execute", label: "Run Macro", params: { name: "", args: {} }, picker: "macro" },
   { action: "light.group", label: "Light group (Tagger tag / deck group)", params: { group: "Torchlight", on: "toggle" } },

@@ -7,17 +7,19 @@ import { DeckView } from "./views/DeckView.jsx";
 import { TokenView } from "./views/TokenView.jsx";
 import { SceneView } from "./views/SceneView.jsx";
 import { JournalView } from "./views/JournalView.jsx";
+import { PartyView } from "./views/PartyView.jsx";
 
 const TABS = [
   { id: "deck", label: "Deck", icon: "▦" },
   { id: "token", label: "Token", icon: "♟" },
+  { id: "party", label: "Party", icon: "🛡" },
   { id: "scene", label: "Scene", icon: "🗺" },
   { id: "journal", label: "Journals", icon: "📖" },
 ];
 
 export function App() {
   if (conn.value === "login") return <Login />;
-  const View = { deck: DeckView, token: TokenView, scene: SceneView, journal: JournalView }[tab.value] ?? DeckView;
+  const View = { deck: DeckView, token: TokenView, party: PartyView, scene: SceneView, journal: JournalView }[tab.value] ?? DeckView;
   return (
     <div class="h-full flex flex-col">
       <Toasts />

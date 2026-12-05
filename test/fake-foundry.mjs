@@ -163,12 +163,35 @@ export function install() {
     async rollNPC() {},
     async delete() {},
   };
-  const gm = { id: "gm1", name: "Gamemaster", isGM: true };
+  const gm = { id: "gm1", name: "Gamemaster", isGM: true, active: true };
+  // A player character who is NOT on the viewed scene (tests party + off-scene HP).
+  const pc = new Doc("Actor", {
+    id: "pc1", name: "Seraphine", type: "character", img: "icons/sera.webp", hasPlayerOwner: true, statuses: new Set(["concentrating"]),
+    system: {
+      attributes: { hp: { value: 30, max: 38, temp: 0 }, ac: { value: 16 }, movement: { walk: 30 }, spell: { dc: 15 }, inspiration: true, exhaustion: 0 },
+      abilities: { wis: { value: 16, mod: 3, save: { value: 5 } } },
+      skills: { prc: { total: 5, passive: 15 }, ins: { total: 3, passive: 13 }, inv: { total: 1, passive: 11 } },
+      details: { level: 5 },
+    },
+    items: new Collection(),
+    itemTypes: { spell: [{}], class: [{ name: "Cleric", system: { levels: 5 } }] },
+  });
+  pc.rollSkill = async (config, dialog, message) => { rolls.push({ fn: "rollSkill", actor: "pc1", config, message }); return [{ total: 18 }]; };
+  pc.testUserPermission = (u) => u.id === "u1";
+  const player = { id: "u1", name: "Alex", isGM: false, active: true, character: pc };
+  const users = new Collection([gm, player]);
+  users.activeGM = gm;
+  const table = new Doc("RollTable", { id: "rt1", name: "Wild Magic", img: "icons/table.webp", folder: null });
+  table.draw = async (opts) => { rolls.push({ fn: "draw", opts }); return { roll: { total: 42 }, results: [{ name: "You turn blue" }] }; };
   g.game = {
     version: "14.371",
     ready: true,
     user: gm,
-    users: { activeGM: gm },
+    users,
+    actors: new Collection([pc]),
+    tables: new Collection([table]),
+    paused: false,
+    togglePause(next, opts) { this.paused = next; this.lastPauseOpts = opts; Hooks.callAll("pauseGame", next); },
     world: { id: "w", title: "Test World" },
     system: { id: "dnd5e", version: "6.1.2" },
     modules: new Map([["foundry-touch-deck", { active: true, version: "0.1.0" }], ["monks-active-tiles", { active: true }]]),
@@ -191,5 +214,5 @@ export function install() {
     tokens: { controlled: [token], placeables: [token], get: (id) => (id === "tok1" ? token : undefined), releaseAll() {} },
     animatePan() {},
   };
-  return { settings, rolls, shown, macroRuns, tileTriggers, scene, token, tokenActor };
+  return { settings, rolls, shown, macroRuns, tileTriggers, scene, token, tokenActor, pc };
 }

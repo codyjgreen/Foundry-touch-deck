@@ -38,6 +38,20 @@ export class Dnd5eAdapter extends BaseAdapter {
     return out;
   }
 
+  partyInfo(actor) {
+    const s = actor.system;
+    const sk = (k) => s.skills?.[k]?.passive;
+    return {
+      passives: [["Perc", "prc"], ["Ins", "ins"], ["Inv", "inv"]].filter(([, k]) => sk(k) != null).map(([label, k]) => ({ label, value: sk(k) })),
+      dc: actor.itemTypes?.spell?.length ? num(s.attributes?.spell?.dc) : null,
+      speed: num(s.attributes?.movement?.walk),
+      inspiration: !!s.attributes?.inspiration,
+      exhaustion: num(s.attributes?.exhaustion) || 0,
+      concentrating: !!actor.statuses?.has?.("concentrating"),
+      level: num(s.details?.level),
+    };
+  }
+
   resources(actor) {
     const s = actor.system;
     const out = [];

@@ -2,9 +2,9 @@
 //
 // Only slices that actually changed are sent. For big id-keyed lists (289 lights on a real map)
 // only the changed items are sent as a `state.diff` ({key: {upsert: [...], remove: [ids]}}).
-import { build, ALL_KEYS } from "./state.js";
+import { build, ALL_KEYS, partyActors } from "./state.js";
 
-const DIFF_KEYS = new Set(["lights", "doors", "tokens", "tiles", "regions", "macros", "scenes", "sounds"]);
+const DIFF_KEYS = new Set(["party", "lights", "doors", "tokens", "tiles", "regions", "macros", "scenes", "sounds"]);
 
 const BATCH_MS = 80;
 
@@ -76,18 +76,27 @@ export function registerStateHooks(bridge) {
   Hooks.on("controlToken", () => mark("selected", "selPos"));
 
   // Actor/token data for selected tokens (HP, conditions, items)
+  const partyIds = () => new Set(partyActors().map((a) => a.id));
   Hooks.on("updateActor", (actor) => {
     if (selectedActorIds().has(actor.id)) mark("selected");
+    if (actor.hasPlayerOwner && partyIds().has(actor.id)) mark("party");
     // HP shown on token keys/picker/combat strip; the diff only sends the tokens that changed.
     if (canvas?.tokens?.placeables.some((t) => t.actor?.id === actor.id)) mark("tokens");
   });
   onDocs(["Item", "ActiveEffect"], (doc) => {
     const actor = doc.parent?.documentName === "Actor" ? doc.parent : doc.parent?.parent;
     if (actor && selectedActorIds().has(actor.id)) mark("selected");
+    if (actor?.hasPlayerOwner && partyIds().has(actor.id)) mark("party");
   });
+  // Party: who is online, who plays whom, pause and roll tables.
+  Hooks.on("userConnected", () => mark("party"));
+  Hooks.on("updateUser", () => mark("party"));
+  Hooks.on("pauseGame", () => mark("gm"));
+  onDocs(["RollTable"], () => mark("gm"));
   onDocs(["Token"], (doc, verb, changes) => {
     if (!isViewed(doc)) return;
     if (verb !== "update" || ["name", "hidden", "texture", "disposition", "actorId"].some((k) => k in (changes ?? {}))) mark("tokens");
+    if (verb !== "update" && doc.actor?.hasPlayerOwner) mark("party");
   });
   Hooks.on("updateToken", (tokenDoc, changes) => {
     if (!isViewed(tokenDoc)) return;

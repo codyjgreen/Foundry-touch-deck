@@ -29,7 +29,7 @@ export function setTab(t) { tab.value = t; localStorage.setItem("ftd.tab", t); }
 function emptyState() {
   return {
     world: null, system: null, capabilities: {},
-    scene: null, scenes: [], tokens: [], selected: [], selPos: [], combat: null,
+    scene: null, scenes: [], tokens: [], selected: [], selPos: [], combat: null, party: [], gm: { paused: false, tables: [] },
     doors: [], lights: [], lightGroups: [], sounds: [], playlists: [],
     tiles: [], regions: [], macros: [],
   };

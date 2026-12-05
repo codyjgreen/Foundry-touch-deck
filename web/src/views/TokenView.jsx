@@ -198,7 +198,7 @@ function TokenPanel({ t }) {
   );
 }
 
-function Statblock({ sb, tokenId }) {
+export function Statblock({ sb, tokenId }) {
   const onRoll = (formula, flavor) => act("roll.formula", { formula, flavor, tokenId, ...consumeRollPrefs() }, { success: formula });
   const onLink = (uuid) => {
     if (/JournalEntry/.test(uuid)) { journalTarget.value = { uuid }; setTab("journal"); }

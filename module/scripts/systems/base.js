@@ -70,6 +70,13 @@ export class BaseAdapter {
     return out;
   }
   checks() { return {}; }
+  /** Extra at-a-glance numbers for the Party (GM screen) view: { passives: [{label, value}], dc, ... }. */
+  partyInfo() { return {}; }
+  /** Numeric total from whatever a system's roll method returned. */
+  rollTotal(r) {
+    const roll = Array.isArray(r) ? r[0] : r?.rolls?.[0] ?? r;
+    return typeof roll?.total === "number" ? roll.total : null;
+  }
   attacks(actor) {
     return actor.items
       .filter((i) => ["weapon", "attack", "melee", "ranged"].includes(i.type))

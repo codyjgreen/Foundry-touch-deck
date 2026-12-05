@@ -1,8 +1,8 @@
 // Action registry: deck request `action` -> handler(params, ctx). Only these actions exist;
 // there is intentionally no "eval arbitrary code" action — use Macros for custom logic.
-import { build, ALL_KEYS, stats } from "./state.js";
+import { build, ALL_KEYS, stats, partyActors } from "./state.js";
 import { getAdapter } from "./systems/index.js";
-import { absUrl, enrich, showJournal, stripHtml } from "./compat.js";
+import { absUrl, enrich, showJournal, stripHtml, messageOptions, systemRollMode } from "./compat.js";
 import { docsWithTag, triggerTile, playEffect, stopEffects, requestGroupRoll } from "./integrations.js";
 
 const STATE_TO_DS = { closed: 0, open: 1, locked: 2 };
@@ -80,14 +80,62 @@ export const ACTIONS = {
 
   // ---- actors & rolls -------------------------------------------------------
   "actor.statblock": async (p) => {
+    if (p.actorId && !p.tokenId) {
+      const actor = game.actors.get(p.actorId);
+      if (!actor) throw new ActionError("NOT_FOUND", "Actor not found");
+      return getAdapter().statblock(actor, null);
+    }
     const t = tokenFrom(p);
     return getAdapter().statblock(t.actor, t);
   },
   "actor.hp": async (p) => {
-    const t = tokenFrom(p);
     const delta = Number(p.delta);
     if (!Number.isFinite(delta) || delta === 0) throw new ActionError("BAD_PARAMS", "delta must be a non-zero number");
+    if (p.actorId && !p.tokenId) { // party members who aren't on the viewed scene
+      const actor = game.actors.get(p.actorId);
+      if (!actor) throw new ActionError("NOT_FOUND", "Actor not found");
+      return getAdapter().adjustHp(actor, null, delta);
+    }
+    const t = tokenFrom(p);
     return getAdapter().adjustHp(t.actor, t, delta);
+  },
+
+  /** Roll the same check for several actors at once (default: the whole party, blind). Returns totals to the deck. */
+  "party.roll": async ({ actorIds, kind, key, mode, rollMode = "blind" }) => {
+    need(kind, "kind");
+    const adapter = getAdapter();
+    const ids = Array.isArray(actorIds) && actorIds.length ? actorIds : partyActors().map((a) => a.id);
+    const results = [];
+    for (const id of ids.slice(0, 16)) {
+      const actor = game.actors.get(id);
+      if (!actor) continue;
+      const token = canvas.tokens.placeables.find((t) => t.actor?.id === id) ?? null;
+      try {
+        const r = await adapter.rollCheck(actor, { kind, key, mode, rollMode, token });
+        results.push({ actorId: id, name: actor.name, total: adapter.rollTotal(r) });
+      } catch (e) {
+        results.push({ actorId: id, name: actor.name, total: null, error: e.message });
+      }
+    }
+    results.sort((a, b) => (b.total ?? -999) - (a.total ?? -999));
+    return { results };
+  },
+
+  "table.roll": async ({ tableId, rollMode = "gm" }) => {
+    const table = game.tables.get(need(tableId, "tableId"));
+    if (!table) throw new ActionError("NOT_FOUND", "Roll table not found");
+    const res = await table.draw({ rollMode: systemRollMode(rollMode), ...messageOptions(rollMode) });
+    return {
+      table: table.name,
+      total: res?.roll?.total ?? null,
+      results: (res?.results ?? []).map((r) => r.name || stripHtml(r.description ?? r.text ?? "") || "(empty)"),
+    };
+  },
+
+  "game.pause": ({ paused }) => {
+    const next = toggle(game.paused, paused);
+    game.togglePause(next, { broadcast: true });
+    return { paused: next };
   },
   "roll.check": async (p) => {
     const t = tokenFrom(p);

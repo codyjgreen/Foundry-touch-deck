@@ -10,6 +10,14 @@ export class Pf2eAdapter extends BaseAdapter {
 
   hpPath() { return "system.attributes.hp"; }
   ac(actor) { return num(actor.system.attributes?.ac?.value); }
+  partyInfo(actor) {
+    const dc = (stat) => num(stat?.dc?.value ?? (stat?.mod != null ? 10 + stat.mod : null));
+    return {
+      passives: [["Perc DC", actor.perception], ["Will DC", actor.saves?.will]].filter(([, x]) => x).map(([label, x]) => ({ label, value: dc(x) })),
+      speed: num(actor.system.attributes?.speed?.value ?? actor.system.attributes?.speed?.total),
+      level: num(actor.level ?? actor.system.details?.level?.value),
+    };
+  }
   subtitle(actor) {
     const traits = [...(actor.system.traits?.value ?? [])].slice(0, 4).map((t) => loc(CONFIG.PF2E?.creatureTraits?.[t] ?? t)).join(", ");
     return [actor.level != null && `Level ${actor.level}`, traits].filter(Boolean).join(" · ");
