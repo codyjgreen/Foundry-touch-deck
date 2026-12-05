@@ -43,7 +43,7 @@ function recipientsFor(tokenIds, uuids) {
   return list.slice(0, 20);
 }
 
-const ON_SAVE = ["half", "none", "full"];
+const ON_SAVE = ["half", "none", "full", "basic"];
 const rowKey = (r) => r.tokenId ?? r.actor.uuid ?? r.actor.id;
 
 /**

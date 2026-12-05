@@ -83,6 +83,74 @@ export class Pf2eAdapter extends BaseAdapter {
     throw new Error(`Unknown check kind "${kind}"`);
   }
 
+  // ---- group damage with saves (basic saves: crit success 0, success ½, failure 1, crit failure ×2) ----
+  saveOptions() {
+    const labels = { fortitude: "Fortitude", reflex: "Reflex", will: "Will" };
+    return Object.entries(labels).map(([key, label]) => ({ key, label: loc(CONFIG.PF2E?.saves?.[key]) || label }));
+  }
+
+  /** A spell's save from its damage card: the defense on the spell, the caster's spell DC, basic or not. */
+  messageSave(m) {
+    let item = null;
+    try { item = m.item ?? null; } catch { item = null; }
+    const save = item?.system?.defense?.save;
+    if (!save?.statistic) return null;
+    let dc = null;
+    try { dc = num(item.spellcasting?.statistic?.dc?.value ?? m.flags?.pf2e?.context?.dc?.value); } catch { dc = null; }
+    return { abilities: [save.statistic], dc, onSave: save.basic ? "basic" : "half", item: item.name };
+  }
+
+  async rollSave(actor, { key, dc, mode, rollMode }) {
+    const stat = actor.saves?.[key];
+    if (!stat) throw new Error(`${actor.name} has no ${key} save`);
+    const roll = await stat.roll({ ...rollArgs({ mode, rollMode }), ...(dc != null ? { dc: { value: dc } } : {}) });
+    if (!roll || typeof roll.total !== "number") throw new Error("The save was cancelled");
+    const d = roll.degreeOfSuccess ?? roll.options?.degreeOfSuccess;
+    const outcome = d === 3 ? "critSuccess" : d === 2 ? "success" : d === 1 ? "failure" : d === 0 ? "critFailure" : dc != null ? (roll.total >= dc ? "success" : "failure") : null;
+    return { total: roll.total, formula: roll.formula ?? null, nat: num(roll.dice?.[0]?.total), outcome };
+  }
+
+  outcomeMultiplier(outcome, onSave = "basic") {
+    if (onSave === "basic") return { critSuccess: 0, success: 0.5, failure: 1, critFailure: 2 }[outcome] ?? 1;
+    const plain = outcome === "critSuccess" ? "success" : outcome === "critFailure" ? "failure" : outcome;
+    return super.outcomeMultiplier(plain, onSave);
+  }
+
+  /** PF2e applies damage through the actor (temp HP, Dying); a plain number skips weaknesses and resistances. */
+  async applyDamage(actor, token, { total, multiplier = 1, heal = false }) {
+    if (typeof actor.applyDamage !== "function") return super.applyDamage(actor, token, { total, multiplier, heal });
+    const n = Math.floor(Math.abs(total) * multiplier);
+    const doc = token?.document ?? actor.getActiveTokens?.()[0]?.document ?? null;
+    await actor.applyDamage({ damage: heal ? -n : n, token: doc, skipIWR: true });
+    const hp = actor.system.attributes.hp;
+    return { value: hp.value, max: hp.max, temp: hp.temp };
+  }
+
+  // ---- rests: PF2e has Rest for the Night, no short rest ----
+  canRest() { return typeof game.pf2e?.actions?.restForTheNight === "function"; }
+  async rest(actor, kind) {
+    if (kind !== "long") throw new Error("PF2e has no short rest. Use Treat Wounds or Refocus on the character sheet.");
+    await game.pf2e.actions.restForTheNight({ actors: [actor], skipDialog: true });
+    return true;
+  }
+  restPreview(actor, kind) {
+    if (kind !== "long") return ["PF2e has no short rest"];
+    const s = actor.system ?? {};
+    const out = [];
+    const hp = s.attributes?.hp;
+    const level = Number(s.details?.level?.value) || 1;
+    const con = Math.max(1, Number(s.abilities?.con?.mod) || 0);
+    if (hp && hp.value < hp.max) out.push(`HP ${hp.value} → ${Math.min(hp.max, hp.value + con * level)}`);
+    const focus = s.resources?.focus;
+    if (focus?.max && focus.value < focus.max) out.push(`${focus.max - focus.value} focus point${focus.max - focus.value === 1 ? "" : "s"}`);
+    const slots = (actor.spellcasting?.contents ?? []).some((e) => Object.values(e.system?.slots ?? {}).some((x) => Number(x?.value) < Number(x?.max)));
+    if (slots) out.push("spell slots");
+    const cond = (actor.conditions?.active ?? []).map((c) => c.slug);
+    if (cond.includes("fatigued")) out.push("Fatigued ends");
+    for (const k of ["drained", "doomed"]) if (cond.includes(k)) out.push(`${k[0].toUpperCase()}${k.slice(1)} −1`);
+    return out;
+  }
+
   async rollAttack(actor, { attackId, part, mode, rollMode }) {
     const args = rollArgs({ mode, rollMode });
     const [type, ref] = String(attackId).split(":");

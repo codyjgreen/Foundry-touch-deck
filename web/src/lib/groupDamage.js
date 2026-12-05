@@ -15,10 +15,18 @@ export const ON_SAVE = [
   { value: "none", label: "None" },
   { value: "full", label: "Full" },
 ];
+/** PF2e basic saves: degrees of success decide it (crit success none, success half, failure full, crit failure double). */
+export const ON_SAVE_PF2E = [{ value: "basic", label: "Basic" }, ...ON_SAVE];
+
+/** Outcomes in tap order, and how each reads on its chip. */
+export const OUTCOMES = ["critFailure", "failure", "success", "critSuccess"];
+export const OUTCOME_LABEL = { critSuccess: "Crit pass", success: "Pass", failure: "Fail", critFailure: "Crit fail" };
+export const passed = (o) => o === "success" || o === "critSuccess";
 
 /** Damage multiplier for a row's save result: a failure takes it all; a success depends on the spell. */
 export function multiplierFor(outcome, onSave = "half") {
-  if (outcome !== "success") return 1;
+  if (onSave === "basic") return { critSuccess: 0, success: 0.5, failure: 1, critFailure: 2 }[outcome] ?? 1;
+  if (!passed(outcome)) return 1;
   return onSave === "none" ? 0 : onSave === "full" ? 1 : 0.5;
 }
 
@@ -40,9 +48,14 @@ export function rowAmount(row, total) {
   return known ?? Math.floor(Math.abs(total) * m);
 }
 
-/** Tap the Pass/Fail chip: flip the outcome and reset the multiplier (and any typed amount) to match. */
+/**
+ * Tap the Pass/Fail chip: flip pass ↔ fail and reset the multiplier (and any typed amount) to match.
+ * Basic saves step through all four degrees: crit fail → fail → pass → crit pass → crit fail.
+ */
 export function toggleOutcome(row, onSave = "half") {
-  const outcome = row.outcome === "success" ? "failure" : "success";
+  let outcome;
+  if (onSave === "basic") outcome = OUTCOMES[(OUTCOMES.indexOf(row.outcome) + 1) % OUTCOMES.length] ?? "failure";
+  else outcome = passed(row.outcome) ? "failure" : "success";
   return { ...row, outcome, multiplier: multiplierFor(outcome, onSave), override: null };
 }
 
@@ -71,12 +84,15 @@ export function applyPayload(src, rows) {
 }
 
 /** The save to start with: the roll's own (spell DC), else the last one used, else the first ability with no DC. */
-export function initialSave(src, saveOptions = [], last = null) {
+export function initialSave(src, saveOptions = [], last = null, system = null) {
   if (src?.heal) return null;
   const s = src?.save;
   if (s?.abilities?.length) return { key: s.abilities[0], dc: s.dc ?? null, onSave: s.onSave ?? "half", from: s.item ?? null, guessed: !!s.guessed };
-  const key = last?.key && saveOptions.some((o) => o.key === last.key) ? last.key : saveOptions.find((o) => o.key === "dex")?.key ?? saveOptions[0]?.key ?? null;
-  return key ? { key, dc: last?.dc ?? null, onSave: last?.onSave ?? "half", from: null, guessed: false } : null;
+  const pf2e = system === "pf2e";
+  const key = last?.key && saveOptions.some((o) => o.key === last.key) ? last.key
+    : saveOptions.find((o) => o.key === (pf2e ? "reflex" : "dex"))?.key ?? saveOptions[0]?.key ?? null;
+  const onSave = last?.onSave && (pf2e || last.onSave !== "basic") ? last.onSave : pf2e ? "basic" : "half";
+  return key ? { key, dc: last?.dc ?? null, onSave, from: null, guessed: false } : null;
 }
 
 /** "Seraphine 30 → 26" lines for the results list. */

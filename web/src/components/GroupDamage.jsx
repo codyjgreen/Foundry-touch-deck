@@ -6,7 +6,7 @@ import { state, toast, consumeRollPrefs } from "../store.js";
 import { request } from "../net/socket.js";
 import { Btn, Drawer, Segmented, Img } from "./ui.jsx";
 import {
-  groupDamage, lastDamageUndo, ON_SAVE, rowsFromPrep, rowAmount, toggleOutcome, toggleMultiplier, isImmune, sumRows,
+  groupDamage, lastDamageUndo, ON_SAVE, ON_SAVE_PF2E, OUTCOME_LABEL, passed, rowsFromPrep, rowAmount, toggleOutcome, toggleMultiplier, isImmune, sumRows,
   applyPayload, initialSave, resultLine, hpAfter,
 } from "../lib/groupDamage.js";
 
@@ -22,7 +22,8 @@ export function GroupDamage() {
 function GroupDamageDrawer({ g }) {
   const { src } = g;
   const saveOptions = state.value.saveOptions ?? [];
-  const [save, setSave] = useState(() => initialSave(src, saveOptions, lastSave()));
+  const system = state.value.system?.id ?? null;
+  const [save, setSave] = useState(() => initialSave(src, saveOptions, lastSave(), system));
   const [useSave, setUseSave] = useState(() => !!save && !src.heal);
   const [prep, setPrep] = useState(null);
   const [rows, setRows] = useState([]);
@@ -123,7 +124,7 @@ function GroupDamageDrawer({ g }) {
                     onInput={(e) => { const v = e.currentTarget.value.replace(/\D/g, "").slice(0, 2); setSave({ ...save, dc: v === "" ? null : Number(v) }); }} />
                 </label>
                 <span class="cap text-ink-2 ml-2">On a save</span>
-                <Segmented label="Damage on a successful save" value={save.onSave} onChange={(v) => setSave({ ...save, onSave: v })} options={ON_SAVE} />
+                <Segmented label="Damage on a successful save" value={save.onSave} onChange={(v) => setSave({ ...save, onSave: v })} options={system === "pf2e" || save.onSave === "basic" ? ON_SAVE_PF2E : ON_SAVE} />
               </div>
               {save.dc == null && <p class="text-sm text-ink-2">No DC: you'll see each total and mark Pass or Fail yourself.</p>}
             </>}
@@ -147,7 +148,7 @@ function GroupDamageDrawer({ g }) {
               const amt = rowAmount(r, total);
               const after = r.hp ? hpAfter(r.hp, amt, !!src.heal) : null;
               const immune = isImmune(r, total);
-              const pass = r.outcome === "success", fail = r.outcome === "failure";
+              const pass = passed(r.outcome), fail = r.outcome === "failure" || r.outcome === "critFailure";
               return (
                 <div key={r.key} role="row" class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2 min-h-14">
                   <Img src={r.img} alt="" class="w-9 h-9 rounded object-cover shrink-0" />
@@ -160,11 +161,11 @@ function GroupDamageDrawer({ g }) {
                       {r.error ? <span class="text-sm text-bad max-w-40">{r.error}</span>
                         : r.save ? <span class="num text-2xl w-9 text-right" aria-label={`Save ${r.save.total}`}>{r.save.total}</span>
                         : <span class="text-sm text-ink-3 w-9 text-right">—</span>}
-                      <button type="button" aria-pressed={pass} aria-label={`${r.name}: ${pass ? "passed" : fail ? "failed" : "no result"}. Tap to change`}
+                      <button type="button" aria-pressed={pass} aria-label={`${r.name}: ${OUTCOME_LABEL[r.outcome] ?? "no result"}. Tap to change`}
                         onClick={() => set(r.key, (x) => toggleOutcome(x, onSave))}
                         class={`press cap text-sm rounded-[3px] px-2 min-h-10 min-w-16 inline-flex items-center justify-center gap-1 border ${pass ? "bg-ok-fill text-white border-transparent" : fail ? "bg-bad-fill text-white border-transparent" : "border-rule-strong text-ink-2"}`}>
                         {pass ? <ShieldCheck size={15} aria-hidden="true" /> : fail ? <ShieldX size={15} aria-hidden="true" /> : null}
-                        {pass ? "Pass" : fail ? "Fail" : "Set"}
+                        {OUTCOME_LABEL[r.outcome] ?? "Set"}
                       </button>
                       <button type="button" class="press min-h-10 px-2 text-ink-2 hover:text-ink rounded" aria-label={`Re-roll ${r.name}'s save`} disabled={!!busy} onClick={() => reroll(r)}>
                         <RotateCcw size={16} aria-hidden="true" class={busy === r.key ? "animate-spin" : ""} />
