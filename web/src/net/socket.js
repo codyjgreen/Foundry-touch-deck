@@ -73,7 +73,7 @@ export function connect(onStatus) {
     }
   };
   ws.onclose = (ev) => {
-    for (const [, p] of pending) { clearTimeout(p.timer); p.reject(Object.assign(new Error("Disconnected"), { code: "DISCONNECTED" })); }
+    for (const [, p] of pending) { clearTimeout(p.timer); p.reject(Object.assign(new Error("Connection lost before Foundry answered. Check Foundry: it may have happened."), { code: "CONNECTION_LOST" })); } // sent: outcome unknown
     pending.clear();
     ws = null;
     if (ev.code === 4003 && !getSession()) return; // login screen already shown

@@ -16,6 +16,23 @@ const MAX_BYTES = 20 * 1024 * 1024;
 const MAX_CACHE_BYTES = 500 * 1024 * 1024;
 const MAX_REDIRECTS = 3;
 const inflight = new Map();
+// Only image files are fetched (by extension), so the proxy can't be pointed at other Foundry endpoints,
+// and at most a few downloads/conversions run at once; the rest wait, and past a short queue the browser
+// is simply sent to the original.
+const IMAGE_PATH = /\.(png|jpe?g|webp|gif|avif|bmp|tiff?|svg)$/i;
+const isImagePath = (u) => { try { return IMAGE_PATH.test(decodeURIComponent(u.pathname)); } catch { return false; } };
+const MAX_ACTIVE = 4, MAX_WAITING = 32;
+let active = 0;
+const waiting = [];
+async function withSlot(fn) {
+  if (active >= MAX_ACTIVE) {
+    if (waiting.length >= MAX_WAITING) throw new Error("busy");
+    await new Promise((r) => waiting.push(r));
+  }
+  active++;
+  try { return await fn(); }
+  finally { active--; waiting.shift()?.(); }
+}
 
 let sharp = null;
 try { sharp = (await import("sharp")).default; sharp.cache({ memory: 64 }); }
@@ -36,7 +53,8 @@ export function mountThumbs(app, { allowedOrigins }) {
     let url;
     try { url = new URL(String(req.query.u ?? "")); } catch { return res.status(400).end(); }
     if (!allowed(url)) return res.status(403).end();
-    if (!sharp) return res.redirect(302, url.href);
+    // Not an image file (a .webm token, say): the relay doesn't fetch it; the browser loads the original itself.
+    if (!sharp || !isImagePath(url)) return res.redirect(302, url.href);
 
     const w = snap(Math.max(16, Math.min(1024, Number(req.query.w) || 96)));
     const key = crypto.createHash("sha1").update(`${url.href}|${w}`).digest("hex");
@@ -46,7 +64,7 @@ export function mountThumbs(app, { allowedOrigins }) {
     if (fs.existsSync(file)) return send();
     try {
       if (!inflight.has(key)) {
-        inflight.set(key, (async () => {
+        inflight.set(key, withSlot(async () => {
           const buf = await download(url, allowed);
           const out = await sharp(buf, { animated: false, limitInputPixels: 40_000_000 })
             .resize({ width: w, height: w, fit: "inside", withoutEnlargement: true })
@@ -55,7 +73,7 @@ export function mountThumbs(app, { allowedOrigins }) {
           fs.writeFileSync(file + ".tmp", out);
           fs.renameSync(file + ".tmp", file);
           pruneSoon();
-        })().finally(() => inflight.delete(key)));
+        }).finally(() => inflight.delete(key)));
       }
       await inflight.get(key);
       send();
@@ -73,10 +91,11 @@ async function download(start, allowed) {
     const r = await fetch(url, { signal: AbortSignal.timeout(15000), redirect: "manual" });
     if (r.status >= 300 && r.status < 400 && r.headers.get("location")) {
       url = new URL(r.headers.get("location"), url);
-      if (!allowed(url)) throw new Error("redirect to a host that isn't allowed");
+      if (!allowed(url) || !isImagePath(url)) throw new Error("redirect to a host or file that isn't allowed");
       continue;
     }
     if (!r.ok) throw new Error(`upstream ${r.status}`);
+    if (!/^image\//i.test(r.headers.get("content-type") ?? "image/")) throw new Error("not an image");
     if (Number(r.headers.get("content-length") || 0) > MAX_BYTES) throw new Error("too large");
     const chunks = [];
     let total = 0;

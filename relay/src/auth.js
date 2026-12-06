@@ -3,6 +3,12 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 
 const b64 = (s) => Buffer.from(s).toString("base64url");
+/** Write a small JSON file atomically (temp file + rename), so a crash can't leave it half-written. */
+function writeJsonAtomic(file, data) {
+  const tmp = `${file}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(data), { mode: 0o600 });
+  fs.renameSync(tmp, file);
+}
 
 export function createAuth({ pin, bridgeSecret, sessionKey, sessionDays, revokedFile = null, gmFile = null }) {
   const sign = (payload) => crypto.createHmac("sha256", sessionKey).update(payload).digest("base64url");
@@ -26,7 +32,9 @@ export function createAuth({ pin, bridgeSecret, sessionKey, sessionDays, revoked
     const t = Date.now();
     recent = recent.filter((x) => t - x < 600_000);
     recent.push(t);
-    if (recent.length > 50) { globalUntil = t + 60_000; recent = []; }
+    // Rolling budget: the history isn't emptied when the brake trips, so a guesser who waits it out
+    // trips it again at once instead of getting a fresh 50 tries.
+    if (recent.length > 50) globalUntil = t + 60_000;
     if (failures.size > 1000) for (const [k, v] of failures) if (v.until < t) failures.delete(k);
     const f = failures.get(ip) ?? { count: 0, until: 0, penalty: 30_000 };
     f.count++;
@@ -41,14 +49,19 @@ export function createAuth({ pin, bridgeSecret, sessionKey, sessionDays, revoked
   const saveRevoked = () => {
     if (!revokedFile) return;
     for (const [k, v] of revoked) if (v < Date.now()) revoked.delete(k);
-    try { fs.writeFileSync(revokedFile, JSON.stringify(Object.fromEntries(revoked)), { mode: 0o600 }); } catch { /* still revoked in memory */ }
+    try { writeJsonAtomic(revokedFile, Object.fromEntries(revoked)); }
+    catch (e) { console.warn(`[auth] couldn't save signed-out screens (${e.message}); they stay signed out until the relay restarts`); }
   };
 
   // The GM screen: the one sign-in (by its signature) allowed to rename, re-profile or sign out other
   // screens. Claimed by typing the PIN again; kept on disk so it survives a restart.
   let gm = null;
   try { gm = JSON.parse(fs.readFileSync(gmFile, "utf8")).session ?? null; } catch { gm = null; }
-  const saveGm = () => { if (gmFile) try { fs.writeFileSync(gmFile, JSON.stringify({ session: gm }), { mode: 0o600 }); } catch { /* kept in memory */ } };
+  const saveGm = () => {
+    if (!gmFile) return;
+    try { writeJsonAtomic(gmFile, { session: gm }); }
+    catch (e) { console.warn(`[auth] couldn't save the GM screen (${e.message}); it is kept until the relay restarts`); }
+  };
 
   return {
     /** Check the PIN again for a sensitive step, with the same throttle as signing in. */
@@ -69,7 +82,8 @@ export function createAuth({ pin, bridgeSecret, sessionKey, sessionDays, revoked
       if (!safeEqual(inputPin, pin)) { fail(ip); return { ok: false, error: "BAD_PIN" }; }
       failures.delete(ip);
       const exp = Date.now() + sessionDays * 86_400_000;
-      const payload = b64(JSON.stringify({ r: "deck", d: String(deviceName).slice(0, 40), exp }));
+      // n: a random nonce, so two sign-ins in the same millisecond from same-named devices never share a token.
+      const payload = b64(JSON.stringify({ r: "deck", d: String(deviceName).slice(0, 40), exp, n: crypto.randomBytes(6).toString("base64url") }));
       return { ok: true, session: `${payload}.${sign(payload)}` };
     },
     /** @returns {null | {device:string, exp:number}} */
@@ -84,6 +98,8 @@ export function createAuth({ pin, bridgeSecret, sessionKey, sessionDays, revoked
         return { device: data.d, exp: data.exp, id: sig };
       } catch { return null; }
     },
+    /** Is this session (by id from verifySession) still good: not expired and not signed out? */
+    stillValid(id, exp) { return !!id && !revoked.has(id) && (exp == null || exp > Date.now()); },
     /** Sign one session out for good (until it would have expired). `id` comes from verifySession. */
     revoke(id, exp) {
       if (!id) return;

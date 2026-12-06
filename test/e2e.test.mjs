@@ -38,7 +38,7 @@ async function call(action, params = {}) {
 before(async () => {
   const auth = createAuth({ pin: "1111", bridgeSecret: "bridge-secret", sessionKey: "k", sessionDays: 1 });
   let store = structuredClone(DEFAULT_DECKS);
-  const hub = createHub({ auth, decks: { load: () => store, save: (d) => (store = d) }, isBridgeAddrOk: () => true, isDeckAddrOk: () => true, log: {} });
+  const hub = createHub({ auth, decks: { load: () => store, save: (d) => (store = d) }, isBridgeAddrOk: () => true, isDeckAddrOk: () => true, log: {}, limits: { reqPerWindow: 1e9 } }); // the tests fire requests back to back
   server = http.createServer();
   new WebSocketServer({ server, path: "/ws" }).on("connection", hub.onConnection);
   await new Promise((r) => server.listen(0, "127.0.0.1", r));

@@ -200,7 +200,7 @@ function Header() {
           <span class="min-w-0">
             <span class="flex items-center gap-2 min-w-0">
               <span class="cap text-lg leading-tight truncate">{status[1]}</span>
-              {attention && <span class={`shrink-0 rounded-[3px] text-sm font-semibold leading-none px-1.5 py-1 ${failed ? "bg-bad-fill text-white" : "bg-warn text-black"}`}>{attentionWord}</span>}
+              {attention && <span class={`shrink-0 rounded-[3px] text-sm font-semibold leading-none px-1.5 py-1 ${failed ? "bg-bad-fill text-white" : "bg-brass text-brass-ink"}`}>{attentionWord}</span>}
             </span>
             <span class="block text-sm text-ox-ink/80 truncate">{s.scene ? s.scene.name : b.system ?? ""}{s.combat?.started ? ` · Round ${s.combat.round}` : ""}</span>
           </span>
@@ -346,7 +346,7 @@ function FoundryHotbar({ macros, page, turn }) {
             class="press relative shrink-0 w-20 h-14 rounded border border-rule-strong bg-leaf-2 overflow-hidden flex flex-col items-center justify-end">
             <Img blank src={m.img} size={56} class="absolute inset-0 w-full h-full object-cover opacity-35" />
             <span class="absolute top-0.5 left-1 num text-xs text-ink-2">{key}</span>
-            <span class="relative text-xs leading-tight font-semibold px-1 pb-1 line-clamp-2 text-center">{m.name}</span>
+            <span class="relative text-[13px] leading-tight font-semibold px-1 pb-1 line-clamp-2 text-center">{m.name}</span>
           </button>
         );
       })}

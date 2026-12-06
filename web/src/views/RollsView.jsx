@@ -54,9 +54,9 @@ function DiceTray() {
       </div>
       <div class="flex items-center gap-2 mt-3">
         <span class="cap text-sm text-ink-2 w-20">Modifier</span>
-        <Btn size="sm" onClick={() => setMod((m) => m - 1)} aria-label="Lower modifier"><Minus size={16} /></Btn>
+        <Btn size="sm" class="min-w-11" onClick={() => setMod((m) => m - 1)} aria-label="Lower modifier"><Minus size={16} /></Btn>
         <span class="num text-2xl w-12 text-center">{mod > 0 ? `+${mod}` : mod}</span>
-        <Btn size="sm" onClick={() => setMod((m) => m + 1)} aria-label="Raise modifier"><Plus size={16} /></Btn>
+        <Btn size="sm" class="min-w-11" onClick={() => setMod((m) => m + 1)} aria-label="Raise modifier"><Plus size={16} /></Btn>
       </div>
       <input class="inp mt-2" placeholder="Label (optional)" aria-label="Roll label" value={label} onInput={(e) => setLabel(e.currentTarget.value.slice(0, 60))} />
       <Btn tone="red" size="lg" class="w-full mt-3" disabled={!formula} onClick={roll}>

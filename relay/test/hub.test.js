@@ -248,5 +248,19 @@ test("named connections: list, rename another screen, identify, sign out", async
   d.send({ kind: "req", id: 40, action: "relay.signOutSelf" });
   assert.equal((await d.next((m) => m.kind === "res" && m.id === 40)).ok, true);
   assert.equal(auth.verifySession(s3), null);
+  // A second tab on that sign-in is cut off at once: its next command is refused, not run.
+  const s4 = auth.login("424242", "1.1.2.4", "Phone").session;
+  const e1 = await connect(), e2 = await connect();
+  e1.send({ kind: "auth", role: "deck", session: s4 }); await e1.next((m) => m.kind === "auth");
+  e2.send({ kind: "auth", role: "deck", session: s4 }); await e2.next((m) => m.kind === "auth");
+  e1.send({ kind: "req", id: 41, action: "relay.signOutSelf" });
+  await e1.next((m) => m.kind === "res" && m.id === 41);
+  e2.send({ kind: "req", id: 42, action: "deck.get" });
+  assert.equal((await e2.next((m) => m.kind === "res" && m.id === 42)).error.code, "SIGNED_OUT");
+  // Two sign-ins at once from same-named devices still get different tokens.
+  assert.notEqual(auth.login("424242", "1.1.2.5", "Phone").session, auth.login("424242", "1.1.2.5", "Phone").session);
+  // A flood of requests from one screen is answered with RATE_LIMITED instead of being run.
+  for (let i = 0; i < 70; i++) a.send({ kind: "req", id: 1000 + i, action: "deck.get" });
+  assert.equal((await a.next((m) => m.kind === "res" && m.id >= 1000 && !m.ok)).error.code, "RATE_LIMITED");
   a.ws.close();
 });

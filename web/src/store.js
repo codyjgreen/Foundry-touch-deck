@@ -1,6 +1,6 @@
 import { signal, computed } from "@preact/signals";
 import { on, request, connect } from "./net/socket.js";
-import { createQueue, OFFLINE_CODES } from "./lib/offlineQueue.js";
+import { createQueue, OFFLINE_CODES, UNKNOWN_CODES } from "./lib/offlineQueue.js";
 import { createActivity } from "./lib/activity.js";
 import { onRequestSettled } from "./net/socket.js";
 
@@ -92,7 +92,8 @@ export async function act(action, params = {}, { success } = {}) {
     return data;
   } catch (e) {
     // Not reachable right now: hold game-changing taps for a few seconds instead of losing them.
-    if (OFFLINE_CODES.has(e.code) && tapQueue.add(action, params)) {
+    // Held with the scene it was meant for: if the GM has moved on when Foundry is back, it is dropped.
+    if (OFFLINE_CODES.has(e.code) && tapQueue.add(action, params, { sceneId: state.value.scene?.id ?? null })) {
       queued.value = tapQueue.size;
       activity.push("queue", `Held ${action} until Foundry is back (${tapQueue.size} waiting)`);
       toast(`Not connected. ${tapQueue.size} tap${tapQueue.size === 1 ? "" : "s"} will be sent when Foundry is back (within 30 s).`, "info", 4000,
@@ -104,6 +105,7 @@ export async function act(action, params = {}, { success } = {}) {
     // Initiative already rolled: Foundry asks before replacing it, so offer the re-roll as a choice.
     if (e.code === "ALREADY_ROLLED") toast(e.message, "info", 8000, { label: "Roll again", run: () => act(action, { ...params, reroll: true }, { success: (d) => `New initiative: ${d?.total ?? "rolled"}` }) });
     else if (e.code === "TIMEOUT") toast("Timed out. Check Foundry before trying again: it may have happened anyway.", "error", 12000);
+    else if (UNKNOWN_CODES.has(e.code)) toast(e.message || "The connection dropped before Foundry answered. Check Foundry: it may have happened.", "error", 12000);
     else toast(e.message || "Action failed", "error", 12000, { label: "Retry", run: () => act(action, params, { success }) });
     navigator.vibrate?.(60);
     return undefined;
@@ -124,13 +126,16 @@ async function flushTaps() {
   if (flushing || !tapQueue.size) return;
   flushing = true;
   try {
-    const r = await tapQueue.flush((a, p) => request(a, p));
+    const sceneNow = state.value.scene?.id ?? null;
+    const r = await tapQueue.flush((a, p) => request(a, p), { stillValid: (ctx) => !ctx?.sceneId || !sceneNow || ctx.sceneId === sceneNow });
     queued.value = tapQueue.size;
-    const parts = [r.sent && `Sent ${r.sent} held tap${r.sent === 1 ? "" : "s"}`, r.dropped && `dropped ${r.dropped} older than 30 s`, r.failed && `${r.failed} failed`].filter(Boolean);
-    if (parts.length) { toast(parts.join(", ") + ".", r.failed || r.dropped ? "info" : "ok", 3000); activity.push("queue", parts.join(", ")); }
+    const parts = [r.sent && `Sent ${r.sent} held tap${r.sent === 1 ? "" : "s"}`, r.dropped && `dropped ${r.dropped} (too old, or the scene changed)`,
+      r.failed && `${r.failed} failed`, r.unknown && `${r.unknown} may or may not have happened (check Foundry)`].filter(Boolean);
+    if (parts.length) { toast(parts.join(", ") + ".", r.failed || r.dropped || r.unknown ? "info" : "ok", r.unknown ? 8000 : 3000); activity.push("queue", parts.join(", ")); }
   } finally { flushing = false; }
 }
 
+let lastFullAt = 0;
 async function refreshState() {
   try { state.value = { ...emptyState(), ...(await request("state.get")) }; }
   catch (e) { if (e.code !== "BRIDGE_OFFLINE") toast(`Sync failed: ${e.message}`, "error"); }
@@ -147,11 +152,18 @@ export function start() {
   on("bridge.status", (b) => {
     const was = bridge.value.online;
     bridge.value = b;
-    if (b.online && !was) { toast(`Foundry connected — ${b.world ?? ""}`, "ok"); activity.push("conn", `Foundry connected: ${b.world ?? "?"} (${b.user ?? "GM"}, module ${b.module ?? "?"})`); refreshState(); flushTaps(); }
+    if (b.online && !was) {
+      toast(`Foundry connected — ${b.world ?? ""}`, "ok");
+      activity.push("conn", `Foundry connected: ${b.world ?? "?"} (${b.user ?? "GM"}, module ${b.module ?? "?"})`);
+      // Foundry sends every screen a full snapshot as it connects; ask for one only if it doesn't come,
+      // so a reconnect doesn't make every screen rebuild the whole world at once.
+      const asked = Date.now();
+      setTimeout(() => { if (lastFullAt < asked) refreshState(); flushTaps(); }, 1500);
+    }
     if (!b.online && was) activity.push("conn", "Foundry disconnected");
     if (!b.online && was) toast("Foundry disconnected", "error");
   });
-  on("state.full", (s) => { state.value = { ...emptyState(), ...s }; });
+  on("state.full", (s) => { lastFullAt = Date.now(); state.value = { ...emptyState(), ...s }; });
   on("state.patch", (patch) => { state.value = { ...state.value, ...patch }; });
   // Item-level updates for big lists: only changed lights/doors/tokens arrive.
   on("state.diff", (diff) => {

@@ -61,6 +61,16 @@ export function PartyView() {
 
 const STEPS = [[6, "+1 round"], [60, "+1 min"], [600, "+10 min"], [3600, "+1 h"], [28800, "+8 h"]];
 
+/** Move the world clock on, with an Undo in the toast: a stray "+8 h" is easy to take back. */
+async function advanceTime(n, label) {
+  const r = await act("time.advance", { seconds: n });
+  if (!r) return; // act already showed the error
+  toast(`Time ${label}${r.label ? ` → ${r.label}` : ""}`, "ok", 6000, {
+    label: "Undo",
+    run: () => act("time.advance", { seconds: -n }, { success: (d) => `Time put back${d?.label ? ` → ${d.label}` : ""}` }),
+  });
+}
+
 /** World clock (calendar-aware) with time steps and the Rest… button: a strip beside Pause, always in view. */
 function TimeStrip() {
   const s = state.value;
@@ -72,7 +82,7 @@ function TimeStrip() {
       <Clock size={20} class="text-ink-3 shrink-0" aria-hidden="true" />
       <span class="num text-xl leading-tight mr-1" aria-live="polite" title={time.source !== "core" ? time.source : undefined}>{time.label}</span>
       <div class="flex flex-wrap gap-1.5" role="group" aria-label="Move time on">
-        {STEPS.map(([n, label]) => <Btn key={n} size="sm" onClick={() => act("time.advance", { seconds: n })}>{label}</Btn>)}
+        {STEPS.map(([n, label]) => <Btn key={n} size="sm" onClick={() => advanceTime(n, label)}>{label}</Btn>)}
       </div>
       {s.gm?.canRest && (
         <div class="flex gap-1.5 ml-auto">

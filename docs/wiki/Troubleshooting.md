@@ -49,6 +49,7 @@ The tablet can't reach the relay.
 3. On Windows, allow the relay through the firewall on **Private networks**. If you clicked Cancel the first time, open **Windows Security > Firewall & network protection > Allow an app through firewall** and tick **Private** for Foundry Touch Deck (or Node.js for the portable version).
 4. Make sure your Wi-Fi is set as a **Private** network in Windows, not Public.
 5. If the address stopped working after a while, your computer's IP address may have changed. Use the address **by computer name** instead (`http://your-computer.local:30500`). The relay window shows it.
+6. If the **computer name** address doesn't open (some routers and Android devices don't support `.local` names), use the **number** address from the relay window instead, like `http://192.168.0.42:30500`. If your computer has more than one network (Wi-Fi and a cable, or a VPN), the QR code may show the wrong one: try each address the window lists until one works.
 
 ### The PIN doesn't work
 
@@ -57,7 +58,15 @@ The tablet can't reach the relay.
 
 ### "Session expired — enter the PIN again"
 
-Sessions last 30 days. Enter the PIN again. This also happens to every device if someone deleted `secret.json` to sign everyone out.
+Sessions last 30 days (you can change this with `"sessionDays"` in `config.json`). Enter the PIN again. This also happens to every device if someone deleted `secret.json` to sign everyone out.
+
+### Signing everyone out, or after a PIN leaks
+
+Changing the PIN stops **new** sign-ins with the old one, but screens that are already signed in stay signed in. To sign out one screen, use **Status › Screens** on the GM screen (or **Hold: sign out this screen** on the screen itself). To sign out **every** screen at once:
+
+1. Close the relay (quit the app, or close the portable console window).
+2. In your settings folder, delete `secret.json`. Change the PIN too if it leaked.
+3. Start the relay again. Every screen asks for the PIN again.
 
 ### The page says "Unknown host name"
 
@@ -95,7 +104,9 @@ Then reload the Foundry tab.
 
 If the GM computer went to sleep or the Foundry tab closed, the deck shows **Waiting for Foundry** and reconnects by itself once you're back. Keep the GM computer awake during play.
 
-If the Wi-Fi drops for a moment, taps that change the game are held and sent when Foundry is back. Taps older than 30 seconds are dropped rather than sent late. **Discard** drops them straight away.
+If the Wi-Fi drops for a moment, taps that change the game and **never reached Foundry** are held and sent when Foundry is back. Taps older than 30 seconds, or meant for a scene the GM has since left, are dropped rather than sent late. **Discard** drops them straight away.
+
+If the connection drops **after** a tap was sent but before Foundry answered, the deck can't know whether it happened, so it never sends it again by itself. It says "Check Foundry: it may have happened": look at Foundry, then tap again only if it didn't.
 
 ## Using the deck
 

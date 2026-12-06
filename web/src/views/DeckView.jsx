@@ -550,12 +550,21 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove, on
   const [b, setB] = useState(null);
   const [paramsText, setParamsText] = useState("");
   const [err, setErr] = useState(null);
+  const [badField, setBadField] = useState(false); // the action form is what the error is about
+  const formRef = useRef(null);
+  // Show where the problem is: outline the action fields, scroll to them and focus the first one.
+  const pointAt = () => {
+    setBadField(true);
+    const el = formRef.current;
+    el?.scrollIntoView?.({ block: "center", behavior: "smooth" });
+    el?.querySelector?.("input, select, textarea, button")?.focus?.({ preventScroll: true });
+  };
   const [iconQ, setIconQ] = useState("");
   const open = !!edit;
   if (open && (!b || b.id !== edit.button.id)) {
     setB(edit.button);
     setParamsText(JSON.stringify(edit.button.params ?? {}, null, 2));
-    setErr(null);
+    setErr(null); setBadField(false);
   }
   if (!open || !b) return null;
   const set = (patch) => setB({ ...b, ...patch });
@@ -577,8 +586,10 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove, on
         <div class="flex flex-col gap-5 min-w-0">
           <Field label="Label"><input class="inp" value={b.label} maxLength={40} onInput={(e) => set({ label: e.currentTarget.value })} /></Field>
 
-          <ActionForm action={b.action} params={params ?? {}}
-            onChange={(action, p, hint) => { setB(applyHint({ ...b, action }, hint)); setParams(p); }} />
+          <div ref={formRef} aria-invalid={badField || undefined} class={badField ? "rounded outline-2 outline-offset-4 outline-[var(--bad)]" : ""}>
+            <ActionForm action={b.action} params={params ?? {}}
+              onChange={(action, p, hint) => { setB(applyHint({ ...b, action }, hint)); setParams(p); setBadField(false); }} />
+          </div>
           {entry?.editor === "sequence" && <SequenceEditor label={b.label} params={params ?? {}} onChange={setParams} />}
 
           <fieldset>
@@ -614,7 +625,7 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove, on
           {err && <p class="text-bad font-semibold" role="alert">{err}</p>}
 
           <div class="flex flex-wrap gap-2 border-t border-rule pt-4">
-            <Btn tone="red" size="lg" onClick={() => { if (!params) return setErr("Fix the raw parameters first: they aren't valid JSON."); const why = unconfigured(b, entry, params); if (why) return setErr(why); onSave({ ...b, params }); }}><Check size={18} aria-hidden="true" />Save key</Btn>
+            <Btn tone="red" size="lg" onClick={() => { if (!params) return setErr("Fix the raw parameters first: they aren't valid JSON."); const why = unconfigured(b, entry, params); if (why) { setErr(why); return pointAt(); } onSave({ ...b, params }); }}><Check size={18} aria-hidden="true" />Save key</Btn>
             {!edit.button._new && <>
               <Btn onClick={() => onDuplicate({ ...b, params: params ?? b.params })}><Copy size={16} aria-hidden="true" />Duplicate</Btn>
               <Btn aria-label="Move earlier" onClick={() => onMove(b, -1)}><ChevronLeft size={18} /></Btn>

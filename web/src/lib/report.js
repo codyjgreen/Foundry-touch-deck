@@ -1,5 +1,6 @@
 // The debug report: one plain-text file with everything needed to look into a problem (versions, connection,
-// Foundry and relay details, keys that can't find their target, the deck's activity log). Pure; no secrets.
+// Foundry and relay details, keys that can't find their target, the deck's activity log). Pure; no secrets,
+// and network addresses are replaced with [address] before it can be copied.
 
 const line = (k, v) => `${k.padEnd(18)} ${v ?? "?"}`;
 const time = (ms) => { const d = new Date(ms); return d.toTimeString().slice(0, 8); };
@@ -38,5 +39,13 @@ export function buildReport({ now = Date.now(), app, browser, screen, conn, brid
     for (const e of relayLog.events) out.push(`${time(e.at)}  ${e.text}`);
   }
   out.push("", "== Deck activity (newest last)", activityText || "Nothing recorded yet.");
-  return out.join("\n") + "\n";
+  return redact(out.join("\n") + "\n");
+}
+
+/** Network addresses are left out of a report that may be shared (the relay keeps them in its own log). */
+export function redact(text) {
+  return text
+    .replace(/(?:::ffff:)?\b(?:\d{1,3}\.){3}\d{1,3}\b/gi, "[address]")
+    // IPv6 has 3+ colons (clock times like 14:03:07 have two and are kept).
+    .replace(/(?<![\w:])(?:[0-9a-f]{0,4}:){3,7}[0-9a-f]{1,4}(?![\w:])/gi, "[address]");
 }

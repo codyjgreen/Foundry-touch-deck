@@ -46,10 +46,24 @@ export const claimGm = (pin) => request("relay.claimGm", { pin });
 
 let idTimer = null;
 
-/** A random key for this tab (kept across reloads), so the GM role sticks to one tab, not every tab in the browser. */
+/**
+ * A random key for this tab (kept across reloads), so the GM role sticks to one tab, not every tab in the browser.
+ * "Duplicate tab" copies sessionStorage, key included, so the tab that owns a key keeps a heartbeat in
+ * localStorage; a new page that finds its key's owner still alive is a copy and makes a key of its own.
+ */
+let myKey = null;
 function tabKey() {
+  if (myKey) return myKey;
   let k = sessionStorage.getItem("ftd.tabKey");
-  if (!k) { k = crypto.getRandomValues(new Uint32Array(2)).join("-"); sessionStorage.setItem("ftd.tabKey", k); }
+  const beat = (key) => `ftd.tabAlive.${key}`;
+  const alive = k && Date.now() - Number(localStorage.getItem(beat(k)) || 0) < 4000;
+  if (!k || alive) { k = crypto.getRandomValues(new Uint32Array(2)).join("-"); sessionStorage.setItem("ftd.tabKey", k); }
+  myKey = k;
+  const tick = () => { try { localStorage.setItem(beat(k), String(Date.now())); } catch { /* private mode */ } };
+  tick();
+  setInterval(tick, 2000);
+  // A reload frees the key at once, so the reloaded page keeps it (and its GM role).
+  addEventListener("pagehide", () => { try { localStorage.removeItem(beat(k)); } catch { /* ignore */ } });
   return k;
 }
 

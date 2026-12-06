@@ -77,7 +77,7 @@ export function Btn({ class: cls = "", tone = "slate", active, disabled, onClick
  * A row that scrolls sideways: fades the edge(s) that hide more content, so it's clear there's more.
  * Returns a ref for the scrolling element (needs the `edge-fade` class).
  */
-export function useEdgeFade() {
+export function useEdgeFade(deps = []) {
   const ref = useRef(null);
   useEffect(() => {
     const el = ref.current;
@@ -92,7 +92,7 @@ export function useEdgeFade() {
     const ro = new ResizeObserver(upd); ro.observe(el);
     const mo = new MutationObserver(upd); mo.observe(el, { childList: true, subtree: true });
     return () => { el.removeEventListener("scroll", upd); ro.disconnect(); mo.disconnect(); };
-  }, []);
+  }, deps); // eslint-disable-line react-hooks/exhaustive-deps -- re-attach when the strip appears
   return ref;
 }
 
@@ -122,7 +122,7 @@ export function Segmented({ value, options, onChange, class: cls = "", variant, 
             key={o.value}
             aria-pressed={on}
             onClick={() => onChange(o.value)}
-            class={`press rounded-[3px] px-3 min-h-11 text-sm font-semibold whitespace-nowrap ${on
+            class={`press rounded-[3px] px-3 min-h-11 min-w-11 text-sm font-semibold whitespace-nowrap ${on
               ? (band ? (o.bandClass ?? "bg-ox-ink text-ox") : (o.activeClass ?? "bg-ink text-leaf"))
               : band ? "text-ox-ink/85" : "text-ink-2"}`}
           >

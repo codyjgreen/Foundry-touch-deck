@@ -51,6 +51,8 @@ export function loadConfig() {
   if (process.env.FTD_PORT) cfg.port = Number(process.env.FTD_PORT);
   if (process.env.FTD_PIN) cfg.pin = process.env.FTD_PIN;
   if (process.env.FTD_BRIDGE_SECRET) cfg.bridgeSecret = process.env.FTD_BRIDGE_SECRET;
+  // A short or old PIN still works (so nobody is locked out by an update), but say so plainly.
+  if (!/^\d{6}$/.test(String(cfg.pin))) console.warn("[config] The deck PIN isn't 6 digits, which makes it easy to guess. Pick a new one in the app (or set \"pin\" in config.json) and restart.");
 
   // config.json holds the PIN and bridge secret: readable by this user only.
   if (changed) fs.writeFileSync(CONFIG_FILE, JSON.stringify(cfg, null, 2) + "\n", { mode: 0o600 });

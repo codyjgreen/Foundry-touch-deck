@@ -1,5 +1,6 @@
 // Scene: doors, lights, audio, triggers, weather, effects and scenes, each a leaf of the screen.
 import { useState, useMemo, useEffect } from "preact/hooks";
+import { plural } from "../lib/plural.js";
 import {
   DoorOpen, DoorClosed, Lock, EyeOff, LocateFixed, Lightbulb, LightbulbOff, Play, Square, Volume2, VolumeX,
   Zap, ChevronDown, ChevronUp, Map as MapIcon, Eye, Music,
@@ -218,7 +219,7 @@ function Audio() {
                     </Btn>
                     <button type="button" class="press flex-1 min-w-0 flex items-center gap-2 text-left min-h-11" aria-expanded={openId === p.id} onClick={() => setOpenId(openId === p.id ? null : p.id)}>
                       <span class="font-semibold truncate">{p.name}</span>
-                      <span class="text-sm text-ink-2 shrink-0">{p.sounds.length} tracks</span>
+                      <span class="text-sm text-ink-2 shrink-0">{plural(p.sounds.length, "track")}</span>
                       {openId === p.id ? <ChevronUp size={18} class="ml-auto text-ink-3" aria-hidden="true" /> : <ChevronDown size={18} class="ml-auto text-ink-3" aria-hidden="true" />}
                     </button>
                   </div>
@@ -302,7 +303,7 @@ function Triggers() {
                       onClick={() => actNow("region.behavior", { regionId: r.id, behaviorId: b.id, disabled: "toggle" })}
                       class={`press inline-flex items-center gap-2 rounded border min-h-11 px-3 text-sm font-semibold ${b.disabled ? "border-rule-strong text-ink-2" : "border-ok-fill bg-ok-soft"}`}>
                       <span class={`cap text-xs rounded-[3px] px-1.5 ${b.disabled ? "bg-leaf-3 text-ink-2" : "bg-ok-fill text-white"}`}>{b.disabled ? "Off" : "On"}</span>
-                      {b.name} <span class="text-ink-3 font-normal">{b.type}</span>
+                      {b.name} {behaviorWord(b.type) && <span class="text-ink-3 font-normal">{behaviorWord(b.type)}</span>}
                     </button>
                   ))}
                 </div>
@@ -391,3 +392,11 @@ function Scenes() {
     </Section>
   );
 }
+
+/** Region behaviour types in words; unknown (module-specific) types are left out rather than shown as code. */
+const BEHAVIOR_WORDS = {
+  teleportToken: "Teleport", pauseGame: "Pause game", executeMacro: "Run macro", executeScript: "Run script",
+  suppressWeather: "No weather", adjustDarknessLevel: "Darkness", displayScrollingText: "Floating text",
+  toggleBehavior: "Toggle behaviour", modifyMovementCost: "Movement cost", changeLevel: "Change level",
+};
+const behaviorWord = (type) => BEHAVIOR_WORDS[type] ?? null;

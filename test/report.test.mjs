@@ -27,3 +27,9 @@ test("without Foundry the report says so and still has the rest", () => {
   assert.match(r, /Not connected, so no details from Foundry/);
   assert.match(r, /Keys that can't find what they point at\nNone\./);
 });
+
+test("addresses are redacted from the report, clock times and versions are kept", async () => {
+  const { redact } = await import("../web/src/lib/report.js");
+  const out = redact("14:03:07  deck refused (192.168.0.42) and (::ffff:10.0.0.5) and (fe80::1c2:3:4) on Foundry 14.370");
+  assert.equal(out, "14:03:07  deck refused ([address]) and ([address]) and ([address]) on Foundry 14.370");
+});

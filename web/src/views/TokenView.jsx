@@ -5,7 +5,7 @@ import {
   Ellipsis, Skull, HeartPulse, Package, Lock, LockOpen, Undo2, Coins, Vibrate, DoorOpen, DoorClosed, Minus, ShieldCheck, Sparkles, Brain, Hourglass, Zap,
 } from "lucide-preact";
 import { state, act, consumeRollPrefs, journalTarget, setTab, toast, rollPrefs } from "../store.js";
-import { Btn, Drawer, Empty, Section, Img, FoundryHtml, useTapHold, Menu } from "../components/ui.jsx";
+import { Btn, Drawer, Empty, Section, Img, FoundryHtml, useTapHold, Menu, useEdgeFade } from "../components/ui.jsx";
 import { HoldButton } from "../components/DeckButton.jsx";
 import { PileContents } from "../components/PileContents.jsx";
 import { request } from "../net/socket.js";
@@ -26,9 +26,11 @@ export function TokenView() {
   const [focusId, setFocusId] = useState(null);
   const t = s.selected.find((x) => x.tokenId === focusId) ?? s.selected[0];
   return (
-    <div class="p-3 grid gap-3 items-start lg:grid-cols-[minmax(17rem,19rem)_minmax(0,1fr)] xl:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)_minmax(17rem,20rem)]">
+    <div class="p-3 grid gap-3 items-start lg:grid-cols-[minmax(17rem,19rem)_minmax(0,1fr)] lg:max-xl:grid-rows-[auto_1fr] xl:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)_minmax(17rem,20rem)]">
       <CombatPanel />
-      <div class="min-w-0">
+      {/* Two columns (most iPads in landscape): the token spans both rows on the right, so Targets and
+          Conditions sit straight under Initiative instead of below the token panel. */}
+      <div class="min-w-0 lg:max-xl:col-start-2 lg:max-xl:row-start-1 lg:max-xl:row-span-2">
         {s.selected.length > 1 && (
           <div class="flex gap-1.5 mb-3 overflow-x-auto no-scrollbar" role="tablist" aria-label="Selected tokens">
             {s.selected.map((x) => {
@@ -440,7 +442,7 @@ function TokenPanel({ t }) {
           <div class="ruled">
             {t.attacks.map((a) => (
               <div key={a.id} class="flex flex-wrap items-center gap-2 pl-3 pr-2 py-2 min-h-16">
-                <button type="button" onClick={() => openInfo(a)} class="press flex-1 min-w-[10rem] flex items-center gap-3 text-left" aria-label={`${a.label}: what does this do?`}>
+                <button type="button" onClick={() => openInfo(a)} class="press flex-1 min-w-[10rem] min-h-11 flex items-center gap-3 text-left" aria-label={`${a.label}: what does this do?`}>
                   <Img name={a.name} src={a.img} size={40} class="w-10 h-10 rounded shrink-0" />
                   <span class="flex-1 min-w-0">
                     <span class="flex items-center gap-1.5 font-semibold text-[17px] leading-tight"><span class="truncate">{a.label}</span><Info size={15} class="text-ink-3 shrink-0" aria-hidden="true" /></span>
@@ -820,20 +822,21 @@ function CombatPanel() {
   // "Next" = where Foundry's Next turn will land (lib/combat.js mirrors Combat#nextTurn).
   const upNext = nextUp(c);
   const nextId = upNext && upNext.id !== c?.current ? upNext.id : null;
-  // Phones: a short vertical list (about five rows); tablets in portrait: a sideways strip. Either way, keep whoever's turn it is in view.
-  const listRef = useRef(null);
+  // Phones: a short vertical list (current and next, so Attack stays near); tablets in portrait: a sideways strip. Either way, keep whoever's turn it is in view.
+  // Fades the edge of the sideways strip (iPad portrait) when more combatants are off to the side.
+  const listRef = useEdgeFade([!!c?.combatants?.length]);
   useEffect(() => {
     const el = listRef.current?.querySelector("[data-now]");
     el?.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
   }, [c?.current, c?.round]);
   return (
-    <aside class="leaf min-w-0 lg:sticky lg:top-3 overflow-hidden" aria-label="Initiative">
+    <aside class="leaf min-w-0 lg:sticky lg:top-3 lg:max-xl:static overflow-hidden" aria-label="Initiative">
       <div class="bar">
         <h3 class="flex-1">Initiative</h3>
         <span class="bar-note">{c ? (c.started ? `Round ${c.round}` : "Not started") : "No combat"}</span>
       </div>
       {c?.combatants?.length ? (
-        <ol ref={listRef} class="ruled max-sm:max-h-[17rem] max-sm:overflow-y-auto sm:max-lg:flex sm:max-lg:overflow-x-auto sm:max-lg:no-scrollbar">
+        <ol ref={listRef} class="ruled max-sm:max-h-[9.5rem] max-sm:overflow-y-auto sm:max-lg:flex sm:max-lg:overflow-x-auto sm:max-lg:no-scrollbar edge-fade">
           {c.combatants.map((x) => {
             const now = x.id === c.current && c.started;
             return (

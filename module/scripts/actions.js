@@ -89,11 +89,7 @@ async function getDoc(uuid, name, collection) {
 
 const CORE_ACTIONS = {
   // ---- state ----------------------------------------------------------------
-  "state.get": (_p, bridge) => {
-    const full = build(ALL_KEYS);
-    bridge?.onFullState?.(full);
-    return full;
-  },
+  "state.get": () => build(ALL_KEYS), // a one-screen answer: never the broadcast baseline (see hooks.js)
   ping: () => ({ pong: Date.now() }),
   /** Read-only performance snapshot: per-slice build cost and outgoing traffic. */
   "debug.stats": ({ profile = false } = {}) => {

@@ -4,7 +4,7 @@ There are two parts to keep up to date: the **relay** (on your GM computer) and 
 
 Keep them on the same version. The **Status** page (tap the connection dot in the header) shows the deck, relay and module versions, and warns you when they don't match. Update whichever one is behind.
 
-Your PIN, pairing and deck layouts are kept in your settings folder, separate from the program, so updating never loses them.
+Your PIN, pairing and deck layouts are kept in your settings folder, separate from the program, so updating doesn't touch them. Before a big update it's still worth a backup: on the Deck tab use **Edit deck › Add pages ▾ › Export layout** to save your layout to a file, or copy `decks.json` from the settings folder.
 
 ## The installed app (Windows and Linux)
 

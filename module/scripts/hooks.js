@@ -19,7 +19,8 @@ export function registerStateHooks(bridge) {
       last.set(k, { json: JSON.stringify(v), items });
     }
   }
-  bridge.onFullState = remember; // state.get responses also define the baseline
+  // A state.get answer goes to one screen only, so it must NOT move the baseline the broadcasts diff against:
+  // otherwise a change made just before it would be skipped for every other screen.
   const mark = (...keys) => {
     if (bridge.status !== "online") return;
     keys.forEach((k) => dirty.add(k));
@@ -51,7 +52,9 @@ export function registerStateHooks(bridge) {
           if (prev.items.get(item.id) !== j) upsert.push(item);
         }
         const remove = [...prev.items.keys()].filter((id) => !seen.has(id));
-        const orderSame = remove.length === 0 && upsert.every((x) => prev.items.has(x.id));
+        // Same ids in the same order (a pure reorder, e.g. scene navigation, must resend the list).
+        const prevIds = [...prev.items.keys()];
+        const orderSame = remove.length === 0 && prevIds.length === v.length && v.every((x, i) => x.id === prevIds[i]);
         if (orderSame && upsert.length < v.length / 2) diff[k] = { upsert, remove };
         else patch[k] = v;
       } else patch[k] = v;
