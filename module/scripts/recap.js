@@ -4,6 +4,7 @@
 // the world nothing and survives a reload. "Start a new session" clears it.
 
 import { getAdapter } from "./systems/index.js";
+import { isDriver } from "./driver.js";
 import { isPlayerCharacter } from "./state.js";
 
 const KEY = "foundry-touch-deck.session";
@@ -112,7 +113,7 @@ function push(e) {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(save, 1000);
 }
-const isActiveGM = () => game.user?.isGM && game.users.activeGM?.id === game.user.id;
+const isActiveGM = () => isDriver(); // the one GM browser driving the deck records, so nothing counts twice
 
 // What each creature had when last seen: { hp (value + temp), value, xp, coin }. Kept by the recorder itself and
 // compared on every committed update, so changes made by players (whose pre-update hooks run on their own

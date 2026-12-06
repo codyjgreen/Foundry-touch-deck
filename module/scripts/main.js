@@ -9,12 +9,13 @@ import { registerRecapHooks } from "./recap.js";
 import { registerRollRequests } from "./requests.js";
 import { ACTIONS, dispatch } from "./actions.js";
 import { build } from "./state.js";
+import { registerDriver, isDriver, driverSettingsChanged } from "./driver.js";
 
 const bridge = new Bridge();
 
-/** Only one browser should drive the deck: the active GM with the bridge enabled. */
+/** Only one browser drives the deck: the GM browser driver.js picks (paired first), with the bridge enabled. */
 function shouldRun() {
-  return game.user.isGM && game.users.activeGM?.id === game.user.id && setting("enabled");
+  return isDriver() && setting("enabled");
 }
 function reevaluate() {
   const run = shouldRun();
@@ -23,7 +24,7 @@ function reevaluate() {
 }
 
 Hooks.once("init", () => {
-  registerSettings(() => { if (game.ready) { bridge.stop(); reevaluate(); } });
+  registerSettings(() => { if (game.ready) { bridge.stop(); driverSettingsChanged(); } });
 });
 
 Hooks.once("ready", () => {
@@ -36,8 +37,7 @@ Hooks.once("ready", () => {
   registerCombatHooks(bridge);
   registerTimerHooks(bridge);
   registerRecapHooks();
-  reevaluate();
-  Hooks.on("userConnected", () => reevaluate());
+  registerDriver(reevaluate); // decides now (or shortly, if another GM is online) and on every change
   log(`ready (${game.system.id}); bridge ${shouldRun() ? "enabled" : "inactive on this client"}`);
 });
 

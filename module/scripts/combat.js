@@ -1,6 +1,7 @@
 // Combat helpers: concentration checks after damage, delaying a turn, reactions, legendary actions, lair reminders.
 import { getAdapter } from "./systems/index.js";
 import { ActionError, need } from "./errors.js";
+import { isDriver } from "./driver.js";
 import { MODULE_ID } from "./constants.js";
 
 const combatOrThrow = () => game.combat ?? (() => { throw new ActionError("NO_COMBAT", "No active combat"); })();
@@ -158,7 +159,7 @@ export function registerCombatHooks(bridge) {
   });
 
   Hooks.on("combatTurnChange", async (combat, prior, current) => {
-    if (!game.user?.isGM || game.users.activeGM?.id !== game.user.id) return;
+    if (!isDriver()) return;
     const cb = combat.combatant;
     if (!cb) return;
     // Reactions and the "delayed" mark reset when the creature's own turn comes round.
