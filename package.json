@@ -14,9 +14,14 @@
     "test": "npm test -w relay && node --test test/*.test.mjs",
     "package:module": "node scripts/package-module.mjs",
     "demo": "node scripts/demo-bridge.mjs",
-    "package:portable": "node scripts/build-portable.mjs"
+    "package:portable": "node scripts/build-portable.mjs",
+    "test:visual": "npm run build && playwright test -c test/visual/playwright.config.mjs",
+    "test:visual:update": "npm run test:visual -- --update-snapshots"
   },
   "engines": {
     "node": ">=20"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2"
   }
 }

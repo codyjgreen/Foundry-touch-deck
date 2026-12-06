@@ -1,0 +1,752 @@
+{
+ "rev": 4,
+ "hotbar": [
+  {
+   "id": "hb-prev",
+   "label": "Prev",
+   "icon": "lucide:skip-back",
+   "color": "indigo",
+   "action": "combat.prev",
+   "params": {}
+  },
+  {
+   "id": "hb-next",
+   "label": "Next Turn",
+   "icon": "lucide:skip-forward",
+   "color": "indigo",
+   "action": "combat.next",
+   "params": {}
+  },
+  {
+   "id": "hb-dark",
+   "label": "Snuff all",
+   "icon": "lucide:moon",
+   "color": "slate",
+   "action": "light.all",
+   "params": {
+    "on": false
+   }
+  },
+  {
+   "id": "hb-lit",
+   "label": "Lights on",
+   "icon": "lucide:lightbulb",
+   "color": "amber",
+   "action": "light.all",
+   "params": {
+    "on": true
+   }
+  }
+ ],
+ "pages": [
+  {
+   "id": "main",
+   "name": "Main",
+   "columns": 5,
+   "buttons": [
+    {
+     "id": "b-start",
+     "label": "Start Combat",
+     "icon": "lucide:swords",
+     "color": "red",
+     "action": "combat.start",
+     "params": {}
+    },
+    {
+     "id": "b-npc",
+     "label": "Roll NPC Init",
+     "icon": "lucide:dices",
+     "color": "red",
+     "action": "combat.rollNPC",
+     "params": {}
+    },
+    {
+     "id": "b-end",
+     "label": "End Combat",
+     "icon": "lucide:flag",
+     "color": "slate",
+     "action": "combat.end",
+     "params": {}
+    },
+    {
+     "id": "b-day",
+     "label": "Daylight",
+     "icon": "lucide:sun",
+     "color": "amber",
+     "action": "scene.darkness",
+     "params": {
+      "value": 0,
+      "animate": true
+     }
+    },
+    {
+     "id": "b-night",
+     "label": "Night",
+     "icon": "lucide:moon",
+     "color": "indigo",
+     "action": "scene.darkness",
+     "params": {
+      "value": 1,
+      "animate": true
+     }
+    },
+    {
+     "id": "b-stop",
+     "label": "Stop Audio",
+     "icon": "lucide:stop",
+     "color": "red",
+     "action": "audio.stopAll",
+     "params": {}
+    },
+    {
+     "id": "b-d20",
+     "label": "GM d20",
+     "icon": "lucide:target",
+     "color": "violet",
+     "action": "roll.formula",
+     "params": {
+      "formula": "1d20",
+      "flavor": "GM roll",
+      "rollMode": "gm"
+     }
+    }
+   ]
+  },
+  {
+   "id": "ljqpw0f",
+   "name": "Combat",
+   "columns": 4,
+   "buttons": [
+    {
+     "id": "o28b8vo",
+     "label": "Add to combat",
+     "icon": "lucide:user-plus",
+     "color": "slate",
+     "action": "combat.add",
+     "params": {}
+    },
+    {
+     "id": "tqs78qa",
+     "label": "Start combat",
+     "icon": "lucide:swords",
+     "color": "red",
+     "action": "combat.start",
+     "params": {}
+    },
+    {
+     "id": "x3x7lo0",
+     "label": "Roll NPC init",
+     "icon": "lucide:dices",
+     "color": "red",
+     "action": "combat.rollNPC",
+     "params": {}
+    },
+    {
+     "id": "tg4i9ms",
+     "label": "Roll everyone",
+     "icon": "lucide:dices",
+     "color": "slate",
+     "action": "combat.rollAll",
+     "params": {}
+    },
+    {
+     "id": "klvnbxt",
+     "label": "Previous turn",
+     "icon": "lucide:skip-back",
+     "color": "indigo",
+     "action": "combat.prev",
+     "params": {}
+    },
+    {
+     "id": "iby3jtz",
+     "label": "Next turn",
+     "icon": "lucide:skip-forward",
+     "color": "indigo",
+     "action": "combat.next",
+     "params": {}
+    },
+    {
+     "id": "gwqymvw",
+     "label": "Clear targets",
+     "icon": "lucide:crosshair",
+     "color": "slate",
+     "action": "token.untargetAll",
+     "params": {}
+    },
+    {
+     "id": "ef48obc",
+     "label": "End combat",
+     "icon": "lucide:flag",
+     "color": "slate",
+     "action": "combat.end",
+     "params": {}
+    }
+   ],
+   "source": {
+    "kind": "suggested",
+    "id": "combat"
+   }
+  },
+  {
+   "id": "5j32w9x",
+   "name": "Music",
+   "columns": 4,
+   "buttons": [
+    {
+     "id": "ot2yvr2",
+     "label": "Battle",
+     "icon": "lucide:music",
+     "color": "emerald",
+     "action": "audio.playlist",
+     "params": {
+      "playlistId": "pl1",
+      "name": "Battle",
+      "play": "toggle"
+     }
+    },
+    {
+     "id": "w32as7h",
+     "label": "Tavern",
+     "icon": "lucide:music",
+     "color": "emerald",
+     "action": "audio.playlist",
+     "params": {
+      "playlistId": "pl2",
+      "name": "Tavern",
+      "play": "toggle"
+     }
+    },
+    {
+     "id": "0h4v2pv",
+     "label": "Stop audio",
+     "icon": "lucide:stop",
+     "color": "red",
+     "action": "audio.stopAll",
+     "params": {}
+    }
+   ],
+   "source": {
+    "kind": "suggested",
+    "id": "music"
+   }
+  },
+  {
+   "id": "7rw9ktx",
+   "name": "Macros",
+   "columns": 5,
+   "buttons": [
+    {
+     "id": "ok52m14",
+     "label": "Boom",
+     "icon": "https://foundry.example.com/icons/boom.svg",
+     "color": "slate",
+     "action": "macro.execute",
+     "params": {
+      "id": "m1",
+      "name": "Boom"
+     }
+    }
+   ],
+   "source": {
+    "kind": "suggested",
+    "id": "macros"
+   }
+  },
+  {
+   "id": "bilah32",
+   "name": "Goblin Cave",
+   "columns": 6,
+   "buttons": [
+    {
+     "id": "u024g8z",
+     "label": "Lights on",
+     "icon": "lucide:lightbulb",
+     "color": "amber",
+     "action": "light.all",
+     "params": {
+      "on": true
+     }
+    },
+    {
+     "id": "umwgfwi",
+     "label": "Snuff all",
+     "icon": "lucide:lightbulb-off",
+     "color": "slate",
+     "action": "light.all",
+     "params": {
+      "on": false
+     }
+    },
+    {
+     "id": "h60e9f8",
+     "label": "Darkness 0%",
+     "icon": "lucide:sun",
+     "color": "indigo",
+     "action": "scene.darkness",
+     "params": {
+      "value": 0,
+      "animate": true
+     }
+    },
+    {
+     "id": "2zk32am",
+     "label": "Darkness 50%",
+     "icon": "lucide:dusk",
+     "color": "indigo",
+     "action": "scene.darkness",
+     "params": {
+      "value": 0.5,
+      "animate": true
+     }
+    },
+    {
+     "id": "37mkrzx",
+     "label": "Darkness 100%",
+     "icon": "lucide:moon",
+     "color": "indigo",
+     "action": "scene.darkness",
+     "params": {
+      "value": 1,
+      "animate": true
+     }
+    },
+    {
+     "id": "80t8isz",
+     "label": "Alarm",
+     "icon": "lucide:flame",
+     "color": "amber",
+     "action": "light.group",
+     "params": {
+      "group": "Alarm",
+      "kind": "tag",
+      "on": "toggle"
+     }
+    },
+    {
+     "id": "tlobswp",
+     "label": "Torchlight",
+     "icon": "lucide:flame",
+     "color": "amber",
+     "action": "light.group",
+     "params": {
+      "group": "Torchlight",
+      "kind": "tag",
+      "on": "toggle"
+     }
+    },
+    {
+     "id": "bnr1hin",
+     "label": "Throne Room",
+     "icon": "lucide:castle",
+     "color": "amber",
+     "action": "light.group",
+     "params": {
+      "group": "Throne Room",
+      "kind": "area",
+      "on": "toggle"
+     }
+    },
+    {
+     "id": "4e3lzwd",
+     "label": "Battle",
+     "icon": "lucide:music",
+     "color": "emerald",
+     "action": "audio.playlist",
+     "params": {
+      "playlistId": "pl1",
+      "name": "Battle",
+      "play": "toggle"
+     }
+    },
+    {
+     "id": "xe54sly",
+     "label": "Tavern",
+     "icon": "lucide:music",
+     "color": "emerald",
+     "action": "audio.playlist",
+     "params": {
+      "playlistId": "pl2",
+      "name": "Tavern",
+      "play": "toggle"
+     }
+    },
+    {
+     "id": "aqqj48u",
+     "label": "Stop audio",
+     "icon": "lucide:stop",
+     "color": "red",
+     "action": "audio.stopAll",
+     "params": {}
+    },
+    {
+     "id": "e515gyx",
+     "label": "Goblin Boss",
+     "icon": "",
+     "color": "red",
+     "action": "token.control",
+     "params": {
+      "tokenId": "tok1",
+      "name": "Goblin Boss",
+      "pan": true
+     }
+    },
+    {
+     "id": "ogm7nht",
+     "label": "Seraphine",
+     "icon": "",
+     "color": "red",
+     "action": "token.control",
+     "params": {
+      "tokenId": "tokX",
+      "name": "Seraphine",
+      "pan": true
+     }
+    },
+    {
+     "id": "dqb6d5s",
+     "label": "Goblin Archer",
+     "icon": "",
+     "color": "red",
+     "action": "token.control",
+     "params": {
+      "tokenId": "tokY",
+      "name": "Goblin Archer",
+      "pan": true
+     }
+    }
+   ],
+   "source": {
+    "kind": "suggested",
+    "id": "scene:scene1"
+   },
+   "scenes": [
+    "scene1"
+   ],
+   "sceneNames": [
+    "Goblin Cave"
+   ]
+  },
+  {
+   "id": "fylk8di",
+   "name": "Party checks",
+   "columns": 5,
+   "buttons": [
+    {
+     "id": "zmgyyht",
+     "label": "Perception",
+     "icon": "lucide:eye",
+     "color": "sky",
+     "action": "party.roll",
+     "params": {
+      "kind": "skill",
+      "key": "prc",
+      "rollMode": "blind"
+     }
+    }
+   ],
+   "source": {
+    "kind": "suggested",
+    "id": "party"
+   }
+  },
+  {
+   "id": "k8lnvrw",
+   "name": "Table",
+   "columns": 4,
+   "buttons": [
+    {
+     "id": "21jhqbt",
+     "label": "+10 min",
+     "icon": "lucide:hourglass",
+     "color": "slate",
+     "action": "time.advance",
+     "params": {
+      "seconds": 600
+     }
+    },
+    {
+     "id": "zl9s8ed",
+     "label": "+1 hour",
+     "icon": "lucide:timer",
+     "color": "slate",
+     "action": "time.advance",
+     "params": {
+      "seconds": 3600
+     }
+    },
+    {
+     "id": "q3oh9hi",
+     "label": "Short rest",
+     "icon": "lucide:tent",
+     "color": "emerald",
+     "action": "party.rest",
+     "params": {
+      "kind": "short",
+      "advance": true
+     }
+    },
+    {
+     "id": "fdljdsx",
+     "label": "Long rest",
+     "icon": "lucide:bed",
+     "color": "emerald",
+     "action": "party.rest",
+     "params": {
+      "kind": "long",
+      "advance": true
+     }
+    },
+    {
+     "id": "9vip3pk",
+     "label": "Reveal & fight",
+     "icon": "lucide:eye",
+     "color": "red",
+     "action": "encounter.reveal",
+     "params": {
+      "addToCombat": true,
+      "rollNpc": true,
+      "start": true
+     }
+    },
+    {
+     "id": "gp3uubd",
+     "label": "Bring players here",
+     "icon": "lucide:map-pin",
+     "color": "indigo",
+     "action": "view.pull",
+     "params": {}
+    },
+    {
+     "id": "3bvmfi2",
+     "label": "Look here",
+     "icon": "lucide:megaphone",
+     "color": "indigo",
+     "action": "view.ping",
+     "params": {
+      "pull": true
+     }
+    }
+   ],
+   "source": {
+    "kind": "suggested",
+    "id": "tabletools"
+   }
+  },
+  {
+   "id": "l1wh8yl",
+   "name": "Weather",
+   "columns": 5,
+   "buttons": [
+    {
+     "id": "h2qc481",
+     "label": "Rain",
+     "icon": "lucide:rain",
+     "color": "sky",
+     "action": "weather.toggle",
+     "params": {
+      "name": "rain"
+     }
+    },
+    {
+     "id": "lkvkgmb",
+     "label": "Fog",
+     "icon": "lucide:rain",
+     "color": "sky",
+     "action": "weather.toggle",
+     "params": {
+      "name": "fog"
+     }
+    },
+    {
+     "id": "bxi4y2c",
+     "label": "Heat Wave",
+     "icon": "lucide:rain",
+     "color": "sky",
+     "action": "weather.toggle",
+     "params": {
+      "name": "heat-wave"
+     }
+    },
+    {
+     "id": "9vqw9c8",
+     "label": "Clear weather",
+     "icon": "lucide:sun",
+     "color": "slate",
+     "action": "weather.stop",
+     "params": {}
+    }
+   ],
+   "source": {
+    "kind": "suggested",
+    "id": "weather"
+   }
+  },
+  {
+   "id": "5pdej5v",
+   "name": "Effects",
+   "columns": 5,
+   "buttons": [
+    {
+     "id": "pcon3dj",
+     "label": "Explosion",
+     "icon": "lucide:sparkles",
+     "color": "violet",
+     "action": "fx.play",
+     "params": {
+      "file": "jb2a.explosion.01.orange",
+      "at": "selected",
+      "scale": 1
+     }
+    },
+    {
+     "id": "0otbfwr",
+     "label": "Healing",
+     "icon": "lucide:sparkles",
+     "color": "violet",
+     "action": "fx.play",
+     "params": {
+      "file": "jb2a.healing_generic.200px.blue",
+      "at": "selected",
+      "scale": 1
+     }
+    },
+    {
+     "id": "arq4p4q",
+     "label": "Fire",
+     "icon": "lucide:sparkles",
+     "color": "violet",
+     "action": "fx.play",
+     "params": {
+      "file": "psfx.impacts.fire.01",
+      "at": "selected",
+      "scale": 1
+     }
+    },
+    {
+     "id": "25t6gso",
+     "label": "Stop effects",
+     "icon": "lucide:stop",
+     "color": "slate",
+     "action": "fx.stop",
+     "params": {}
+    }
+   ],
+   "source": {
+    "kind": "suggested",
+    "id": "effects"
+   }
+  },
+  {
+   "id": "ce1ptlw",
+   "name": "Tables",
+   "columns": 5,
+   "buttons": [
+    {
+     "id": "pis4lxv",
+     "label": "Wild Magic",
+     "icon": "https://foundry.example.com/icons/table.webp",
+     "color": "slate",
+     "action": "table.roll",
+     "params": {
+      "tableId": "rt1",
+      "rollMode": "gm"
+     }
+    }
+   ],
+   "source": {
+    "kind": "suggested",
+    "id": "tables"
+   }
+  },
+  {
+   "id": "shapxkg",
+   "name": "Loot and rewards",
+   "columns": 4,
+   "buttons": [
+    {
+     "id": "mqzwgav",
+     "label": "Make loot pile",
+     "icon": "lucide:package",
+     "color": "amber",
+     "action": "pile.create",
+     "params": {}
+    },
+    {
+     "id": "eb7njea",
+     "label": "Make lootable",
+     "icon": "lucide:coins",
+     "color": "amber",
+     "action": "tokenbar.lootable",
+     "params": {}
+    },
+    {
+     "id": "fg5rgqq",
+     "label": "50 XP",
+     "icon": "lucide:star",
+     "color": "emerald",
+     "action": "tokenbar.xp",
+     "params": {
+      "xp": 50
+     }
+    },
+    {
+     "id": "7o5ft8t",
+     "label": "100 XP",
+     "icon": "lucide:star",
+     "color": "emerald",
+     "action": "tokenbar.xp",
+     "params": {
+      "xp": 100
+     }
+    },
+    {
+     "id": "azgtk06",
+     "label": "250 XP",
+     "icon": "lucide:star",
+     "color": "emerald",
+     "action": "tokenbar.xp",
+     "params": {
+      "xp": 250
+     }
+    },
+    {
+     "id": "co36czb",
+     "label": "500 XP",
+     "icon": "lucide:star",
+     "color": "emerald",
+     "action": "tokenbar.xp",
+     "params": {
+      "xp": 500
+     }
+    },
+    {
+     "id": "hkzmdnf",
+     "label": "Call a break",
+     "icon": "lucide:beer",
+     "color": "slate",
+     "action": "break.start",
+     "params": {}
+    },
+    {
+     "id": "t072d81",
+     "label": "End the break",
+     "icon": "lucide:play",
+     "color": "slate",
+     "action": "break.end",
+     "params": {}
+    }
+   ],
+   "source": {
+    "kind": "suggested",
+    "id": "loot"
+   }
+  }
+ ],
+ "setup": {
+  "done": true,
+  "at": 1767225600000,
+  "worlds": [
+   "w"
+  ]
+ }
+}

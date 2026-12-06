@@ -24,7 +24,9 @@ export const PROTOCOL_VERSION = 1;
  * Actions that legitimately take longer than the base request timeout (ms). Mirrored in
  * web/src/net/socket.js, which waits 2 s longer so the relay's TIMEOUT arrives first.
  */
-export const LONG_ACTIONS = { "damage.prepare": 30_000, "sequence.run": 70_000, "setup.inspect": 15_000, "party.rest": 30_000 };
+export const LONG_ACTIONS = { "damage.prepare": 30_000, "sequence.run": 70_000, "setup.inspect": 15_000, "party.rest": 30_000, "encounter.search": 20_000, "encounter.place": 30_000 };
+/** Foundry actions only the GM screen may run once one is set (see Status → Screens). */
+export const GM_ONLY_ACTIONS = new Set(["effect.remove", "encounter.place", "session.reset"]);
 /** Friendly text for deck.save failures (the code stays machine-readable). */
 const DECK_SAVE_MESSAGES = {
   CONFLICT: "Deck was changed on another device — reloaded.",
@@ -381,6 +383,10 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
           return ws.close(4003, "session ended");
         }
         if (/^(deck|relay)\./.test(msg.action)) return handleRelayAction(client, msg);
+        // Once a GM screen is set, only it can delete effects, import monsters or clear the session recap.
+        if (GM_ONLY_ACTIONS.has(msg.action) && auth.gmScreen?.() && !isGm(client)) {
+          return replyError(ws, msg.id, "NOT_GM", "Only the GM screen can do that. Use the GM screen, or make this one the GM screen in Status → Screens.");
+        }
         return forwardToBridge(client, msg);
       }
     }

@@ -1,0 +1,5 @@
+# Sign-in saved by auth.setup.mjs for the other tests.
+.auth/
+# Goldens made on a developer's own computer; only the Linux ones (what CI compares) are committed.
+__screenshots__/win32/
+__screenshots__/darwin/

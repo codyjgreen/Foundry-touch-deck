@@ -87,7 +87,7 @@ export function connect(onStatus) {
  * Actions the relay gives a longer budget (relay/src/hub.js LONG_ACTIONS). We wait 2 s more than the
  * relay so its TIMEOUT (a clearer message) arrives before ours.
  */
-export const LONG_ACTIONS = { "damage.prepare": 30_000, "sequence.run": 70_000, "setup.inspect": 15_000, "party.rest": 30_000 };
+export const LONG_ACTIONS = { "damage.prepare": 30_000, "sequence.run": 70_000, "setup.inspect": 15_000, "party.rest": 30_000, "encounter.search": 20_000, "encounter.place": 30_000 };
 const timeoutFor = (action) => (Object.hasOwn(LONG_ACTIONS, action) ? LONG_ACTIONS[action] + 2000 : 10_000);
 
 /** Called after every request with (action, params, { ok, ms, code, message }): the activity log listens. */

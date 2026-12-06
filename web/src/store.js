@@ -174,6 +174,9 @@ async function syncThenFlush({ waitForPush = false } = {}) {
   if (ok && gen === syncGen) flushTaps();
 }
 
+/** Follow-ups a Foundry notice may offer as a button. */
+const NOTIFY_ACTIONS = new Set(["effect.remove"]);
+
 export function start() {
   on("hello", (m) => {
     bridge.value = m.bridge;
@@ -213,7 +216,12 @@ export function start() {
   });
   on("deck.updated", (d) => { deck.value = d; });
   on("pair.updated", (list) => { pairs.value = list; });
-  on("notify", (n) => { toast(n.text, n.kind ?? "info"); activity.push("notice", n.text); });
+  // A notice can offer one follow-up from a short allowlist (e.g. "Bless ends on Hans" → Remove).
+  on("notify", (n) => {
+    const a = n.action && NOTIFY_ACTIONS.has(n.action.action) ? n.action : null;
+    toast(n.text, n.kind ?? "info", a ? 10000 : 2600, a ? { label: String(a.label ?? "Do it").slice(0, 20), run: () => act(a.action, a.params ?? {}, { success: (d) => (d?.removed === false ? "Already gone" : `Removed ${d?.name ?? ""}`.trim()) }) } : null);
+    activity.push("notice", n.text);
+  });
   // A concentrating creature lost HP: one prompt per creature (a newer hit replaces the older prompt).
   on("concentration", (c) => {
     concentrationChecks.value = [...concentrationChecks.value.filter((x) => x.actorId !== c.actorId), { ...c, key: `${c.actorId}:${c.at}` }].slice(-6);

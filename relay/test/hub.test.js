@@ -293,3 +293,9 @@ test("requests lost with a dropped bridge free their slot (no phantom BUSY)", as
   deck.ws.close();
   srv.close();
 });
+
+test("once a GM screen is set, only it can delete effects, place monsters or reset the recap", async () => {
+  const { GM_ONLY_ACTIONS } = await import("../src/hub.js");
+  for (const a of ["effect.remove", "encounter.place", "session.reset"]) assert.ok(GM_ONLY_ACTIONS.has(a), a);
+  assert.ok(!GM_ONLY_ACTIONS.has("encounter.search") && !GM_ONLY_ACTIONS.has("session.recap"), "reading is fine");
+});

@@ -1,0 +1,59 @@
+# Screenshot checks: the deck's main screens at phone, tablet, laptop and ultrawide sizes are compared
+# with the golden pictures in test/visual/__screenshots__/linux, plus a few layout rules (nothing
+# scrolls sideways, the login keypad fits a phone held sideways, menus stay on screen, tabs are 44px).
+#
+# A change that is meant to alter a screen needs new goldens: run this workflow by hand with
+# "update" ticked, download the "visual-goldens" artifact and commit its files (or, on Linux,
+# run `npm run test:visual:update`). See README, "Visual checks".
+name: Visual checks
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      update:
+        description: Make new golden screenshots and upload them (instead of comparing)
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  visual:
+    # The goldens were made on Ubuntu 24.04; pinned so a new runner image can't shift the text.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Browser for the screenshots
+        run: npx playwright install --with-deps chromium
+      - name: Compare with the golden screenshots
+        if: ${{ !inputs.update }}
+        run: npm run test:visual
+      - name: Make new golden screenshots
+        if: ${{ inputs.update }}
+        run: npm run test:visual:update
+      - name: Upload what differed (expected, actual and diff pictures)
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-diffs
+          path: |
+            test-results/visual/
+            test-results/visual-report/
+          retention-days: 7
+          if-no-files-found: ignore
+      - name: Upload the new golden screenshots
+        if: ${{ inputs.update }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: visual-goldens
+          path: test/visual/__screenshots__/linux/
+          retention-days: 7

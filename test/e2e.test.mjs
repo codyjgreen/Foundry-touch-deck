@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import http from "node:http";
 import { createRequire } from "node:module";
 import { install, Hooks } from "./fake-foundry.mjs";
+const omitChanged = ({ changed, ...rest }) => rest; // actor.condition also lists what Undo would flip back
 
 const require = createRequire(new URL("../relay/package.json", import.meta.url));
 const { WebSocketServer, WebSocket } = require("ws");
@@ -256,9 +257,9 @@ test("conditions: core statuses, catalog and applied keys", async () => {
   const s = await call("state.get");
   assert.deepEqual(s.statuses.map((x) => [x.id, x.kind]), [["prone", "status"], ["dead", "status"]], "no DFReds entries while it is off");
   assert.ok(s.selected[0].applied.includes("prone"));
-  assert.deepEqual(await call("actor.condition", { tokenId: "tok1", statusId: "prone" }), { statusId: "prone", on: false });
+  assert.deepEqual(await call("actor.condition", { tokenId: "tok1", statusId: "prone" }), { statusId: "prone", on: false, changed: [{ tokenId: "tok1" }] }, "changed: what Undo flips back");
   assert.equal(fake.tokenActor.statuses.has("prone"), false);
-  assert.deepEqual(await call("actor.condition", { tokenId: "tok1", statusId: "prone", on: true }), { statusId: "prone", on: true });
+  assert.deepEqual(omitChanged(await call("actor.condition", { tokenId: "tok1", statusId: "prone", on: true })), { statusId: "prone", on: true });
   await assert.rejects(call("actor.condition", { tokenId: "tok1", statusId: "flying-pig" }), /Unknown condition/);
   await assert.rejects(call("actor.condition", { tokenId: "tok1", statusId: "dfreds:Bless" }), /not active/);
 });
@@ -269,8 +270,8 @@ test("conditions through DFReds Convenient Effects when it is active", async () 
     const s = await call("state.get");
     assert.equal(s.capabilities.dfreds, true);
     assert.deepEqual(s.statuses.map((x) => x.id), ["prone", "dead", "dfreds:Bless"], "core Prone wins over the DFReds copy");
-    assert.deepEqual(await call("actor.condition", { tokenId: "tok1", statusId: "dfreds:Bless" }), { statusId: "dfreds:Bless", on: true });
-    assert.deepEqual(await call("actor.condition", { tokenId: "tok1", statusId: "dfreds:Bless" }), { statusId: "dfreds:Bless", on: false });
+    assert.deepEqual(omitChanged(await call("actor.condition", { tokenId: "tok1", statusId: "dfreds:Bless" })), { statusId: "dfreds:Bless", on: true });
+    assert.deepEqual(omitChanged(await call("actor.condition", { tokenId: "tok1", statusId: "dfreds:Bless" })), { statusId: "dfreds:Bless", on: false });
     assert.deepEqual(fake.dfredsCalls.map((c) => [c.fn, c.effectName, c.uuid]), [["add", "Bless", "Actor.actor1"], ["remove", "Bless", "Actor.actor1"]]);
   } finally { fake.dfreds.active = false; }
 });
@@ -547,11 +548,12 @@ test("condition keys (no token given) apply to every selected token, matching th
   fake.tokenActor.statuses.delete("prone");
   try {
     const r = await call("actor.condition", { statusId: "prone", on: "toggle" });
-    assert.deepEqual(r, { statusId: "prone", on: true, count: 2 }, "first token had it off -> both on");
+    assert.ok(r.changed.some((x) => x.tokenId === "tok1"), "tokens that changed are in the undo list (ones that already matched are not)");
+    assert.deepEqual(omitChanged(r), { statusId: "prone", on: true, count: 2 }, "first token had it off -> both on");
     assert.ok(fake.tokenActor.statuses.has("prone") && other.statuses.has("prone"));
     await call("actor.condition", { statusId: "prone", on: false });
     assert.ok(!fake.tokenActor.statuses.has("prone") && !other.statuses.has("prone"));
-    assert.deepEqual(await call("actor.condition", { tokenId: "tok1", statusId: "prone", on: true }), { statusId: "prone", on: true }, "an explicit token still means just that one");
+    assert.deepEqual(omitChanged(await call("actor.condition", { tokenId: "tok1", statusId: "prone", on: true })), { statusId: "prone", on: true }, "an explicit token still means just that one");
     assert.ok(!other.statuses.has("prone"));
   } finally { controlled.splice(controlled.indexOf(tok2), 1); fake.tokenActor.statuses.add("prone"); }
 });

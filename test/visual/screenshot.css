@@ -1,0 +1,5 @@
+/* Applied only while a screenshot is taken. Toasts come and go on their own timers, and scrollbars
+   are drawn by the operating system, so neither belongs in a golden image. */
+div.fixed.pointer-events-none[role="status"] { visibility: hidden !important; }
+* { scrollbar-width: none !important; }
+*::-webkit-scrollbar { display: none !important; }

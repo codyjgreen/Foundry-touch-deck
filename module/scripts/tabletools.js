@@ -94,6 +94,8 @@ export const TABLE_ACTIONS = {
     const out = { revealed: hidden.length, added: 0, rolled: 0, started: false, names: docs.map((d) => d.name) };
     if (!addToCombat) return out;
     let combat = game.combat;
+    // A fight already running on another scene isn't joined: that would mix two places in one tracker.
+    if (combat?.scene && combat.scene.id !== scene.id) throw new ActionError("OTHER_SCENE", `Revealed ${hidden.length}, but a fight is running on ${combat.scene.name}. End it there, then start this one.`);
     if (!combat) combat = await Combat.create({ scene: scene.id, active: true });
     out.added = await addCombatants(combat, scene, docs);
     if (rollNpc) {

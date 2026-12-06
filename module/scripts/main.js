@@ -4,6 +4,8 @@ import { registerSettings, setting } from "./settings.js";
 import { Bridge } from "./socket-handler.js";
 import { registerStateHooks } from "./hooks.js";
 import { registerCombatHooks } from "./combat.js";
+import { registerTimerHooks } from "./timers.js";
+import { registerRecapHooks } from "./recap.js";
 import { ACTIONS, dispatch } from "./actions.js";
 import { build } from "./state.js";
 
@@ -29,6 +31,8 @@ Hooks.once("ready", () => {
   if (!game.user.isGM) return;
   registerStateHooks(bridge);
   registerCombatHooks(bridge);
+  registerTimerHooks(bridge);
+  registerRecapHooks();
   reevaluate();
   Hooks.on("userConnected", () => reevaluate());
   log(`ready (${game.system.id}); bridge ${shouldRun() ? "enabled" : "inactive on this client"}`);

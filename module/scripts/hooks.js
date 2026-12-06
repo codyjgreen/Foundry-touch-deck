@@ -96,6 +96,8 @@ export function registerStateHooks(bridge) {
     const actor = doc.parent?.documentName === "Actor" ? doc.parent : doc.parent?.parent;
     if (actor && selectedActorIds().has(actor.id)) mark("selected");
     if (actor && partyIds().has(actor.id)) mark("party");
+    // Effect timers on the Fight list.
+    if (actor && doc.documentName === "ActiveEffect" && game.combat?.combatants.some((c) => c.actor?.id === actor.id)) mark("combat");
   });
   // Party: who is online, who plays whom, pause and roll tables.
   Hooks.on("userConnected", () => mark("party"));

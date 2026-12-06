@@ -122,6 +122,8 @@ You can try the deck without Foundry: run `npm start` in one terminal and `npm r
 
 ```
 npm test           # relay unit tests + end-to-end tests against a fake Foundry
+npm run test:visual         # screenshot checks of the main screens at six screen sizes (Playwright)
+npm run test:visual:update  # accept the current screens as the new golden pictures
 npm run dev:web    # Vite dev server with hot reload (proxies to a relay on :30500)
 npm run demo       # fake Foundry world connected to your relay
 npm run package:module -- <owner>/<repo>   # dist/module.zip + module.json for a GitHub release
@@ -135,6 +137,12 @@ For a self-hosted or AMP server on the same machine, `deploy-module.sh` copies t
 Open `http://<relay>:30500/preview.html` to see the deck at iPad landscape, iPad portrait and phone sizes at once. Add `?only=phone` to show a single size.
 
 Layout: `module/` (Foundry module), `relay/` (Express + ws), `web/` (Preact + Tailwind; builds into `relay/public`), `desktop/` (installed app), `test/` (fake Foundry + end-to-end tests), `docs/PROTOCOL.md`.
+
+### Visual checks
+
+`npm run test:visual` builds the deck, starts the relay and the demo world on port 39217 (each on a temporary copy of `test/visual/fixture`), signs in with the test PIN and compares Deck, Token, Scene, Party, Rolls, the Status drawer and the login screen with golden pictures at 360x800, 915x412, 768x1024, 1366x768, 2560x1080 and 412x915 at Large text. It also checks that nothing scrolls sideways, the login keypad fits, menus stay on screen at 320px and the main tabs are at least 44px. It is not part of `npm test`; the "Visual checks" workflow runs it on every push and pull request and uploads the differing pictures (`visual-diffs`) when it fails. The first time, run `npx playwright install chromium`.
+
+Goldens live in `test/visual/__screenshots__/<os>/`. Only `linux` is committed, because that is what CI compares; on Windows or macOS the picture check is skipped until you run `npm run test:visual:update` to make local ones (ignored by git), and the layout checks run either way. When a change is meant to alter a screen, make new Linux goldens: run `npm run test:visual:update` on Linux or in WSL (Ubuntu 24.04, as in CI), or run the "Visual checks" workflow by hand with "update" ticked and commit the files from its `visual-goldens` artifact. Up to 1% of pixels may differ (`maxDiffPixelRatio` in `test/visual/playwright.config.mjs`).
 
 ### The installed (desktop) app
 

@@ -2,6 +2,7 @@ import { useRef, useState } from "preact/hooks";
 import { COLORS, thumb, HOLD_MS } from "./ui.jsx";
 import { consumeRollPrefs, toast, partyResults, act, deck, state } from "../store.js";
 import { actNow } from "../lib/optimistic.js";
+import { toastWithUndo } from "../lib/damage.js";
 import { liveStatus, needsHold } from "../lib/live.js";
 import { iconFor, isImageIcon } from "../lib/icons.js";
 import { prepParams, usesRollPrefs, sequenceToast, partyRollResults } from "../lib/sequence.js";
@@ -39,7 +40,14 @@ export async function runButton(b) {
     }
     return r;
   }
-  const result = await actNow(action, params, { success: b.label });
+  // HP and condition keys answer with an Undo button (a mis-tap on a busy fight is easy); the rest with a short toast.
+  const undoable = action === "actor.hp" || action === "actor.condition";
+  const result = await actNow(action, params, undoable ? {} : { success: b.label });
+  if (undoable && result) {
+    const n = result.count ?? result.changed?.length;
+    const what = action === "actor.condition" ? `${b.label}${result.on === false ? " off" : ""}${n > 1 ? ` (${n})` : ""}` : `${b.label}${result.value != null && result.max != null ? ` → ${result.value}/${result.max}` : ""}`;
+    toastWithUndo(what, action, result); // a plain short toast when there's nothing to undo
+  }
   // A secret party roll is only useful if the GM sees the numbers: open them in a drawer.
   if (action === "party.roll" && result?.results) partyResults.value = { label: b.label, results: result.results, at: Date.now() };
   return result;

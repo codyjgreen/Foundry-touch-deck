@@ -29,6 +29,7 @@ Your own pages of keys. Page tabs run along the top. Each key has an icon, a col
 - A new deck shows a **Set up your deck** box. Tap **Set up the deck** and the deck looks at your world and offers ready-made pages (combat, music, macros, this scene, party checks, weather, effects, tables, moods). You tick the ones you want and rename them. You can run it again later from **Edit deck > Add pages ▾ > Suggested pages**.
 - Many keys are **live**: a music key lights up while it plays, a Next turn key shows whose turn is next, a Pause key shows PAUSED.
 - Keys that are easy to regret (End combat, Stop all audio, activating a scene) need a **press and hold**. A quick tap only says "Keep holding to confirm".
+- HP and condition keys answer with **Undo** for a few seconds, which puts back exactly what that tap changed.
 - The **All macros** page, always the last tab, lists every macro in your world with a search box. One tap runs it. No setup needed.
 - Pages can be **linked to scenes**. They open by themselves when that scene comes up, and can hide on other scenes.
 - **Device profiles** let each iPad or laptop show its own pages.
@@ -49,6 +50,9 @@ The token you select in Foundry.
 - **Attacks against targets:** **Hit** shows the total and Hit or Miss against each target's AC, with a one-tap **Roll damage**. The damage card applies **−N**, **½**, **×2** or heal to the targets. On D&D 5e it uses damage types, so resistances count.
 - **Combat tracker** (alongside): add selected tokens, roll everyone's initiative, and for each combatant target, roll or set initiative, mark defeated or remove. Tap an initiative number to change it. There's also **Delay turn**, **Reaction used**, legendary-action chips, lair reminders, a **concentration check** card whenever a concentrating creature loses HP, and numbered **Quick pick** chips for repeated monsters.
 
+- **Effect timers:** each combatant shows its timed spells and conditions with what's left (**Bless 3r**, **Hex 1t**). When a turn passes and one runs out, the deck says so ("Bless ends on Hans") with a **Remove** button (checked again when you tap it). Effects that come from an item are a reminder only: change those on the sheet.
+- **Quick encounter:** search monsters from your world and every creature compendium, pick how many of each (up to 20), and tap **Place hidden**. They're dropped hidden in the middle of your view in Foundry. Then **Hold: reveal & fight** unhides them, adds them to combat, rolls their initiative and starts. Compendium monsters are copied into a **Quick encounters** folder the first time and reused after that. It works mid-fight for reinforcements too. **Reveal & fight** then reveals exactly the creatures you just placed, so other hidden tokens stay secret.
+
 The "Next" marker (and the Next turn key) skips defeated combatants only when Foundry's **Skip Defeated** combat setting is on, just like Foundry.
 
 With some optional modules, the Token tab also has Token FX, loot piles and more. See [Optional modules](Optional-modules.md).
@@ -58,12 +62,13 @@ With some optional modules, the Token tab also has Token FX, loot piles and more
 Your GM screen.
 
 - **Party:** every player character with HP, AC, passive Perception, Insight and Investigation, spell DC, conditions, concentration, inspiration, and whether their player is online.
-- **Tap a character** for a damage and heal keypad (it works even when they aren't on the scene), select and pan to them, or open their sheet.
+- **Tap a character** for a damage and heal keypad (it works even when they aren't on the scene), select and pan to them, or open their sheet. Each HP change has **Undo**.
 - **Party roll:** roll a check or save for the whole party at once and see the results on the deck, with an optional DC for pass or fail. Who sees it follows the header unless you change it. Pick Blind for a secret roll. A **Secret party roll** key on the Deck tab shows the same results in a panel.
 - **Roll tables** with search.
 - **Pause game.**
 - **The clock:** the world time (shows your calendar's date if you use a calendar module), with steps from +1 round to +8 hours under **Move time on**.
 - **Short rest…** and **Long rest…** for the whole party. They preview what each character gets back, then list what they actually got.
+- **Session recap:** what happened this session, ready to paste into Discord or a journal: fights and rounds, who was defeated, the party's damage and healing, who dropped to 0 HP, natural 20s and 1s, XP, loot and coin, and in-game time. It's counted on the GM's computer only (nothing is written to the world). **Hold: start a new session** clears it for next time.
 - **Players' view:** **Bring players here** moves every player to the scene you're viewing. **Look here** pings a token for everyone.
 
 If the Party tab is empty or wrong, assign each player their character in Foundry (**Settings > Users >** the player **> Character**). See [Who counts as the party](https://github.com/codyjgreen/Foundry-touch-deck/blob/main/docs/BUILD-YOUR-DECK.md#8-who-counts-as-the-party).

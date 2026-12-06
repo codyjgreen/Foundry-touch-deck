@@ -10,6 +10,7 @@ import { HoldButton } from "../components/DeckButton.jsx";
 import { PileContents } from "../components/PileContents.jsx";
 import { request } from "../net/socket.js";
 import { actNow, conditionKey } from "../lib/optimistic.js";
+import { QuickEncounterButton, placedBatch } from "../components/QuickEncounter.jsx";
 import { applyDamage, applyWithUndo, undoDamage } from "../lib/damage.js";
 import { openGroupDamage } from "../components/GroupDamage.jsx";
 import { lastDamageUndo } from "../lib/groupDamage.js";
@@ -817,7 +818,11 @@ function CombatPanel() {
   const hasSelection = state.value.selected.length > 0;
   // Hidden non-player tokens on this scene: an ambush waiting for "Reveal & fight" (selected hidden ones win).
   const selHidden = state.value.selected.filter((t) => (state.value.tokens ?? []).find((x) => x.id === t.tokenId)?.hidden);
-  const ambush = selHidden.length ? selHidden : (state.value.tokens ?? []).filter((t) => t.hidden && !t.pc);
+  // A Quick encounter just placed on this scene wins over everything else, so other hidden tokens stay secret.
+  const batch = placedBatch.value?.sceneId === state.value.scene?.id ? placedBatch.value : null;
+  const batchHidden = batch ? (state.value.tokens ?? []).filter((t) => t.hidden && batch.tokenIds.includes(t.id)) : [];
+  const ambush = batchHidden.length ? batchHidden : selHidden.length ? selHidden : (state.value.tokens ?? []).filter((t) => t.hidden && !t.pc);
+  const revealIds = batchHidden.length ? batchHidden.map((t) => t.id) : undefined;
   const menuFor = c?.combatants.find((x) => x.id === menu);
   // "Next" = where Foundry's Next turn will land (lib/combat.js mirrors Combat#nextTurn).
   const upNext = nextUp(c);
@@ -852,12 +857,12 @@ function CombatPanel() {
           })}
         </ol>
       ) : (
-        <p class="px-3 py-4 text-ink-2">{c ? "No one is in this fight yet. Select tokens in Foundry, then Add selected." : "Select tokens in Foundry, then start combat here."}</p>
+        <p class="px-3 py-4 text-ink-2">{c ? "No one is in this fight yet. Select tokens in Foundry, then Add selected." : "Select tokens in Foundry and start combat here, or build one with Quick encounter."}</p>
       )}
       <div class="p-3 border-t border-rule bg-leaf-2 grid gap-2">
         {ambush.length > 0 && (
-          <HoldButton tone="slate" class="!min-h-14 !text-lg" onConfirm={() => act("encounter.reveal", {}, { success: (d) => `Revealed ${d.names.join(", ")}${d.started ? ". Combat is on." : ""}` })}>
-            <Eye size={18} aria-hidden="true" />Hold: reveal &amp; fight ({ambush.length} hidden)
+          <HoldButton tone="slate" class="!min-h-14 !text-lg" onConfirm={() => act("encounter.reveal", revealIds ? { tokenIds: revealIds } : {}, { success: (d) => `Revealed ${d.names.join(", ")}${d.started ? ". Combat is on." : ""}` }).then((d) => { if (d && revealIds) placedBatch.value = null; })}>
+            <Eye size={18} aria-hidden="true" />Hold: reveal &amp; fight ({batchHidden.length ? `the ${ambush.length} just placed` : `${ambush.length} hidden`})
           </HoldButton>
         )}
         {!c?.started && <Btn tone="red" size="lg" onClick={() => act("combat.start", {})}>{c ? "Begin combat" : "Start combat"}</Btn>}
@@ -876,6 +881,8 @@ function CombatPanel() {
         {/* Before the fight starts, Add selected is the next step, so it never folds away. */}
         <div class={`flex flex-wrap gap-2 ${moreOpen || !c?.started ? "" : "max-sm:hidden"}`}>
           {hasSelection && <Btn size="sm" onClick={() => act("combat.add", {}, { success: (d) => (d?.added ? `Added ${d.added}` : "Already in combat") })}><Plus size={16} aria-hidden="true" />Add selected</Btn>}
+          {/* Monsters from the world or a compendium, placed hidden; "Hold: reveal & fight" then starts it. Reinforcements mid-fight too. */}
+          <QuickEncounterButton />
           {c && <Btn size="sm" class={moreOpen ? "" : "max-sm:hidden"} onClick={() => act("combat.rollNPC")} title="Roll initiative for NPCs only"><Dices size={16} aria-hidden="true" />Roll NPCs</Btn>}
           {c && <Btn size="sm" class={moreOpen ? "" : "max-sm:hidden"} onClick={() => act("combat.rollAll", {}, { success: (d) => `Rolled ${d?.rolled ?? 0}` })} title="Roll initiative for everyone who hasn't rolled"><Dices size={16} aria-hidden="true" />Roll all</Btn>}
         </div>
@@ -917,6 +924,12 @@ function CombatantButton({ x, now, next }) {
           {x.reaction && <span>Reaction used</span>}
           {x.delayed && <span>Delayed</span>}
           {x.boss?.lair && <span>Lair {x.boss.lair}</span>}
+          {/* Effect timers: how long each spell or condition has left; one that has run out is flagged. */}
+          {(x.timers ?? []).map((e) => (
+            <span key={e.id} class={`inline-flex items-center gap-0.5 ${e.expired ? "font-semibold text-bad" : ""}`} title={`${e.name}: ${e.left}`}>
+              <Hourglass size={13} aria-hidden="true" /><span class="truncate max-w-[9rem]">{e.name}</span> {e.expired ? "ends" : e.short ?? e.left}
+            </span>
+          ))}
         </span>
       </span>
       {(x.defeated || x.down) && <span class={`cap text-xs rounded-[3px] px-1.5 py-0.5 shrink-0 ${now ? "border border-ox-ink/70" : "border border-bad text-bad"}`}>{x.defeated ? "Defeated" : "Down"}</span>}

@@ -5,6 +5,7 @@ import { capabilities, tagsOf, isActiveTile, hasMatt, convenientEffects, pileSta
 import { MODULE_ID, PROTOCOL_VERSION, MODULE_VERSION } from "./constants.js";
 import { worldTime } from "./time.js";
 import { bossInfo } from "./combat.js";
+import { timersOn } from "./timers.js";
 import { midiPending, displayState, slideshows } from "./extras.js";
 import { pileContents } from "./loot.js";
 
@@ -294,6 +295,7 @@ const BUILDERS = {
             down: !!hp && hp.max > 0 && hp.value <= 0,
             boss: bossInfo(x.actor), reaction: !!x.flags?.[MODULE_ID]?.reaction, delayed: !!x.flags?.[MODULE_ID]?.delayed,
             concentrating: !!x.actor?.statuses?.has?.("concentrating"),
+            timers: (() => { try { return timersOn(x.actor, 4, c.turns.length); } catch { return []; } })(),
           };
         }),
       },

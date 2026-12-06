@@ -5,6 +5,7 @@ import { request } from "../net/socket.js";
 import { Btn, Drawer, Empty, Section, Segmented, Img } from "../components/ui.jsx";
 import { Statblock } from "./TokenView.jsx";
 import { actNow } from "../lib/optimistic.js";
+import { toastWithUndo } from "../lib/damage.js";
 import { Pause, Play, Coffee, Star, LocateFixed, ScrollText, ArrowLeft, Dices, Award, Users, Minus, Plus, CircleDot, Clock, Moon, Tent, MapPinned, Megaphone } from "lucide-preact";
 import { HoldButton } from "../components/DeckButton.jsx";
 import { TableDisplay } from "../components/Extras.jsx";
@@ -41,6 +42,7 @@ export function PartyView() {
         <PauseKey />
         {s.capabilities?.breaktime && <BreakKey />}
         <TimeStrip />
+        <RecapKey />
       </div>
 
       <div class="grid grid-cols-1 gap-3 lg:grid-cols-2 items-start">
@@ -56,6 +58,42 @@ export function PartyView() {
 
       <PcDrawer p={s.party.find((x) => x.id === focus)} onClose={() => setFocus(null)} />
     </div>
+  );
+}
+
+/** Session recap: what happened this session as text to paste into Discord or a journal (see module recap.js). */
+function RecapKey() {
+  const [open, setOpen] = useState(false);
+  const [r, setR] = useState(null);
+  const load = async () => { setR(null); try { setR(await request("session.recap")); } catch (e) { setR({ error: e.message }); } };
+  const show = () => { setOpen(true); load(); };
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(r.text); toast("Recap copied. Paste it into Discord or a journal.", "ok", 3000); }
+    catch { toast("Couldn't copy here. Select the text and copy it by hand.", "info", 4000); }
+  };
+  const reset = async () => {
+    const d = await act("session.reset");
+    if (!d) return;
+    toast("New session started. The last recap is still in your clipboard if you copied it.", "ok", 4000);
+    load();
+  };
+  return (
+    <>
+      <Btn size="lg" onClick={show}><ScrollText size={18} aria-hidden="true" />Session recap</Btn>
+      <Drawer open={open} onClose={() => setOpen(false)} title="Session recap">
+        {!r ? <p class="text-ink-2">Gathering the session…</p> : r.error ? <p class="text-bad" role="alert">{r.error}</p> : (
+          <div class="grid gap-3">
+            <p class="text-sm text-ink-2">Counted since {new Date(r.startedAt).toLocaleString(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" })}: fights, damage and healing, natural 20s and 1s, XP, loot and in-game time. Only kept on the GM's computer.</p>
+            <pre class="leaf p-3 whitespace-pre-wrap break-words text-[15px] leading-relaxed font-[inherit] select-text">{r.text}</pre>
+            <div class="flex flex-wrap gap-2">
+              <Btn tone="emerald" onClick={copy}>Copy recap</Btn>
+              <Btn onClick={load}>Refresh</Btn>
+              <HoldButton tone="slate" class="ml-auto" onConfirm={reset}>Hold: start a new session</HoldButton>
+            </div>
+          </div>
+        )}
+      </Drawer>
+    </>
   );
 }
 
@@ -374,7 +412,9 @@ function PcDrawer({ p, onClose }) {
   const target = p.tokenId ? { tokenId: p.tokenId } : { actorId: p.id };
   const hp = (sign, n = Number(amount)) => {
     if (!n) return;
-    act("actor.hp", { ...target, delta: sign * Math.abs(n) }, { success: `${p.name} ${sign < 0 ? "−" : "+"}${Math.abs(n)} HP` });
+    act("actor.hp", { ...target, delta: sign * Math.abs(n) }).then((d) => {
+      if (d) toastWithUndo(`${p.name} ${sign < 0 ? "−" : "+"}${Math.abs(n)} HP${d.value != null && d.max != null ? ` → ${d.value}/${d.max}` : ""}`, "actor.hp", d);
+    });
   };
   const typed = Number(amount) || 0; // kept after applying, so Damage then Heal of the same amount works
   const loadSb = async () => {

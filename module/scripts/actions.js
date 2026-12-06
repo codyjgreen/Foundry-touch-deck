@@ -11,6 +11,9 @@ import { SEQUENCE_ACTIONS } from "./sequence.js";
 import { SETUP_ACTIONS } from "./setup.js";
 import { TABLE_ACTIONS } from "./tabletools.js";
 import { COMBAT_ACTIONS } from "./combat.js";
+import { TIMER_ACTIONS } from "./timers.js";
+import { RECAP_ACTIONS } from "./recap.js";
+import { ENCOUNTER_ACTIONS } from "./encounter.js";
 import { LOOT_ACTIONS } from "./loot.js";
 import { EXTRA_ACTIONS } from "./extras.js";
 import { docsWithTag, triggerTile, playEffect, stopEffects, requestGroupRoll, hasDfreds, convenientEffectApplied, setConvenientEffect, searchEffects, effectRoots, weatherState, toggleWeather, stopWeather, PILE_OPS, makePiles, assignXP, convertToLootable, setBreak } from "./integrations.js";
@@ -175,19 +178,23 @@ const CORE_ACTIONS = {
     if (!dfreds && !CONFIG.statusEffects?.find?.((s) => s.id === statusId)) throw new ActionError("NOT_FOUND", `Unknown condition "${statusId}"`);
     // No token/actor given (a deck key): every selected token, like the Token tab. "toggle" is decided by
     // the first one, and the rest are set to match, so a mixed selection ends up all on or all off.
-    const actors = !p.tokenId && !p.actorId && canvas.tokens.controlled.length > 1
-      ? [...new Map(canvas.tokens.controlled.filter((t) => t.actor).map((t) => [t.actor.uuid ?? t.id, t.actor])).values()]
-      : [actorFrom(p).actor];
+    // Each entry remembers how to find it again ({tokenId} or {actorId}), so the deck can undo exactly these.
+    const picked = !p.tokenId && !p.actorId && canvas.tokens.controlled.length > 1
+      ? [...new Map(canvas.tokens.controlled.filter((t) => t.actor).map((t) => [t.actor.uuid ?? t.id, { actor: t.actor, ref: { tokenId: t.id } }])).values()]
+      : (() => { const { actor, token } = actorFrom(p); return [{ actor, ref: token ? { tokenId: token.id } : { actorId: actor.id } }]; })();
+    const actors = picked.map((x) => x.actor);
+    const changed = [];
     const name = statusId.slice("dfreds:".length);
     const has = (actor) => (dfreds ? convenientEffectApplied(name, actor.uuid) : !!actor.statuses?.has(statusId));
     const next = toggle(has(actors[0]), p.on);
     let refused = 0;
-    for (const actor of actors) {
+    for (const { actor, ref } of picked) {
       if (has(actor) === next) continue;
       if (dfreds) await setConvenientEffect({ name, uuid: actor.uuid, on: next });
       else await actor.toggleStatusEffect(statusId, { active: next });
       // Read it back: an immune creature (or a system/module rule) can quietly refuse the change.
       if (!dfreds && has(actor) !== next) refused++; // DFReds applies asynchronously, so only core statuses are re-read
+      else changed.push(ref);
     }
     const label = CONFIG.statusEffects?.find?.((s) => s.id === statusId)?.name ?? name;
     if (refused && refused === actors.length) {
@@ -195,6 +202,7 @@ const CORE_ACTIONS = {
     }
     const out = actors.length > 1 ? { statusId, on: next, count: actors.length - refused } : { statusId, on: next };
     if (refused) out.refused = refused;
+    out.changed = changed; // what Undo should flip back (creatures that already matched aren't in it)
     return out;
   },
 
@@ -607,7 +615,7 @@ const DEBUG_ACTIONS = {
   },
 };
 
-export const ACTIONS = { ...DEBUG_ACTIONS, ...CORE_ACTIONS, ...DAMAGE_ACTIONS, ...SEQUENCE_ACTIONS, ...SETUP_ACTIONS, ...TABLE_ACTIONS, ...COMBAT_ACTIONS, ...EXTRA_ACTIONS, ...LOOT_ACTIONS };
+export const ACTIONS = { ...DEBUG_ACTIONS, ...CORE_ACTIONS, ...DAMAGE_ACTIONS, ...SEQUENCE_ACTIONS, ...SETUP_ACTIONS, ...TABLE_ACTIONS, ...COMBAT_ACTIONS, ...TIMER_ACTIONS, ...RECAP_ACTIONS, ...ENCOUNTER_ACTIONS, ...EXTRA_ACTIONS, ...LOOT_ACTIONS };
 
 /** The last 50 failed actions, for the deck's debug report (debug.info). */
 const recentFailures = [];

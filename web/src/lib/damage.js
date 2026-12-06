@@ -4,6 +4,7 @@ import { state, act, toast } from "../store.js";
 import { request } from "../net/socket.js";
 import { pickRecipients, recipientsLabel } from "./recipients.js";
 import { lastDamageUndo } from "./groupDamage.js";
+import { undoPlan, runUndo, undoText } from "./undo.js";
 
 export { recipientsLabel };
 
@@ -44,4 +45,19 @@ export async function undoDamage(undoId, force = false) {
     } else toast(`Undone: ${u.restored.map((x) => `${x.name}${x.hp ? ` ${x.hp[0]}/${x.hp[1]}` : ""}`).join(" · ")}`, "ok", 2400);
     return u;
   } catch (e) { toast(e.message, "error", 4000); return null; }
+}
+
+/**
+ * A toast for a tap that changed a creature, with Undo when Foundry can put it back (HP, conditions).
+ * HP changes also become the "Undo: …" button for two minutes. Condition undos are sent straight away or not at
+ * all (never held for later), and only on the scene they were made on.
+ */
+export function toastWithUndo(text, action, data, ms = 8000) {
+  const plan = undoPlan(action, data, { sceneId: state.value.scene?.id ?? null });
+  if (plan?.kind === "hp") lastDamageUndo.value = { undoId: plan.undoId, label: text, full: text, at: Date.now() };
+  const run = async () => {
+    const r = await runUndo(plan, { undoHp: (id) => undoDamage(id), send: (a, p) => request(a, p), sceneId: state.value.scene?.id ?? null });
+    if (plan.kind === "condition") { const t = undoText(text, r); toast(t.text, t.kind, t.kind === "ok" ? 2000 : 5000); }
+  };
+  toast(text, "ok", plan ? ms : 1400, plan ? { label: "Undo", run } : null);
 }
