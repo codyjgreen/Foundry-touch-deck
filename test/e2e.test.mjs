@@ -694,7 +694,7 @@ test("setup.inspect: counts, scenes (viewed first), party check names, no weathe
   assert.deepEqual(r.system, { id: "dnd5e", version: "6.1.2", title: "dnd5e" });
   assert.equal(r.capabilities.matt, true);
   assert.deepEqual(r.combat, { active: true, started: true, combatants: globalThis.game.combat.combatants.size }, "earlier tests add and remove combatants");
-  assert.deepEqual(r.counts, { playlists: 2, playlistsWithTracks: 2, macros: 1, hotbar: 1, tables: 1, party: 1, journals: 1 }, "the hotbar slot pointing at a deleted macro doesn't count");
+  assert.deepEqual(r.counts, { playlists: 2, playlistsWithTracks: 2, scenes: 2, macros: 1, hotbar: 1, tables: 1, party: 1, journals: 1 }, "the hotbar slot pointing at a deleted macro doesn't count");
   assert.deepEqual(r.scenes, [
     { id: "scene1", name: "Goblin Cave", active: true, viewed: true, doors: 2, lights: 4, notes: 1, sounds: 1, tiles: 1 },
     { id: "scene2", name: "Tavern", active: false, viewed: false, doors: 0, lights: 0, notes: 0, sounds: 0, tiles: 0 },

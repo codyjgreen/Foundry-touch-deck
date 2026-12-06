@@ -1025,7 +1025,13 @@ function CombatantMenu({ x, close }) {
       <Btn tone="red" onClick={() => { act("combat.roll", { combatantId: id }, { success: `${x.name}: initiative rolled` }); close(); }}><Dices {...I} />Roll initiative</Btn>
       <div class="flex gap-2 items-center">
         <input class="inp !w-24 text-center num !text-xl" inputMode="numeric" placeholder="—" aria-label="Initiative" value={init} onInput={(e) => setInit(e.currentTarget.value.replace(/[^\d.-]/g, ""))} />
-        <Btn class="flex-1" onClick={() => { act("combat.setInit", { combatantId: id, value: init === "" ? null : Number(init) }, { success: "Initiative set" }); close(); }}>Set initiative</Btn>
+        <Btn class="flex-1" onClick={async () => {
+          const v = String(init).trim() === "" ? null : Number(init);
+          if (v !== null && !Number.isFinite(v)) return toast("Type a number for initiative.", "error");
+          // Wait for Foundry before closing, so a failure shows here instead of vanishing with the drawer.
+          const ok = await act("combat.setInit", { combatantId: id, value: v }, { success: `${x.name}: initiative ${v ?? "cleared"}` });
+          if (ok) close();
+        }}>Set initiative</Btn>
       </div>
       <div class="grid grid-cols-2 gap-2">
         <Btn onClick={() => { act("combat.delay", { combatantId: id }, { success: (d) => `${d.name} now acts after ${d.after}` }); close(); }} title="Act after the next creature in the order">

@@ -1,4 +1,5 @@
 // WebSocket client: PIN login, auth, request/response with timeouts, auto-reconnect.
+import { deviceLabel } from "../lib/device.js";
 const SESSION_KEY = "ftd.session";
 const listeners = new Map(); // topic -> Set<fn>
 const pending = new Map();
@@ -15,8 +16,7 @@ export const getSession = () => localStorage.getItem(SESSION_KEY);
 export const clearSession = () => localStorage.removeItem(SESSION_KEY);
 
 export async function login(pin) {
-  const device = /iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 ? "iPad"
-    : /iPhone|Android/.test(navigator.userAgent) ? "Phone" : "Browser";
+  const device = deviceLabel(navigator.userAgent, navigator.maxTouchPoints);
   const r = await fetch("/api/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

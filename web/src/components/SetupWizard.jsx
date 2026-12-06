@@ -122,9 +122,9 @@ export function SetupWizard({ open, onClose, firstRun = false }) {
         <p class="text-ink-2 mb-3">
           The deck looked at <span class="font-semibold text-ink">{inspect.world?.title ?? "your world"}</span>
           {sys?.id ? <> ({sys.title ?? sys.id}{sys.version ? ` ${sys.version}` : ""})</> : null}:{" "}
-          {plural(inspect.scenes?.length ?? 0, "scene")} inspected, {plural(inspect.counts?.playlistsWithTracks ?? 0, "playlist")}, {plural(inspect.counts?.macros ?? 0, "macro")}, {plural(inspect.counts?.tables ?? 0, "roll table")}.
+          {plural(inspect.counts?.scenes ?? inspect.scenes?.length ?? 0, "scene")}, {plural(inspect.counts?.playlistsWithTracks ?? 0, "playlist")}, {plural(inspect.counts?.macros ?? 0, "macro")}, {plural(inspect.counts?.tables ?? 0, "roll table")}.
           Next you pick the party and the pages to make.
-          {(inspect.scenes?.length ?? 0) >= 60 && " The inspection checks up to 60 scenes, starting with the viewed and active scenes, then scenes in Foundry’s navigation."}
+          {(inspect.counts?.scenes ?? 0) > (inspect.scenes?.length ?? 0) && ` Scene pages are suggested from the first ${inspect.scenes.length}: the viewed and active scenes, then the ones in Foundry’s navigation.`}
         </p>
         <section class="leaf mb-3" aria-label="Modules found">
           <div class="bar">Modules found<span class="bar-note">{summary.active.length}</span></div>

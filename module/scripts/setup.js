@@ -31,7 +31,7 @@ const count = (c, fn) => (c ? (c.filter ? c.filter(fn).length : 0) : 0);
 
 function sceneInfo(s) {
   return {
-    id: s.id, name: s.navName || s.name, active: !!s.active, viewed: s.id === canvas?.scene?.id,
+    id: s.id, name: s.name, ...(s.navName && s.navName !== s.name ? { navName: s.navName } : {}), active: !!s.active, viewed: s.id === canvas?.scene?.id,
     doors: count(s.walls, (w) => (w.door ?? 0) > 0), lights: size(s.lights), notes: size(s.notes), sounds: size(s.sounds), tiles: size(s.tiles),
   };
 }
@@ -41,7 +41,7 @@ function sceneList() {
   const rank = (s) => (s.id === canvas?.scene?.id ? 0 : s.active ? 1 : s.navigation ? 2 : 3);
   return game.scenes.contents
     .slice()
-    .sort((a, b) => rank(a) - rank(b) || String(a.navName || a.name).localeCompare(String(b.navName || b.name)))
+    .sort((a, b) => rank(a) - rank(b) || String(a.name).localeCompare(String(b.name), undefined, { numeric: true }))
     .slice(0, SETUP_LIMITS.scenes)
     .map(sceneInfo);
 }
@@ -138,6 +138,7 @@ export const SETUP_ACTIONS = {
       counts: {
         playlists: size(game.playlists),
         playlistsWithTracks: count(game.playlists, (p) => size(p.sounds) > 0),
+        scenes: size(game.scenes),
         macros: size(game.macros),
         hotbar,
         tables: size(game.tables),
