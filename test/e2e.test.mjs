@@ -902,8 +902,16 @@ test("encounter.reveal: unhides the hidden NPCs, adds them to combat and starts;
   try {
     const r = await call("encounter.reveal", {});
     assert.equal(doc.hidden, false);
-    assert.deepEqual(r, { revealed: 1, added: 0, rolled: 0, started: true, names: ["Goblin Boss"] }, "already in combat with initiative: not added or rolled again");
+    const { party, ...rest } = r;
+    // Two combatants still have no initiative (a PC and Skum): round 1 waits for them instead of starting mid-order.
+    assert.deepEqual(rest, { revealed: 1, added: 0, rolled: 0, started: false, waiting: ["Unowned PC", "Skum"], names: ["Goblin Boss"] }, "already in combat with initiative: not added or rolled again");
+    assert.equal(fake.combat.started, false);
     await assert.rejects(call("encounter.reveal", {}), /No hidden tokens/);
+    // Once everyone has a number, Reveal & fight starts the fight.
+    const unrolled = fake.combat.combatants.filter((c) => c.initiative == null);
+    for (const c of unrolled) c.initiative = 5;
+    doc.hidden = true;
+    try { assert.equal((await call("encounter.reveal", {})).started, true); } finally { for (const c of unrolled) c.initiative = null; }
   } finally { doc.hidden = false; fake.combat.started = was.started; delete fake.combat.startCombat; }
 });
 

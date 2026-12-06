@@ -2,6 +2,7 @@
 //
 // Only slices that actually changed are sent. For big id-keyed lists (289 lights on a real map)
 // only the changed items are sent as a `state.diff` ({key: {upsert: [...], remove: [ids]}}).
+import { deckCombat } from "./combatPick.js";
 import { build, ALL_KEYS, partyActors } from "./state.js";
 import { watchedIds } from "./watch.js";
 
@@ -93,14 +94,14 @@ export function registerStateHooks(bridge) {
     // HP shown on token keys/picker/combat strip; the diff only sends the tokens that changed.
     if (canvas?.tokens?.placeables.some((t) => t.actor?.id === actor.id)) mark("tokens");
     // Combatants carry a "down" flag (0 HP) so the deck's "Next" marker can skip them.
-    if (game.combat?.combatants.some((c) => c.actor?.id === actor.id)) mark("combat");
+    if (deckCombat()?.combatants.some((c) => c.actor?.id === actor.id)) mark("combat");
   });
   onDocs(["Item", "ActiveEffect"], (doc) => {
     const actor = doc.parent?.documentName === "Actor" ? doc.parent : doc.parent?.parent;
     if (actor && selectedActorIds().has(actor.id)) mark("selected");
     if (actor && partyIds().has(actor.id)) mark("party");
     // Effect timers on the Fight list.
-    if (actor && doc.documentName === "ActiveEffect" && game.combat?.combatants.some((c) => c.actor?.id === actor.id)) mark("combat");
+    if (actor && doc.documentName === "ActiveEffect" && deckCombat()?.combatants.some((c) => c.actor?.id === actor.id)) mark("combat");
   });
   // Party: who is online, who plays whom, pause and roll tables.
   Hooks.on("userConnected", () => mark("party"));
@@ -134,7 +135,7 @@ export function registerStateHooks(bridge) {
       if (moved) mark("selPos");
       if (other) mark("selected");
     }
-    if (game.combat?.combatants.some((c) => c.tokenId === tokenDoc.id)) mark("combat");
+    if (deckCombat()?.combatants.some((c) => c.tokenId === tokenDoc.id)) mark("combat");
   });
 
   // Combat

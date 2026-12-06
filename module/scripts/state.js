@@ -1,4 +1,5 @@
 // Builds the JSON state the deck renders. `build(keys)` returns only the requested slices.
+import { deckCombat } from "./combatPick.js";
 import { absUrl, stripHtml } from "./compat.js";
 import { getAdapter } from "./systems/index.js";
 import { capabilities, tagsOf, isActiveTile, hasMatt, convenientEffects, pileStatus, onBreak } from "./integrations.js";
@@ -282,7 +283,7 @@ const BUILDERS = {
   },
 
   combat: () => {
-    const c = game.combat;
+    const c = deckCombat();
     if (!c) return { combat: null };
     return {
       combat: {
@@ -427,6 +428,13 @@ const BUILDERS = {
  * misses PCs in prep/test worlds where nobody has been given ownership yet. We also count
  * player-type actors ("character" in dnd5e/pf2e) and characters assigned to any user.
  */
+/** At 0 HP or dead: can't make checks (death saves aside). */
+export function isDown(actor) {
+  if (!actor) return false;
+  if (actor.statuses?.has?.("dead")) return true;
+  try { const hp = getAdapter().hp(actor, null); return !!hp && hp.max > 0 && hp.value <= 0; } catch { return false; }
+}
+
 export function isPlayerCharacter(actor) {
   if (!actor) return false;
   if (actor.hasPlayerOwner) return true;

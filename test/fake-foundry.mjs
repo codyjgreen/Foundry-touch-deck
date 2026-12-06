@@ -319,7 +319,7 @@ export function install() {
     { id: "c5", name: "Skum", initiative: null, actor: { id: "skum", type: "npc", hasPlayerOwner: false } },
   ];
   const combat = {
-    id: "cmb1", round: 2, turn: 0, started: true, turns: combatants, combatants: new Collection([...combatants, ...waiting]),
+    id: "cmb1", round: 2, turn: 0, started: true, active: true, scene, turns: combatants, combatants: new Collection([...combatants, ...waiting]),
     rolledIds: null,
     async rollInitiative(ids) { this.rolledIds = ids; },
     get combatant() { return this.turns[this.turn]; },
@@ -390,6 +390,7 @@ export function install() {
     },
     scenes: new Collection([scene, scene2]),
     combat,
+    get combats() { return new Collection(this.combat ? [this.combat] : []); },
     macros: new Collection([macro]),
     messages,
     playlists: Object.defineProperty(new Collection([playlist, tavern]), "playing", { get() { return this.filter((p) => p.playing); } }),

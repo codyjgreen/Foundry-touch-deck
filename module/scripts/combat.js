@@ -1,10 +1,11 @@
 // Combat helpers: concentration checks after damage, delaying a turn, reactions, legendary actions, lair reminders.
+import { deckCombat } from "./combatPick.js";
 import { getAdapter } from "./systems/index.js";
 import { ActionError, need } from "./errors.js";
 import { isDriver } from "./driver.js";
 import { MODULE_ID } from "./constants.js";
 
-const combatOrThrow = () => game.combat ?? (() => { throw new ActionError("NO_COMBAT", "No active combat"); })();
+const combatOrThrow = () => deckCombat() ?? (() => { throw new ActionError("NO_COMBAT", "No combat on this scene"); })();
 function combatantOrThrow(combat, id) {
   const c = combat.combatants.get(need(id, "combatantId"));
   if (!c) throw new ActionError("NOT_FOUND", "Combatant not found");
@@ -134,7 +135,7 @@ export function registerCombatHooks(bridge) {
   const keyOf = (actor) => actor.uuid ?? actor.id;
   const seed = () => {
     for (const t of canvas?.tokens?.placeables ?? []) if (t.actor) { const p = hpPool(t.actor); if (p != null) pools.set(keyOf(t.actor), p); }
-    for (const c of game.combat?.combatants ?? []) if (c.actor) { const p = hpPool(c.actor); if (p != null) pools.set(keyOf(c.actor), p); }
+    for (const c of deckCombat()?.combatants ?? []) if (c.actor) { const p = hpPool(c.actor); if (p != null) pools.set(keyOf(c.actor), p); }
   };
   Hooks.on("canvasReady", seed);
   Hooks.on("ready", seed);

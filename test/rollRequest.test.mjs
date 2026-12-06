@@ -45,3 +45,17 @@ test("rows sort by total, then waiting, then no answer", () => {
   const rows = sortRows([{ actorId: "x" }, { actorId: "w", waiting: true }, { actorId: "lo", total: 5 }, { actorId: "hi", total: 19 }]);
   assert.deepEqual(rows.map((r) => r.actorId), ["hi", "lo", "w", "x"]);
 });
+
+test("a player who left resolves to offline; a row the GM already rolled keeps the GM's roll", async () => {
+  const { applyResult } = await import("../web/src/lib/rollRequest.js");
+  const res = { requestId: "r1", results: [
+    { actorId: "a", name: "Nyx", player: "azura", waiting: true },
+    { actorId: "b", name: "Pocket", total: 12, byGm: true },
+  ] };
+  const left = applyResult(res, { requestId: "r1", actorId: "a", total: null, offline: true });
+  const nyx = left.results.find((x) => x.actorId === "a");
+  assert.equal(nyx.offline, true);
+  assert.equal(nyx.waiting, undefined);
+  const late = applyResult(res, { requestId: "r1", actorId: "b", total: 3 });
+  assert.equal(late.results.find((x) => x.actorId === "b").total, 12);
+});

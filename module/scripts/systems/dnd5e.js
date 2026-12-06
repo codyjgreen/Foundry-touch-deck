@@ -1,6 +1,7 @@
 // D&D 5e (system 6.x on Foundry v14). Uses the (config, dialog, message) roll API.
+import { deckCombat, withCombat } from "../combatPick.js";
 import { BaseAdapter, num, signed, loc, traitText, d20Mode } from "./base.js";
-import { absUrl, enrich, systemRollMode, isActive } from "../compat.js";
+import { absUrl, enrich, systemRollMode, isActive, messageOptions } from "../compat.js";
 import { MODULE_ID, warn } from "../constants.js";
 import { ActionError } from "../errors.js";
 
@@ -134,11 +135,11 @@ export class Dnd5eAdapter extends BaseAdapter {
     return out.sort((a, b) => a.sort - b.sort || a.label.localeCompare(b.label));
   }
 
-  async rollCheck(actor, { kind, key, mode, rollMode, token, reroll = false, configure = false }) {
+  async rollCheck(actor, { kind, key, mode, rollMode, token, reroll = false, configure = false, combatId = null, chat = true }) {
     const config = d20Mode(mode);
     // configure: show dnd5e's own roll dialog (advantage, bonus), for a player rolling their own dice.
     const dialog = { configure: !!configure };
-    const message = { rollMode: systemRollMode(rollMode), create: true };
+    const message = { rollMode: systemRollMode(rollMode), create: chat !== false };
     // An unknown key would otherwise roll a bare d20 with no bonus and look like a real result.
     const abilities = CONFIG.DND5E?.abilities ?? {};
     const skills = CONFIG.DND5E?.skills ?? {};
@@ -150,7 +151,8 @@ export class Dnd5eAdapter extends BaseAdapter {
       case "ability": return actor.rollAbilityCheck({ ...config, ability: key }, dialog, message);
       case "death": return actor.rollDeathSave(config, dialog, message);
       case "concentration": return actor.rollConcentration(config, dialog, message);
-      case "initiative": {
+      case "initiative": return withCombat(game.combats?.get?.(combatId) ?? deckCombat(), async () => {
+        // dnd5e adds and rolls into game.combat; withCombat points that at the deck's fight, not the tracker's.
         const combatantOf = () => game.combat?.combatants?.find?.((c) => (token?.id && c.tokenId === token.id) || (!token && c.actor?.id === actor.id)) ?? null;
         const before = combatantOf();
         // Re-rolling replaces a number the table already heard, so it has to be asked for.
@@ -159,13 +161,13 @@ export class Dnd5eAdapter extends BaseAdapter {
         }
         const advantageMode = mode === "adv" ? 1 : mode === "dis" ? -1 : 0;
         await actor.rollInitiative(
-          { createCombatants: true, rerollInitiative: true, initiativeOptions: { advantageMode, messageOptions: { rollMode: systemRollMode(rollMode) } } },
+          { createCombatants: true, rerollInitiative: true, initiativeOptions: { advantageMode, messageOptions: messageOptions(rollMode) } },
           { advantageMode },
         );
         // Foundry hands back the combat, not the roll: report the number the tracker now shows.
         const c = combatantOf();
         return { total: typeof c?.initiative === "number" ? c.initiative : null, formula: null };
-      }
+      });
       default: throw new Error(`Unknown check kind "${kind}"`);
     }
   }

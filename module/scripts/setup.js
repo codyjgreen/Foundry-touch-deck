@@ -1,5 +1,6 @@
 // Setup wizard support (setup.inspect: what this world has, so the deck can suggest pages).
 // Read-only: counts and names, never the layout (the deck owns that and builds the pages itself).
+import { deckCombat } from "./combatPick.js";
 import { partyActors, partySource } from "./state.js";
 import { getAdapter } from "./systems/index.js";
 import { absUrl, isActive } from "./compat.js";
@@ -114,7 +115,7 @@ export const SETUP_ACTIONS = {
     if (hasFxmaster()) {
       try { weather = { presets: (await weatherState()).presets }; } catch (e) { console.warn("Touch Deck | weather presets", e); }
     }
-    const combat = game.combat;
+    const combat = deckCombat();
     const partyIds = new Set(party.map((a) => a.id));
     let tmfxPresets = null;
     try {

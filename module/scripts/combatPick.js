@@ -1,0 +1,59 @@
+// Which combat the deck shows and drives. Foundry's game.combat is whatever the GM's tracker happens to be viewing,
+// which can be an old fight on another scene (QA on a big world: the deck drove a months-old combat, and players'
+// initiative went into it). The deck instead follows the scene the GM is looking at.
+
+/**
+ * Pick the combat for a scene. Pure. combats: [{ id, sceneId (null = not linked to a scene), active, started,
+ * tokenSceneIds: [sceneId of each combatant's token] }].
+ * A combat linked to the scene wins (active, then started, then newest). A combat that isn't linked to any scene
+ * counts only if it is empty or has someone on this scene. Combats tied to other scenes never count.
+ */
+export function pickCombat(combats, sceneId) {
+  if (!sceneId) return null;
+  const best = (list) => list.find((c) => c.active) ?? list.find((c) => c.started) ?? list.at(-1) ?? null;
+  const linked = combats.filter((c) => c.sceneId === sceneId);
+  if (linked.length) return best(linked);
+  const loose = combats.filter((c) => c.sceneId == null && (!c.tokenSceneIds.length || c.tokenSceneIds.includes(sceneId)));
+  return best(loose);
+}
+
+const summary = (c) => ({
+  id: c.id, sceneId: c.scene?.id ?? null, active: !!c.active, started: !!c.started,
+  tokenSceneIds: [...(c.combatants ?? [])].map((x) => x.token?.parent?.id ?? x.sceneId ?? c.scene?.id ?? null).filter(Boolean),
+});
+
+/** The combat the deck works with: the one for the scene the GM is viewing (else the active scene). */
+export function deckCombat() {
+  const all = game.combats?.contents ?? [...(game.combats ?? [])];
+  if (!all.length) return null;
+  const list = all.map(summary);
+  const scenes = [canvas?.scene?.id ?? game.scenes?.viewed?.id, game.scenes?.active?.id].filter(Boolean);
+  for (const sceneId of scenes) {
+    const pick = pickCombat(list, sceneId);
+    if (pick) return all.find((c) => c.id === pick.id) ?? null;
+  }
+  return null;
+}
+
+/**
+ * Run fn with game.combat pointing at this combat. System code (dnd5e's rollInitiative) adds and rolls into
+ * game.combat, so this is how a roll lands in the fight the deck means rather than the one the tracker shows.
+ */
+export async function withCombat(combat, fn) {
+  if (!combat || game.combat === combat) return fn();
+  const own = Object.getOwnPropertyDescriptor(game, "combat"); // Foundry: none (a getter on Game); tests: a plain field
+  Object.defineProperty(game, "combat", { get: () => combat, configurable: true });
+  try { return await fn(); } finally {
+    if (own) Object.defineProperty(game, "combat", own); else delete game.combat;
+  }
+}
+
+/** Add token documents to a combat, skipping ones already in it. Returns how many were added. */
+export async function addCombatants(combat, scene, tokens) {
+  const existing = new Set(combat.combatants.map((c) => c.tokenId));
+  const fresh = tokens.filter((t) => !existing.has(t.id));
+  if (!fresh.length) return 0;
+  if (TokenDocument.createCombatants) await TokenDocument.createCombatants(fresh, { combat });
+  else await combat.createEmbeddedDocuments("Combatant", fresh.map((t) => ({ tokenId: t.id, sceneId: scene.id, actorId: t.actorId })));
+  return fresh.length;
+}

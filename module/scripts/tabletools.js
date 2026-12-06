@@ -3,7 +3,7 @@
 import { getAdapter } from "./systems/index.js";
 import { ActionError, need, sceneOrThrow } from "./errors.js";
 import { partyActors, isPlayerCharacter } from "./state.js";
-import { addCombatants } from "./actions.js";
+import { deckCombat, addCombatants } from "./combatPick.js";
 import { worldTime } from "./time.js";
 import { hasTokenMagic, hasTransitions } from "./integrations.js";
 
@@ -78,7 +78,7 @@ export const TABLE_ACTIONS = {
    * Reveal & fight: unhide the ambush (the given tokens, else the selected hidden ones, else every hidden
    * non-player token on the viewed scene), add them to combat, roll their initiative and start.
    */
-  "encounter.reveal": async ({ tokenIds, addToCombat = true, rollNpc = true, start = true }) => {
+  "encounter.reveal": async ({ tokenIds, addToCombat = true, rollNpc = true, start = true, withParty = true }) => {
     const scene = sceneOrThrow();
     const all = canvas.tokens.placeables;
     let docs;
@@ -93,18 +93,25 @@ export const TABLE_ACTIONS = {
     if (hidden.length) await scene.updateEmbeddedDocuments("Token", hidden.map((d) => ({ _id: d.id, hidden: false })));
     const out = { revealed: hidden.length, added: 0, rolled: 0, started: false, names: docs.map((d) => d.name) };
     if (!addToCombat) return out;
-    let combat = game.combat;
-    // A fight already running on another scene isn't joined: that would mix two places in one tracker.
-    if (combat?.scene && combat.scene.id !== scene.id) throw new ActionError("OTHER_SCENE", `Revealed ${hidden.length}, but a fight is running on ${combat.scene.name}. End it there, then start this one.`);
+    // The fight on this scene (an old one elsewhere is left alone), else a new one.
+    let combat = deckCombat();
     if (!combat) combat = await Combat.create({ scene: scene.id, active: true });
     out.added = await addCombatants(combat, scene, docs);
+    // The party joins too, so round 1 starts in the right order instead of PCs landing above the current turn.
+    if (withParty) {
+      const partyIds = new Set(partyActors().map((a) => a.id));
+      const pcs = all.filter((t) => partyIds.has(t.actor?.id) && !t.document.hidden).map((t) => t.document);
+      out.party = await addCombatants(combat, scene, pcs);
+    }
     if (rollNpc) {
       const ids = new Set(docs.map((d) => d.id));
       const toRoll = combat.combatants.filter((c) => ids.has(c.tokenId) && c.initiative == null && !isPlayerCharacter(c.actor)).map((c) => c.id);
       if (toRoll.length) await combat.rollInitiative(toRoll);
       out.rolled = toRoll.length;
     }
-    if (start && !combat.started && combat.combatants.size) { await combat.startCombat(); out.started = true; }
+    // Players roll their own initiative: don't start round 1 until everyone has a number (the deck's Start does it).
+    out.waiting = combat.combatants.filter((c) => c.initiative == null && !c.isDefeated).map((c) => c.name);
+    if (start && !combat.started && combat.combatants.size && !out.waiting.length) { await combat.startCombat(); out.started = true; }
     else out.started = !!combat.started;
     return out;
   },
@@ -130,7 +137,9 @@ export const TABLE_ACTIONS = {
       point = { x: t.center.x, y: t.center.y };
     }
     if (typeof canvas.ping !== "function") throw new ActionError("NOT_SUPPORTED", "This Foundry version can't ping from the deck");
-    await canvas.ping(point, { pull: !!pull });
+    // Not awaited: it resolves when the ping animation ends, which never happens while the GM's tab is in the
+    // background (the canvas doesn't draw). The ping itself goes out to the players straight away.
+    Promise.resolve(canvas.ping(point, { pull: !!pull })).catch((e) => console.warn("Touch Deck | ping", e));
     return { ok: true, ...point };
   },
 

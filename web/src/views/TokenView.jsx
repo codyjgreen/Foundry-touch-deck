@@ -870,7 +870,7 @@ function CombatPanel() {
     <aside class="leaf min-w-0 lg:sticky lg:top-3 lg:max-xl:static overflow-hidden" aria-label="Initiative">
       <div class="bar">
         <h3 class="flex-1">Initiative</h3>
-        <span class="bar-note">{c ? (c.started ? `Round ${c.round}` : "Not started") : "No combat"}</span>
+        <span class="bar-note">{c ? (c.started && c.round > 0 ? `Round ${c.round}` : "Not started") : "No combat"}</span>
       </div>
       {c?.combatants?.length ? (
         <ol ref={listRef} class="ruled max-sm:max-h-[9.5rem] max-sm:overflow-y-auto sm:max-lg:flex sm:max-lg:overflow-x-auto sm:max-lg:no-scrollbar edge-fade">
@@ -892,7 +892,7 @@ function CombatPanel() {
       )}
       <div class="p-3 border-t border-rule bg-leaf-2 grid gap-2">
         {ambush.length > 0 && (
-          <HoldButton tone="slate" class="!min-h-14 !text-lg" onConfirm={() => act("encounter.reveal", revealIds ? { tokenIds: revealIds } : {}, { success: (d) => `Revealed ${d.names.join(", ")}${d.started ? ". Combat is on." : ""}` }).then((d) => { if (d && revealIds) placedBatch.value = null; })}>
+          <HoldButton tone="slate" class="!min-h-14 !text-lg" onConfirm={() => act("encounter.reveal", revealIds ? { tokenIds: revealIds } : {}, { success: (d) => `Revealed ${d.names.join(", ")}${d.started ? ". Combat is on." : d.waiting?.length ? `. Waiting for initiative: ${d.waiting.join(", ")}. Start the fight when everyone has rolled.` : ""}` }).then((d) => { if (d && revealIds) placedBatch.value = null; })}>
             <Eye size={18} aria-hidden="true" />Hold: reveal &amp; fight ({batchHidden.length ? `the ${ambush.length} just placed` : `${ambush.length} hidden`})
           </HoldButton>
         )}

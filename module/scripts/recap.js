@@ -3,6 +3,7 @@
 // to paste into Discord or a journal. The log lives in this browser's storage (not in the world), so it costs
 // the world nothing and survives a reload. "Start a new session" clears it.
 
+import { deckCombat } from "./combatPick.js";
 import { getAdapter } from "./systems/index.js";
 import { isDriver } from "./driver.js";
 import { isPlayerCharacter } from "./state.js";
@@ -129,7 +130,7 @@ const remember = (actor) => { if (actor?.uuid && !seenState.has(actor.uuid)) see
 function seedAll() {
   for (const a of game.actors ?? []) remember(a);
   for (const t of canvas?.tokens?.placeables ?? []) remember(t.actor);
-  for (const c of game.combat?.combatants ?? []) remember(c.actor);
+  for (const c of deckCombat()?.combatants ?? []) remember(c.actor);
 }
 
 /** What changed between two snapshots, as log events. Pure. */
