@@ -151,7 +151,7 @@ export function StatusPanel({ onClose, focus }) {
       {!problems.length && (
         <section class="leaf mb-4" aria-label="Keys">
           <div class="bar">Keys</div>
-          <p class="p-3 text-ink-2">Every key can find what it points at.</p>
+          <p class="p-3 text-ink-2">No missing keys on the viewed scene.</p>
         </section>
       )}
 

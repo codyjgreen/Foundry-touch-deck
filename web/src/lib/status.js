@@ -1,5 +1,6 @@
 // The status page's checks: version mismatches and why a key says "Missing". Pure (state passed in).
 import { catalogFor } from "./catalog.js";
+import { linkedTo } from "./sceneFollow.js";
 
 /** Friendly names for the optional modules the deck can use (capabilities keys). */
 export const MODULE_NAMES = {
@@ -28,6 +29,13 @@ export function missingReason(b, s, live) {
   }
 }
 
+/** Local targets on a linked page are usable only while the GM is viewing a linked scene. */
+export function keyOnAnotherScene(button, page, state) {
+  const scene = state?.scene;
+  if (!scene?.id || !page?.scenes?.length || linkedTo(page, scene.id, scene.name)) return false;
+  return /^(?:light\.|door\.|tile\.|region\.|token\.|scene\.darkness$|audio\.ambient)/.test(button.action);
+}
+
 /** Every key with a problem, page by page: [{ where, label, reason }]. liveOf(button) gives its live status. */
 export function keyProblems(doc, s, liveOf) {
   const out = [];
@@ -37,7 +45,9 @@ export function keyProblems(doc, s, liveOf) {
     const reason = missingReason(b, s, live);
     if (reason) out.push({ where, label: b.label || b.action, reason, id: b.id });
   };
-  for (const p of doc?.pages ?? []) for (const b of p.buttons ?? []) check(p.name, b);
+  for (const p of doc?.pages ?? []) for (const b of p.buttons ?? []) {
+    if (!keyOnAnotherScene(b, p, s)) check(p.name, b);
+  }
   for (const b of doc?.hotbar ?? []) check("Bottom bar", b);
   return out;
 }

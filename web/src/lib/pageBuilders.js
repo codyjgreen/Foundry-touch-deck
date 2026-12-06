@@ -96,10 +96,12 @@ export const SUGGESTERS = [
     const s = state.scene;
     if (!s) return null;
     const info = (inspect.scenes ?? []).find((x) => x.id === s.id);
+    const name = info?.name ?? s.name;
+    const navNote = info?.navName && info.navName !== name ? ` (navigation: ${info.navName})` : "";
     const bits = info ? [info.lights && plural(info.lights, "light"), info.doors && plural(info.doors, "door")].filter(Boolean).join(" and ") : "";
     return {
-      id: `scene:${s.id}`, name: cut(s.name, 24), columns: 6, scenes: [s.id], sceneNames: [s.name],
-      reason: `Lights, darkness and music for ${s.name}${bits ? ` (${bits})` : ""}. Linked: the deck opens it when you view that scene.`,
+      id: `scene:${s.id}`, name: cut(name, 24), columns: 6, scenes: [s.id], sceneNames: [s.name],
+      reason: `Lights, darkness and music for ${name}${navNote}${bits ? ` (${bits})` : ""}. Linked: the deck opens it when you view that scene.`,
       buttons: sceneButtons(state, newId),
     };
   },
@@ -270,12 +272,17 @@ export function suggestPages(inspect, state, doc, newId = uid) {
     if (!sug || !sug.buttons?.length) continue;
     const have = existingFor(ctx.doc, sug);
     const page = {
-      id: newId(), name: sug.name, columns: sug.columns ?? 5, buttons: sug.buttons, source: { kind: "suggested", id: sug.id },
+      id: have?.id ?? newId(), name: sug.name, columns: sug.columns ?? 5, buttons: sug.buttons, source: { kind: "suggested", id: sug.id },
       ...(sug.scenes?.length ? { scenes: sug.scenes, sceneNames: sug.sceneNames ?? [] } : {}),
     };
     out.push({ id: sug.id, name: sug.name, reason: have ? `You already have this page (“${have.name}”).` : sug.reason, checked: !have, have: !!have, page });
   }
   return out;
+}
+
+/** Macro pages are opt-in in the wizard, where the GM can review the proposed selection. */
+export function setupWizardSuggestions(inspect, state, doc, newId) {
+  return suggestPages(inspect, state, doc, newId).map((item) => item.id === "macros" ? { ...item, checked: false } : item);
 }
 
 /** A setup.inspect-shaped summary from the deck's own state, for modules too old to answer setup.inspect. */
@@ -293,14 +300,23 @@ export function inspectFromState(s = {}) {
 
 /** Put the chosen pages in the layout (inside one mutate, so one Undo takes them all back) and mark setup done. */
 export function addSuggestedPages(d, pages, at = Date.now()) {
-  d.pages.push(...pages.map((p) => ({ ...p, name: cut(String(p.name ?? "").trim() || "Page") })));
+  for (const page of pages) {
+    const i = d.pages.findIndex((p) => p.id === page.id || (page.source?.kind === "suggested"
+      && p.source?.kind === "suggested" && p.source.id === page.source.id));
+    const previous = d.pages[i];
+    const next = { ...previous, ...page, id: previous?.id ?? page.id, name: cut(String(page.name ?? "").trim() || "Page") };
+    if (previous) d.pages[i] = next;
+    else d.pages.push(next);
+  }
   d.setup = { ...(d.setup ?? {}), done: true, at };
   return d;
 }
 
 /** The starter layout nobody has touched yet, or nothing but empty pages: the deck offers the wizard. */
 export function isStarterLayout(doc) {
-  const pages = doc?.pages ?? [];
-  if (!pages.length || pages.every((p) => !p.buttons?.length)) return true;
-  return pages.length === 1 && pages[0].id === "main" && pages[0].buttons.every((b) => /^b-/.test(String(b.id)));
+  if (!doc || doc.setup?.done) return false;
+  const pages = doc.pages ?? [];
+  if (!pages.some((p) => p.buttons?.length) && !doc.hotbar?.length) return true;
+  return doc.rev === 1 && pages.length === 1 && pages[0].id === "main"
+    && pages[0].buttons?.length === 7 && pages[0].buttons.every((b) => b.id?.startsWith("b-"));
 }

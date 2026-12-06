@@ -6,8 +6,8 @@ import { Check, Camera } from "lucide-preact";
 import { state, deck, toast } from "../store.js";
 import { request } from "../net/socket.js";
 import { Btn, Segmented, thumb } from "./ui.jsx";
-import { CATALOG, CATALOG_GROUPS, catalogFor, catalogById, entryId, coerceField } from "../lib/catalog.js";
-import { pickerOptions, PICKER_NAME, PICKER_EMPTY, captureParams, captureNote } from "../lib/pickers.js";
+import { CATALOG, CATALOG_GROUPS, catalogFor, catalogById, entryId } from "../lib/catalog.js";
+import { pickerOptions, PICKER_NAME, PICKER_EMPTY, captureParams, captureNote, actionDefaults, setPickerField } from "../lib/pickers.js";
 import { isImageIcon } from "../lib/icons.js";
 
 /** Catalog entries that can't be a sequence step: a sequence (no nesting) and deck-only actions. */
@@ -28,14 +28,7 @@ export function ActionForm({ action, params, onChange, steps = false, label = "W
     request("weather.list").then((r) => setWeather(r?.presets ?? [])).catch(() => setWeather([]));
   }, [entry?.picker, caps.fxmaster]);
 
-  const setField = (f, raw) => {
-    const next = { ...p };
-    const v = coerceField(f, raw);
-    if (v === "" && f.type === "select") delete next[f.key]; else next[f.key] = v;
-    // Typing a name after picking from the list unlinks the pick, so the key runs what you typed.
-    for (const k of f.clears ?? []) delete next[k];
-    onChange(action, next, null);
-  };
+  const setField = (f, raw) => onChange(action, setPickerField(action, p, f, raw), null);
   const capture = async () => {
     let weatherActive = [];
     if (entry.capture === "weather") {
@@ -56,8 +49,9 @@ export function ActionForm({ action, params, onChange, steps = false, label = "W
         <legend class="cap text-ink-2 mb-1.5">{label}</legend>
         <select class="inp" aria-label="Action" value={entry ? entryId(entry) : action} onChange={(e) => {
           const c = catalogById(e.currentTarget.value);
-          if (c) onChange(c.action, structuredClone(c.params), null);
+          if (c) onChange(c.action, actionDefaults(c), null);
         }}>
+          {!action && <option value="" disabled>Choose an action…</option>}
           {CATALOG_GROUPS.map((g) => {
             const list = CATALOG.filter((c) => c.group === g && visible(c));
             return list.length ? (
@@ -66,7 +60,7 @@ export function ActionForm({ action, params, onChange, steps = false, label = "W
               </optgroup>
             ) : null;
           })}
-          {!entry && <option value={action}>{action} (custom)</option>}
+          {!entry && action && <option value={action}>{action} (custom)</option>}
         </select>
       </fieldset>
 
@@ -90,7 +84,7 @@ export function ActionForm({ action, params, onChange, steps = false, label = "W
 
       {entry?.capture && (
         <div class="flex flex-wrap items-center gap-3">
-          <Btn size="sm" onClick={capture}><Camera size={16} aria-hidden="true" />Use what's on now</Btn>
+          <Btn size="sm" disabled={entry.capture === "lights" && !s.scene?.id} onClick={capture}><Camera size={16} aria-hidden="true" />Use what's on now</Btn>
           <span class="text-sm text-ink-2">{captureNote(entry.capture, p)}</span>
         </div>
       )}
@@ -98,7 +92,7 @@ export function ActionForm({ action, params, onChange, steps = false, label = "W
       {entry?.fields?.length > 0 && (
         <fieldset class="grid sm:grid-cols-2 gap-3">
           <legend class="cap text-ink-2 mb-1.5">Settings</legend>
-          {entry.fields.map((f) => <ParamField key={f.key} field={f} value={p[f.key]} onChange={(v) => setField(f, v)} />)}
+          {entry.fields.map((f) => <ParamField key={f.key} field={action === "macro.execute" && f.key === "name" ? { ...f, label: p.id ? "Fallback macro name (keeps the picked macro)" : "Macro name" } : f} value={p[f.key]} onChange={(v) => setField(f, v)} />)}
         </fieldset>
       )}
     </div>

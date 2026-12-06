@@ -5,6 +5,8 @@
 // pickerOptions(kind, ctx) -> [{ label, sub?, icon?, on, params, hint }]
 //   params: the action's params after picking; hint: { label, icon?, forceIcon?, color? } for the key face.
 
+import { coerceField } from "./catalog.js";
+
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export const PICKER_NAME = {
@@ -70,6 +72,34 @@ export function applyHint(b, hint) {
   return next;
 }
 
+/** Preserve a macro link while editing its fallback text. Other pickers keep their field rules. */
+export function setPickerField(action, params, field, raw) {
+  const next = { ...params };
+  const value = coerceField(field, raw);
+  if (value === "" && field.type === "select") delete next[field.key];
+  else next[field.key] = value;
+  if (action !== "macro.execute") for (const key of field.clears ?? []) delete next[key];
+  return next;
+}
+
+export function actionDefaults(entry) {
+  const params = structuredClone(entry.params ?? {});
+  // An empty array is a valid capture: it intentionally turns every light off.
+  if (entry.capture === "lights") delete params.on;
+  return params;
+}
+
+export function keyConfigurationError(action, entry, params) {
+  if (!action) return "Choose what the key does first.";
+  if (action === "mood.apply" && !params.moodId?.trim?.()) return "Pick a mood first.";
+  if (action === "light.set" && !Array.isArray(params.on)) return "Capture the current lights first using “Use what's on now”.";
+  if (!entry || entry.local || entry.editor) return null;
+  const keys = Object.keys(entry.params ?? {}).filter((key) => entry.params[key] === "" && /(^id$|Id$|^name$|^group$|^text$|^tag$)/.test(key));
+  if (!keys.length || keys.some((key) => params[key] != null && params[key] !== "") || params.id) return null;
+  if (!entry.picker) return `Fill in ${keys.includes("tag") ? "the tag" : "the name"} first, so the key knows what to work on.`;
+  return `Pick ${PICKER_NAME[entry.picker] ?? `a ${entry.picker}`} first, so the key knows what to work on.`;
+}
+
 // ---- "Use what's on now" -------------------------------------------------------
 
 /** Params for a setter from Foundry's current state. `weatherActive` comes from weather.list. */
@@ -90,7 +120,7 @@ export function captureParams(kind, s, params = {}, { weatherActive = [] } = {})
 /** The captured params in words, for under the button. */
 export function captureNote(kind, p = {}) {
   switch (kind) {
-    case "lights": return `${plural(p.on?.length ?? 0, "light")} on${p.exact ? ", every other light off" : ""}`;
+    case "lights": return Array.isArray(p.on) ? `${plural(p.on.length, "light")} on${p.exact ? ", every other light off" : ""}` : "Capture the current lights before saving.";
     case "ambient": return `${plural(p.on?.length ?? 0, "ambient sound")} on${p.exact ? ", the rest off" : ""}`;
     case "audio": {
       const names = [...(p.playlists ?? []).map((x) => x.name), ...(p.tracks ?? []).map((x) => x.name)].filter(Boolean);

@@ -83,30 +83,30 @@ function usePress({ hold, onFire, disabled }) {
   return { holding, handlers: { onPointerDown: start, onPointerUp: cancel, onPointerCancel: cancel, onPointerLeave: cancel, onClick: click, onKeyDown: keyDown, onKeyUp: keyUp, onBlur: cancel } };
 }
 
-export function DeckButton({ button: b, compact, editing, onEdit }) {
-  const live = liveStatus(b);
-  const hold = !editing && needsHold(b);
+export function DeckButton({ button: b, compact, editing, onEdit, otherScene = false, preview = false }) {
+  const live = otherScene ? {} : liveStatus(b);
+  const hold = !editing && !preview && !otherScene && needsHold(b);
   // In flight: further presses are ignored at once; the key dims only if the answer takes a moment
   // (quick optimistic toggles never flicker).
   const running = useRef(false);
   const [slow, setSlow] = useState(false);
   const fire = async () => {
     if (editing) return onEdit?.(b);
-    if (running.current) return;
+    if (preview || otherScene || running.current || !b.action) return;
     running.current = true;
     const t = setTimeout(() => setSlow(true), 250);
     try { await runButton(b); } finally { clearTimeout(t); running.current = false; setSlow(false); }
   };
-  const { holding, handlers } = usePress({ hold, disabled: false, onFire: fire });
+  const { holding, handlers } = usePress({ hold, disabled: preview || otherScene, onFire: fire });
   const cls = COLORS[b.color] ?? COLORS.slate;
   const icon = b.icon || live.img;
   const isImg = isImageIcon(icon);
   const Glyph = iconFor(icon);
   const hpPct = live.hp?.[1] ? Math.max(0, Math.min(1, live.hp[0] / live.hp[1])) : null;
-  // Live state reads without colour too: a brass frame plus an "On" tag; off keys fade; missing ones go dashed.
+  // Live state reads without colour too: a brass frame plus an "On" tag; off keys use a neutral tag; missing ones go dashed.
   const on = live.on === true, mixed = live.on === "mixed";
   const frame = on ? "ring-[3px] ring-brass ring-offset-2 ring-offset-ground" : mixed ? "ring-2 ring-brass/60 ring-offset-2 ring-offset-ground" : "";
-  const dim = live.on === false ? "opacity-55" : "";
+
   const tag = (text, c) => <span class={`absolute top-1 right-1 num text-xs leading-none px-1.5 py-1 rounded-[3px] pointer-events-none ${c}`}>{text}</span>;
 
   return (
@@ -115,10 +115,11 @@ export function DeckButton({ button: b, compact, editing, onEdit }) {
       {...(editing ? { onClick: () => onEdit?.(b) } : handlers)}
       aria-pressed={live.on === true || live.on === false ? live.on : undefined}
       aria-busy={slow || undefined}
-      aria-label={`${b.label}${on ? `, ${live.tag ?? "on"}` : live.on === false ? `, ${live.sub ?? "off"}` : ""}${hold ? ", hold to confirm" : ""}`}
-      class={`press relative overflow-hidden rounded border ${cls} ${frame} ${dim} flex flex-col items-center justify-center text-center font-semibold select-none
+      aria-disabled={(!editing && (preview || otherScene)) || undefined}
+      aria-label={`${b.label}${otherScene ? ", on another scene" : ""}${on ? `, ${live.tag ?? "on"}` : live.on === false ? `, ${live.sub ?? "off"}` : ""}${hold ? ", hold to confirm" : ""}`}
+      class={`press relative overflow-hidden rounded border ${cls} ${frame} flex flex-col items-center justify-center text-center font-semibold select-none
         ${compact ? "min-w-24 h-14 px-2 text-sm shrink-0" : "w-full aspect-square p-2 text-[15px]"}
-        ${editing ? "outline-2 outline-solid outline-offset-2 outline-brass-text" : ""} ${slow ? "opacity-60" : ""} ${live.missing ? "border-dashed opacity-70" : ""}`}
+        ${editing ? "outline-2 outline-solid outline-offset-2 outline-brass-text" : ""} ${slow ? "opacity-60" : ""} ${live.missing ? "border-dashed opacity-70" : ""} ${otherScene && !editing ? "opacity-75" : ""}`}
     >
       {isImg ? (
         <img src={thumb(icon, compact ? 28 : 96)} alt="" decoding="async"
@@ -131,7 +132,7 @@ export function DeckButton({ button: b, compact, editing, onEdit }) {
       <span class={`${compact ? "mt-0.5" : "mt-2"} leading-tight line-clamp-2 pointer-events-none`} style={compact ? undefined : BIG_LABEL}>{b.label}</span>
       {live.sub && !compact && <span class="text-xs font-medium opacity-80 truncate max-w-full pointer-events-none">{live.sub}</span>}
       {live.badge && <span class="absolute top-1 left-1 num text-xs leading-none bg-black/45 text-white rounded-[3px] px-1.5 py-1 pointer-events-none">{live.badge}</span>}
-      {editing && !compact ? null : live.current ? tag("Turn", "bg-ox text-ox-ink") : on && !compact ? tag(live.tag ?? "On", "bg-brass text-brass-ink max-w-[calc(100%-0.5rem)] truncate") : null}
+      {editing && !compact ? null : live.current ? tag("Turn", "bg-ox text-ox-ink") : on && !compact ? tag(live.tag ?? "On", "bg-brass text-brass-ink max-w-[calc(100%-0.5rem)] truncate") : live.on === false && b.action !== "door.set" ? tag("Off", "bg-leaf-3 text-ink") : null}
       {hpPct != null && (
         <span class="absolute inset-x-0 bottom-0 h-2 bg-black/50 pointer-events-none">
           <span class={`block h-full ${hpPct > 0.5 ? "bg-ok" : hpPct > 0.25 ? "bg-warn" : "bg-bad"}`} style={{ width: `${hpPct * 100}%` }} />
@@ -146,6 +147,7 @@ export function DeckButton({ button: b, compact, editing, onEdit }) {
       )}
       {hold && !compact && <span class="absolute bottom-1 right-1.5 cap text-xs pointer-events-none">Hold</span>}
       {live.missing && !editing && tag("Missing", "bg-leaf-3 text-ink-2")}
+      {otherScene && !editing && tag("Other scene", "bg-leaf-3 text-ink")}
       {editing && !compact && <span class="absolute top-1 right-1 cap text-xs bg-brass text-brass-ink rounded-[3px] px-1.5 py-0.5">Edit</span>}
     </button>
   );

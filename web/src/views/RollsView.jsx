@@ -19,7 +19,7 @@ export function RollsView() {
   );
 }
 
-/** Build a formula by tapping dice; Adv/Dis from the header applies when the pool is a single d20. */
+/** Build a formula by tapping dice; Adv/Dis from the header applies when the pool contains one d20. */
 function DiceTray() {
   const [pool, setPool] = useState({});
   const [mod, setMod] = useState(0);
@@ -30,13 +30,14 @@ function DiceTray() {
   // Largest die first in the formula: "1d20 + 1d6 + 1".
   const dice = DICE.filter((d) => pool[d]).sort((a, b) => b - a);
   const mode = rollPrefs.value.mode;
-  const single20 = dice.length === 1 && dice[0] === 20 && pool[20] === 1;
+  const single20 = pool[20] === 1;
   const terms = dice.map((d) => (d === 20 && single20 && mode !== "normal" ? `2d20${mode === "adv" ? "kh" : "kl"}` : `${pool[d]}d${d}`));
   const formula = terms.length ? [terms.join(" + "), mod ? `${mod > 0 ? "+" : "−"} ${Math.abs(mod)}` : ""].filter(Boolean).join(" ").replace("−", "-") : "";
   const roll = async () => {
     if (!formula) return;
     // Adv./Disadv. is only used up when it actually applies (a single d20); other pools leave it armed.
     const { rollMode } = single20 ? consumeRollPrefs() : rollPrefs.value;
+    clear();
     const r = await act("roll.formula", { formula, flavor: label || undefined, rollMode });
     if (r) setResult({ formula, total: r.total, label });
   };
