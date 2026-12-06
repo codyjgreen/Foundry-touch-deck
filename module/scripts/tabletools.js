@@ -70,7 +70,12 @@ export const TABLE_ACTIONS = {
       await game.time.advance(kind === "long" ? 8 * 3600 : 3600);
       time = worldTime();
     }
-    return { kind, results, time };
+    // One line for the deck (a key tap shows it; the Party tab shows the full list).
+    const ok = results.filter((r) => r.ok);
+    const bits = ok.map((r) => (r.changes?.length ? `${r.name}: ${r.changes.join(", ")}` : null)).filter(Boolean);
+    const failed = results.length - ok.length;
+    const note = `${kind === "long" ? "Long" : "Short"} rest for ${ok.length}${failed ? ` (${failed} failed)` : ""}.${bits.length ? ` ${bits.slice(0, 4).join("; ")}${bits.length > 4 ? `; and ${bits.length - 4} more` : ""}.` : ""}`;
+    return { kind, results, time, note };
   },
 
   // ---- encounter staging --------------------------------------------------------------------------

@@ -114,6 +114,11 @@ function push(e) {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(save, 1000);
 }
+/** Rounds a fight lasted. Ending it right after "Next turn" rolled into a new round doesn't count that round. Pure. */
+export function roundsFought(round, turn) {
+  const r = Number(round) || 0;
+  return r <= 1 ? r : r - (Number(turn) === 0 ? 1 : 0);
+}
 const isActiveGM = () => isDriver(); // the one GM browser driving the deck records, so nothing counts twice
 
 // What each creature had when last seen: { hp (value + temp), value, xp, coin }. Kept by the recorder itself and
@@ -221,7 +226,7 @@ export function registerRecapHooks() {
   });
   Hooks.on("deleteCombat", (combat) => {
     if (!isActiveGM() || !combat.started) return;
-    push({ k: "fightEnd", rounds: combat.round ?? 0 });
+    push({ k: "fightEnd", rounds: roundsFought(combat.round, combat.turn) });
     for (const c of combat.combatants) {
       if (isPlayerCharacter(c.actor)) continue;
       let down = c.isDefeated;

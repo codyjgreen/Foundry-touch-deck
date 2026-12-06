@@ -552,7 +552,8 @@ const CORE_ACTIONS = {
   "journal.show": async ({ uuid, name, force = true }) => {
     const doc = await getDoc(uuid, name, game.journal);
     if (!doc) throw new ActionError("NOT_FOUND", "Journal not found");
-    await showJournal(doc, { force });
+    const shown = await showJournal(doc, { force });
+    if (shown === null) throw new ActionError("NO_PLAYERS", "No players are online to show it to.");
     return { ok: true };
   },
 

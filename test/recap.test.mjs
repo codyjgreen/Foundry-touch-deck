@@ -58,3 +58,11 @@ test("an undone hit is taken out of the recap, not counted as healing", () => {
   retractEvents(none, diffEvents("Harry", true, hp(5), hp(9)), hp(5), hp(9));
   assert.deepEqual(none, []);
 });
+
+test("a fight ended just after Next turn rolled into a new round counts the rounds actually played", async () => {
+  const { roundsFought } = await import("../module/scripts/recap.js");
+  assert.equal(roundsFought(6, 0), 5, "5 full rounds, then Next turn opened round 6");
+  assert.equal(roundsFought(6, 2), 6);
+  assert.equal(roundsFought(1, 0), 1);
+  assert.equal(roundsFought(0, 0), 0);
+});

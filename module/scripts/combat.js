@@ -1,5 +1,6 @@
 // Combat helpers: concentration checks after damage, delaying a turn, reactions, legendary actions, lair reminders.
 import { deckCombat } from "./combatPick.js";
+import { isPlayerCharacter } from "./state.js";
 import { getAdapter } from "./systems/index.js";
 import { ActionError, need } from "./errors.js";
 import { isDriver } from "./driver.js";
@@ -175,6 +176,13 @@ export function registerCombatHooks(bridge) {
     if (after != null) pools.set(keyOf(actor), after);
     if (bridge.status !== "online" || before == null || after == null) return;
     const damage = before - after;
+    // A monster at 0 HP: offer "Mark defeated" (not automatic: some come back, regenerate or have a second form).
+    if (damage > 0 && after <= 0 && before > 0 && isDriver() && !isPlayerCharacter(actor)) {
+      const cb = deckCombat()?.combatants.find((c) => c.actor === actor || (c.actor?.uuid && c.actor.uuid === actor.uuid));
+      if (cb && !cb.isDefeated) {
+        bridge.emit("notify", { text: `${cb.name} is at 0 HP`, kind: "info", action: { label: "Mark defeated", action: "combat.defeated", params: { combatantId: cb.id, defeated: true } } });
+      }
+    }
     if (!(damage > 0) || !isConcentrating(actor)) return;
     const token = actor.token?.object ?? canvas.tokens?.placeables.find((t) => t.actor?.id === actor.id) ?? null;
     bridge.emit("concentration", {
