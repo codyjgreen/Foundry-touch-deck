@@ -33,6 +33,8 @@ class Collection extends Map {
   getName(n) { return this.find((d) => d.name === n); }
 }
 
+const DEMO_MAP = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="600" height="600"><defs><pattern id="g" width="20" height="20" patternUnits="userSpaceOnUse"><path d="M20 0H0V20" fill="none" stroke="#5a5040" stroke-width="1"/></pattern></defs><rect width="600" height="600" fill="#2b2620"/><rect width="600" height="600" fill="url(#g)"/><path d="M60 60h220v160h120v-80h140v300h-160v160H120V380H60z" fill="#a89878" stroke="#e8dcc0" stroke-width="6"/></svg>');
+
 let nextId = 1;
 class Doc {
   constructor(documentName, data, parent = null) {
@@ -117,6 +119,21 @@ export function install() {
   region.behaviors = new Collection([new Doc("RegionBehavior", { id: "b1", name: "Teleport", type: "teleportToken", disabled: false }, region)]);
   scene.regions = new Collection([region]);
   scene.notes = new Collection([new Doc("Note", { id: "n1", x: 950, y: 950, text: "Throne Room" }, scene)]);
+  // Touch Sketch: drawings plus create/delete for Drawing and Wall (walls already exist above).
+  scene.drawings = new Collection([]);
+  const embedCollections = { Drawing: scene.drawings, Wall: scene.walls };
+  scene.createEmbeddedDocuments = async (type, list) => list.map((d) => {
+    const doc = new Doc(type, d, scene);
+    embedCollections[type].set(doc.id, doc);
+    Hooks.callAll(`create${type}`, doc, {}, "gm");
+    return doc;
+  });
+  scene.deleteEmbeddedDocuments = async (type, ids) => ids.map((id) => {
+    const doc = embedCollections[type].get(id);
+    embedCollections[type].delete(id);
+    if (doc) Hooks.callAll(`delete${type}`, doc, {}, "gm");
+    return doc;
+  }).filter(Boolean);
   const embedUpdates = []; // [type, ids] per updateEmbeddedDocuments call (sequence setters batch into one)
   scene.updateEmbeddedDocuments = async (type, updates) => {
     embedUpdates.push([type, updates.map((u) => u._id)]);
@@ -399,6 +416,8 @@ export function install() {
     scene,
     dimensions: { sceneRect: { x: 0, y: 0, width: 3000, height: 3000 } },
     grid: { size: 100, distance: 5 },
+    // v14 keeps the map picture on the viewed Level. A tiny drawn map so demo sketching has something under it.
+    level: { id: "lvl1", background: { src: DEMO_MAP } },
     tokens: {
       controlled: [token], placeables: [token], get: (id) => (id === "tok1" ? token : undefined), releaseAll() {},
       setTargets(ids, { mode = "replace" } = {}) {

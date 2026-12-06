@@ -13,9 +13,11 @@ import { HoldButton } from "../components/DeckButton.jsx";
 import { Weather, Effects } from "./FxViews.jsx";
 import { MoodsView } from "./MoodsView.jsx";
 import { SyrinscapePanel } from "../components/Extras.jsx";
+import { SketchView } from "./SketchView.jsx";
 
 const SUBTABS = [
   { value: "moods", label: "Moods" },
+  { value: "sketch", label: "Sketch" },
   { value: "doors", label: "Doors" },
   { value: "lights", label: "Lights" },
   { value: "audio", label: "Audio" },
@@ -40,6 +42,7 @@ export function SceneView() {
         <Segmented label="Scene section" value={sub} onChange={choose} options={tabs} scroll />
       </div>
       {sub === "moods" && <MoodsView />}
+      {sub === "sketch" && <SketchView />}
       {sub === "doors" && <Doors />}
       {sub === "lights" && <Lights />}
       {sub === "audio" && <Audio />}

@@ -123,7 +123,7 @@ export function Segmented({ value, options, onChange, class: cls = "", variant, 
             key={o.value}
             aria-pressed={on}
             onClick={() => onChange(o.value)}
-            class={`press rounded-[3px] px-3 min-h-11 min-w-11 text-sm font-semibold whitespace-nowrap ${on
+            class={`press ${scroll ? "shrink-0 " : ""}rounded-[3px] px-3 min-h-11 min-w-11 text-sm font-semibold whitespace-nowrap ${on
               ? (band ? (o.bandClass ?? "bg-ox-ink text-ox") : (o.activeClass ?? "bg-ink text-leaf"))
               : band ? "text-ox-ink/85" : "text-ink-2"}`}
           >
