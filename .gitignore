@@ -15,3 +15,6 @@ relay/data/img-cache/
 .impeccable/*
 !.impeccable/design.json
 .cindy-worktrees/
+
+# Agent tool mirrors (not part of the project)
+.agents/
