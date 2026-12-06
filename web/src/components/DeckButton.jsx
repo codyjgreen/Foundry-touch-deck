@@ -8,8 +8,10 @@ import { prepParams, usesRollPrefs, sequenceToast, partyRollResults } from "../l
 import { moodSequence } from "../lib/mood.js";
 
 // Page keys scale with their cell (the grid cell is a size container): bigger glyph and label on big screens.
-const BIG_GLYPH = { width: "clamp(40px, 32cqi, 80px)", height: "clamp(40px, 32cqi, 80px)" };
-const BIG_LABEL = { fontSize: "clamp(15px, 8cqi, 20px)" };
+// Small keys (three across on a narrow phone) shrink the glyph and the label a little so a
+// two-line label still fits under the glyph; keys from about 125px up look as they always did.
+const BIG_GLYPH = { width: "clamp(28px, 32cqi, 80px)", height: "clamp(28px, 32cqi, 80px)" };
+const BIG_LABEL = { fontSize: "clamp(13px, max(min(15px, 15cqi), 8cqi), 20px)" };
 
 /** Deck-only actions become module actions here: a mood key is compiled into one sequence.run. */
 function compileKey(b) {

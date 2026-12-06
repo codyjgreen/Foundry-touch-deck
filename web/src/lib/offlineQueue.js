@@ -12,17 +12,35 @@ export const UNKNOWN_CODES = new Set(["CONNECTION_LOST", "BRIDGE_LOST", "TIMEOUT
 const PREFIXES = ["combat.", "door.", "light.", "audio.", "token.", "weather.", "fx.", "tmfx.", "time.", "view.ping"];
 const EXACT = new Set(["scene.darkness", "game.pause", "macro.execute", "actor.hp", "actor.condition", "tile.trigger", "region.behavior", "targets.damage", "sequence.run"]);
 
-/**
- * What a held tap depended on when it was made: the scene, the combat turn, and the selected and targeted tokens.
- * If any of these differ when Foundry is back, the tap is dropped rather than applied to the wrong turn or token.
- */
-export function tapContext(st) {
-  const ids = (list) => (list ?? []).map((t) => t?.id ?? t?.tokenId ?? "").sort().join(",");
-  const c = st?.combat;
-  return { sceneId: st?.scene?.id ?? null, combat: c ? `${c.id}:${c.round}:${c.turn}` : null, selected: ids(st?.selected), targets: ids(st?.targets) };
+const ALL_KEYS = ["sceneId", "combat", "selected", "targets"];
+/** What each kind of tap depends on (first match wins). Music, pause and time depend on nothing. */
+const DEPENDS = [
+  [["audio.", "game.pause", "time."], []],
+  [["combat."], ["combat"]],
+  [["door.", "light.", "weather.", "fx.", "tmfx.", "tile.trigger", "region.behavior", "scene.darkness", "view.ping"], ["sceneId"]],
+  [["targets.damage"], ["sceneId", "targets"]],
+];
+export function contextKeys(action) {
+  const hit = DEPENDS.find(([prefixes]) => prefixes.some((p) => action === p || (p.endsWith(".") && action.startsWith(p))));
+  return hit ? hit[1] : ALL_KEYS; // tokens, macros, sequences, HP and conditions: everything
 }
+
+/**
+ * What a held tap depended on when it was made (only the parts that matter for this action): the scene, the
+ * combat turn, the selected tokens (in order: the first is the one most actions use) and the targets.
+ * If any of these differ when Foundry is back, the tap is dropped rather than applied to the wrong turn or token.
+ * Without an action, the whole context (to compare against).
+ */
+export function tapContext(st, action = null) {
+  const ids = (list, sort) => { const a = (list ?? []).map((t) => t?.id ?? t?.tokenId ?? ""); return (sort ? a.sort() : a).join(","); };
+  const c = st?.combat;
+  const all = { sceneId: st?.scene?.id ?? null, combat: c ? `${c.id}:${c.round}:${c.turn}` : null, selected: ids(st?.selected, false), targets: ids(st?.targets, true) };
+  if (!action) return all;
+  return Object.fromEntries(contextKeys(action).map((k) => [k, all[k]]));
+}
+/** Does the held context a still match b? Only the parts a recorded are compared. */
 export function sameContext(a, b) {
-  return !!a && !!b && ["sceneId", "combat", "selected", "targets"].every((k) => (a[k] ?? null) === (b[k] ?? null));
+  return !!a && !!b && Object.keys(a).every((k) => ALL_KEYS.includes(k) && (a[k] ?? null) === (b[k] ?? null));
 }
 
 /** Is this a tap worth holding until the connection is back? */
@@ -62,10 +80,11 @@ export function createQueue({ now = () => Date.now(), max = QUEUE_MAX, ttl = QUE
         const x = items.shift();
         const g = gen;
         if (now() - x.at > ttl || !stillValid(x.ctx)) { skipped++; continue; }
-        try { await send(x.action, x.params); sent++; }
+        try { await send(x.action, x.params, x.ctx); sent++; }
         catch (e) {
           if (OFFLINE_CODES.has(e?.code)) { if (g === gen) items.unshift(x); break; } // never reached Foundry: keep it, in order (unless discarded meanwhile)
-          if (UNKNOWN_CODES.has(e?.code)) unknown++; else failed++;
+          if (e?.code === "STALE") skipped++; // Foundry saw the game had moved on: same as dropping it here
+          else if (UNKNOWN_CODES.has(e?.code)) unknown++; else failed++;
         }
       }
       return { sent, dropped: skipped, failed, unknown };

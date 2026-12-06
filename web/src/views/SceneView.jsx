@@ -34,7 +34,7 @@ export function SceneView() {
   const sub = tabs.some((t) => t.value === saved) ? saved : "doors";
   if (!s.scene) return <div class="p-3"><Section title="Scene"><Empty icon={MapIcon} title="No scene on the canvas">Open or activate a scene in Foundry and its doors, lights and sounds appear here.</Empty></Section></div>;
   return (
-    <div class="p-3">
+    <div class="p-3 max-w-[105rem] mx-auto">
       <div class="flex flex-wrap items-center gap-3 mb-3">
         <h2 class="cap text-[1.75rem] leading-none flex-1 truncate">{s.scene.name}</h2>
         <Segmented label="Scene section" value={sub} onChange={choose} options={tabs} scroll />

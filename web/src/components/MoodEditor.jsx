@@ -172,7 +172,7 @@ export function MoodEditor({ mood, isNew, onSave, onDelete, onClose }) {
 
         {caps.fxmaster && (
           <Part title="Weather" set={m.weather != null} onSet={(v) => set({ weather: v ? { presets: weather?.active ?? [] } : null })} note="FXMaster presets on the scene being viewed. Presets already running keep running.">
-            {!weather ? <p class="text-ink-2 inline-flex items-center gap-2"><Loader2 size={16} class="animate-spin" aria-hidden="true" />Loading presets…</p> : (
+            {!weather ? <p class="text-ink-2 inline-flex items-center gap-2"><Loader2 size={16} class="animate-spin motion-reduce:animate-none" aria-hidden="true" />Loading presets…</p> : (
               <div class="flex flex-col gap-2">
                 <Btn size="sm" class="self-start" onClick={() => request("weather.list").then((w) => { setWeather(w); set({ weather: { presets: w.active } }); }).catch((e) => toast(e.message, "error"))}><Camera size={15} aria-hidden="true" />Use what's running now</Btn>
                 <div class="flex flex-wrap gap-1.5">

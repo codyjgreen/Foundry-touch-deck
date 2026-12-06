@@ -56,6 +56,7 @@ export function StatusPanel({ onClose, focus }) {
   const [onlyProblems, setOnlyProblems] = useState(false);
   const entries = activity.entries.filter((x) => !onlyProblems || x.kind === "error" || x.kind === "app" || x.kind === "queue").slice(-80).reverse();
   const [busy, setBusy] = useState(false);
+  const [detailed, setDetailed] = useState(false); // user names and Foundry's code locations in the report
   const recentErrors = activity.entries.filter((x) => (x.kind === "error" || x.kind === "app") && Date.now() - x.at < 10 * 60_000 && !QUIET_CODES.has(x.code)).length;
   const needsAttention = problems.length > 0 || notes.length > 0 || queued.value > 0 || recentErrors > 0;
   /** Gather everything (relay log + Foundry details are fetched now) into one text report. */
@@ -64,7 +65,7 @@ export function StatusPanel({ onClose, focus }) {
     const [relayLog, debug] = await Promise.all([get("relay.log"), b.online ? get("debug.info") : null]);
     return buildReport({
       app: APP_VERSION, browser: navigator.userAgent, screen: `${window.innerWidth}×${window.innerHeight} @${window.devicePixelRatio}x`,
-      conn: conn.value, bridge: b, relayInfo: info, relayLog, debug, problems, notes, activityText: activity.toText(),
+      conn: conn.value, bridge: b, relayInfo: info, relayLog, debug, problems, notes, activityText: activity.toText(), detailed,
     });
   };
   const copyReport = async () => {
@@ -164,7 +165,11 @@ export function StatusPanel({ onClose, focus }) {
           <Segmented label="Show" value={onlyProblems ? "p" : "all"} onChange={(v) => setOnlyProblems(v === "p")} options={[{ value: "all", label: "All" }, { value: "p", label: "Problems" }]} />
           <HoldButton tone="slate" class="ml-auto" onConfirm={() => { activity.clear(); toast("Activity log cleared", "info"); }}><Trash2 size={15} aria-hidden="true" />Hold: clear</HoldButton>
         </div>
-        <p class="px-3 pt-2 text-sm text-ink-2">The report has versions, connection details, Foundry's recent failures, the relay's events and this list. It never includes your PIN or secrets.</p>
+        <p class="px-3 pt-2 text-sm text-ink-2">The report has versions, connection details, Foundry's recent failures, the relay's events and this list. It never includes your PIN, secrets or network addresses{detailed ? "" : ", and leaves out user names and code locations"}.</p>
+        <label class="flex items-center gap-2 px-3 pt-1 min-h-11 text-sm">
+          <input type="checkbox" class="size-5 accent-brass" checked={detailed} onChange={(e) => setDetailed(e.currentTarget.checked)} />
+          Include user names and code locations (only if the developer asks)
+        </label>
         {entries.length ? (
           <ol class="ruled text-sm font-mono" aria-label="Recent activity, newest first">
             {entries.map((x, i) => (

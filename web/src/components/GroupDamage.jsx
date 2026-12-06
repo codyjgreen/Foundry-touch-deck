@@ -168,7 +168,7 @@ function GroupDamageDrawer({ g }) {
                         {OUTCOME_LABEL[r.outcome] ?? "Set"}
                       </button>
                       <button type="button" class="press min-h-11 min-w-11 px-2 text-ink-2 hover:text-ink rounded" aria-label={`Re-roll ${r.name}'s save`} disabled={!!busy} onClick={() => reroll(r)}>
-                        <RotateCcw size={16} aria-hidden="true" class={busy === r.key ? "animate-spin" : ""} />
+                        <RotateCcw size={16} aria-hidden="true" class={busy === r.key ? "animate-spin motion-reduce:animate-none" : ""} />
                       </button>
                     </div>
                   )}

@@ -26,7 +26,7 @@ export function TokenView() {
   const [focusId, setFocusId] = useState(null);
   const t = s.selected.find((x) => x.tokenId === focusId) ?? s.selected[0];
   return (
-    <div class="p-3 grid gap-3 items-start lg:grid-cols-[minmax(17rem,19rem)_minmax(0,1fr)] lg:max-xl:grid-rows-[auto_1fr] xl:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)_minmax(17rem,20rem)]">
+    <div class="p-3 max-w-[105rem] mx-auto grid gap-3 items-start lg:grid-cols-[minmax(17rem,19rem)_minmax(0,1fr)] lg:max-xl:grid-rows-[auto_1fr] xl:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)_minmax(17rem,20rem)]">
       <CombatPanel />
       {/* Two columns (most iPads in landscape): the token spans both rows on the right, so Targets and
           Conditions sit straight under Initiative instead of below the token panel. */}
@@ -780,7 +780,7 @@ function HpAdjust({ t }) {
     });
   };
   return (
-    <div class="flex items-center gap-1.5">
+    <div class="flex flex-wrap items-center gap-1.5">
       <Btn tone="damage" disabled={!n} onClick={() => apply(-1)} title="Damage selected token" aria-label="Damage selected token"><Minus {...I} />Dmg</Btn>
       <input class="inp !w-20 text-center num !text-xl" inputMode="numeric" placeholder="0" aria-label="HP amount for selected token" value={amount} onInput={(e) => setAmount(e.currentTarget.value.replace(/[^\d]/g, ""))} />
       <Btn tone="emerald" disabled={!n} onClick={() => apply(1)} title="Heal selected token" aria-label="Heal selected token"><Plus {...I} />Heal</Btn>
@@ -904,7 +904,7 @@ function CombatantButton({ x, now, next }) {
   return (
     <button type="button" {...handlers} aria-current={now ? "true" : undefined}
       class={`press flex-1 min-w-0 flex items-center gap-2.5 pl-2 py-2 min-h-14 text-left select-none ${x.defeated ? "opacity-45" : ""} ${holding ? "bg-black/10" : ""}`}>
-      <Img name={x.name} src={x.img} size={36} class="w-9 h-9 rounded shrink-0" />
+      <Img name={x.name} src={x.img} size={36} class="w-9 h-9 rounded shrink-0 tiny:hidden" />
       <span class="flex-1 min-w-0">
         <span class={`flex items-center gap-1.5 font-semibold ${x.defeated ? "line-through" : ""}`}>
           <span class="truncate">{x.name}</span>

@@ -56,7 +56,7 @@ export function Weather() {
         ? <HoldButton onConfirm={() => run("weather.stop", {}, "stop")}><CloudOff size={16} aria-hidden="true" />Hold: clear all</HoldButton>
         : <Btn size="sm" disabled><CloudOff size={16} aria-hidden="true" />Clear all</Btn>}>
       <p class="text-ink-2 mb-3">Tap a preset to start or stop it on the scene you're viewing. Several can run at once.</p>
-      {!w ? <p class="text-ink-2 inline-flex items-center gap-2"><Loader2 size={16} class="animate-spin" aria-hidden="true" />Loading presets…</p>
+      {!w ? <p class="text-ink-2 inline-flex items-center gap-2"><Loader2 size={16} class="animate-spin motion-reduce:animate-none" aria-hidden="true" />Loading presets…</p>
         : !w.presets.length ? <Empty icon={Cloud}>FXMaster reports no presets.</Empty> : (
         <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-1.5">
           {w.presets.map((p) => {
@@ -65,7 +65,7 @@ export function Weather() {
             return (
               <button type="button" key={p.name} disabled={!!busy} aria-pressed={on} onClick={() => run("weather.toggle", { name: p.name }, p.name)}
                 class={`press rounded border min-h-14 px-3 flex items-center gap-2.5 text-left font-semibold disabled:opacity-60 ${on ? "border-brass bg-brass-soft" : "border-rule-strong bg-leaf-2"}`}>
-                <Icon size={20} class={`shrink-0 ${busy === p.name ? "animate-spin" : ""} ${on ? "text-brass-text" : "text-ink-3"}`} aria-hidden="true" />
+                <Icon size={20} class={`shrink-0 ${busy === p.name ? "animate-spin motion-reduce:animate-none" : ""} ${on ? "text-brass-text" : "text-ink-3"}`} aria-hidden="true" />
                 <span class="truncate flex-1">{p.label}</span>
                 {on && <span class="cap text-xs bg-brass text-brass-ink rounded-[3px] px-1.5 py-0.5">On</span>}
               </button>

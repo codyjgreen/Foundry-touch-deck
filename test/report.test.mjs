@@ -39,3 +39,19 @@ test("an IPv4 address with a port is redacted, the port kept", async () => {
   assert.equal(redact("open http://192.168.0.42:30000/game now"), "open http://[address]:30000/game now");
   assert.equal(redact("at 14:03:07, relay 0.13.8."), "at 14:03:07, relay 0.13.8.");
 });
+
+test("names and code locations are left out unless detailed", () => {
+  const args = { app: "0.13.9", conn: "online", bridge: { online: true, user: "Cody", world: "W" },
+    debug: { world: "W", user: "Cody", isGM: true, activeGM: "Cody", system: { id: "dnd5e", version: "6" }, party: {}, users: ["Cody (GM) online", "Ann → Hans"], modules: [],
+      failures: [{ at: 0, action: "x", code: "ACTION_FAILED", message: "boom", where: "at foo (mod.js:1)" }] } };
+  const plain = buildReport(args);
+  assert.ok(!plain.includes("Cody") && !plain.includes("Ann") && !plain.includes("mod.js"), plain);
+  assert.match(plain, /Users\s+2 \(1 online, 1 GM\); names left out/);
+  const full = buildReport({ ...args, detailed: true });
+  assert.ok(full.includes("Cody (GM)") && full.includes("Ann → Hans") && full.includes("mod.js:1"));
+});
+
+test("a bracketed IPv6 address with a port reads [address]:port", async () => {
+  const { redact } = await import("../web/src/lib/report.js");
+  assert.equal(redact("http://[fe80::1]:30000/game"), "http://[address]:30000/game");
+});

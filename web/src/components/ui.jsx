@@ -1,5 +1,5 @@
 import { createPortal } from "preact/compat";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { useMemo } from "preact/hooks";
 import { toasts } from "../store.js";
 import { sanitizeHtml } from "../lib/sanitize.js";
@@ -134,10 +134,30 @@ export function Segmented({ value, options, onChange, class: cls = "", variant, 
   );
 }
 
+/**
+ * The app's width in the same terms the CSS breakpoints use (16 = 1rem), so a script that picks a
+ * layout by width agrees with the stylesheet when the Text size setting is above 100%.
+ */
+export function appWidth() {
+  const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+  return (document.body.clientWidth || window.innerWidth) * 16 / rem;
+}
+
 /** A button that opens a short list of actions (closes on pick, outside tap or Esc). */
 export function Menu({ label, icon: Icon, items, size = "sm" }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
+  const list = useRef(null);
+  // The list opens under its button's left edge; on a narrow screen that can run past the right
+  // edge, so slide it back until it fits (never past the left edge either).
+  const [dx, setDx] = useState(0);
+  useLayoutEffect(() => {
+    if (!open) { setDx(0); return; }
+    const r = list.current?.getBoundingClientRect();
+    if (!r) return;
+    const edge = 8, over = r.right - (document.documentElement.clientWidth - edge);
+    if (over > 0) setDx(-Math.min(over, Math.max(0, r.left - edge)));
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const away = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
@@ -160,7 +180,7 @@ export function Menu({ label, icon: Icon, items, size = "sm" }) {
         {Icon && <Icon size={16} aria-hidden="true" />}{label}<ChevronDown size={15} aria-hidden="true" />
       </Btn>
       {open && (
-        <div role="menu" aria-label={label} onKeyDown={move} class="absolute z-30 mt-1 min-w-60 leaf shadow-[var(--shadow)] py-1">
+        <div ref={list} role="menu" aria-label={label} onKeyDown={move} style={dx ? { left: `${dx}px` } : undefined} class="absolute z-30 mt-1 min-w-60 max-w-[calc(100vw-1rem)] leaf shadow-[var(--shadow)] py-1">
           {items.filter(Boolean).map((it) => (
             <button type="button" role="menuitem" key={it.label} onClick={() => { setOpen(false); it.run(); }}
               class="press w-full flex items-center gap-2.5 px-3 min-h-11 text-left font-semibold hover:bg-leaf-2 focus:bg-leaf-2">
@@ -200,12 +220,35 @@ export function Slider({ value, min = 0, max = 1, step = 0.05, onCommit, onLive,
   );
 }
 
+const FOCUSABLE = 'a[href], button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), summary, [tabindex]:not([tabindex="-1"])';
+
 export function Drawer({ open, onClose, title, children, wide }) {
+  const panel = useRef(null);
   useEffect(() => {
     if (!open) return;
-    const k = (e) => e.key === "Escape" && onClose();
+    // A drawer is a dialog: focus moves into it, Tab stays inside it, and closing hands focus back
+    // to whatever opened it (keyboards, switch controls and screen readers all rely on this).
+    const opener = document.activeElement;
+    const el = panel.current;
+    if (el && !el.contains(document.activeElement)) el.querySelector("[data-drawer-close]")?.focus({ preventScroll: true });
+    const k = (e) => {
+      if (e.key === "Escape") return onClose();
+      if (e.key !== "Tab" || !el) return;
+      // Drawers can stack (a picker over an editor): only the top one keeps the focus.
+      const all = document.querySelectorAll("[data-drawer]");
+      if (all[all.length - 1] !== el) return;
+      const stops = [...el.querySelectorAll(FOCUSABLE)].filter((x) => x.getClientRects().length > 0);
+      if (!stops.length) return;
+      const first = stops[0], last = stops[stops.length - 1], at = document.activeElement;
+      if (!el.contains(at)) { e.preventDefault(); first.focus(); }
+      else if (e.shiftKey && at === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && at === last) { e.preventDefault(); first.focus(); }
+    };
     window.addEventListener("keydown", k);
-    return () => window.removeEventListener("keydown", k);
+    return () => {
+      window.removeEventListener("keydown", k);
+      if (opener?.isConnected && opener !== document.body) opener.focus?.({ preventScroll: true });
+    };
   }, [open]);
   if (!open) return null;
   // Rendered at the end of <body>, so no panel's stacking context (sticky columns, transforms) can cover it.
@@ -213,13 +256,13 @@ export function Drawer({ open, onClose, title, children, wide }) {
     <div class="fixed inset-0 z-40 flex justify-end" onClick={onClose}>
       <div class="absolute inset-0 bg-black/55 drawer-fade" />
       <div
-        role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}
-        class={`drawer-in relative h-full w-full ${wide ? "max-w-3xl" : "max-w-xl"} bg-leaf border-l border-rule-strong flex flex-col safe-top shadow-[var(--shadow)]`}
+        ref={panel} data-drawer role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined}
+        class={`drawer-in relative h-full w-full ${wide ? "max-w-3xl" : "max-w-xl"} bg-leaf border-l border-rule-strong flex flex-col safe-top safe-right shadow-[var(--shadow)]`}
         onClick={(e) => e.stopPropagation()}
       >
         <div class="flex items-center gap-3 pl-4 pr-2 min-h-14 bg-ox text-ox-ink">
           <h2 class="cap text-xl flex-1 truncate">{title}</h2>
-          <button type="button" onClick={onClose} class="press inline-flex items-center gap-1.5 rounded min-h-11 px-3 font-semibold text-ox-ink hover:bg-black/15" aria-label="Close">
+          <button type="button" data-drawer-close onClick={onClose} class="press inline-flex items-center gap-1.5 rounded min-h-11 px-3 font-semibold text-ox-ink hover:bg-black/15" aria-label="Close">
             <X size={20} aria-hidden="true" /> Close
           </button>
         </div>

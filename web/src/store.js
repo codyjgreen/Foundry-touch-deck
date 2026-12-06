@@ -94,7 +94,7 @@ export async function act(action, params = {}, { success } = {}) {
     // Not reachable right now: hold game-changing taps for a few seconds instead of losing them.
     // Held with what it was meant for (scene, combat turn, selected and targeted tokens): if any of that has
     // changed when Foundry is back, it is dropped rather than applied to the wrong turn or token.
-    if (OFFLINE_CODES.has(e.code) && tapQueue.add(action, params, tapContext(state.value))) {
+    if (OFFLINE_CODES.has(e.code) && tapQueue.add(action, params, tapContext(state.value, action))) {
       queued.value = tapQueue.size;
       activity.push("queue", `Held ${action} until Foundry is back (${tapQueue.size} waiting)`);
       toast(`Not connected. ${tapQueue.size} tap${tapQueue.size === 1 ? "" : "s"} will be sent when Foundry is back (within 30 s).`, "info", 4000,
@@ -131,8 +131,11 @@ async function flushTaps() {
     // Turn and tokens are compared with the synced state as the replay starts (the held taps themselves may
     // move the turn or change the selection); the scene is compared live for every tap.
     const atStart = tapContext(state.value);
-    const r = await tapQueue.flush((a, p) => request(a, p), {
-      stillValid: (ctx) => sameContext(ctx, atStart) && (ctx?.sceneId ?? null) === (state.value.scene?.id ?? null),
+    // The first held tap also carries its context to Foundry (_expect), which refuses it with STALE if the game
+    // moved on. Later taps were made after it, against the game it leaves behind, so they aren't checked again there.
+    let first = true;
+    const r = await tapQueue.flush((a, p, ctx) => { const q = first && ctx ? { ...p, _expect: ctx } : p; first = false; return request(a, q); }, {
+      stillValid: (ctx) => sameContext(ctx, atStart) && (!ctx || !("sceneId" in ctx) || ctx.sceneId === (state.value.scene?.id ?? null)),
     });
     queued.value = tapQueue.size;
     const parts = [r.sent && `Sent ${r.sent} held tap${r.sent === 1 ? "" : "s"}`, r.dropped && `dropped ${r.dropped} (too old, or the scene, turn or tokens changed)`,

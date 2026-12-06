@@ -79,7 +79,8 @@ test("each tap's age is checked just before it is sent", async () => {
 test("a tap's context covers scene, combat turn, selected and targeted tokens", () => {
   const st = { scene: { id: "S" }, combat: { id: "C", round: 2, turn: 1 }, selected: [{ id: "b" }, { id: "a" }], targets: [{ id: "t" }] };
   const ctx = tapContext(st);
-  assert.ok(sameContext(ctx, tapContext({ ...st, selected: [{ id: "a" }, { id: "b" }] })));
+  assert.ok(sameContext(ctx, tapContext({ ...st, targets: [{ id: "t" }] })));
+  assert.ok(!sameContext(ctx, tapContext({ ...st, selected: [{ id: "a" }, { id: "b" }] })), "the first selected token matters");
   assert.ok(!sameContext(ctx, tapContext({ ...st, combat: { id: "C", round: 2, turn: 2 } })));
   assert.ok(!sameContext(ctx, tapContext({ ...st, targets: [] })));
   assert.ok(!sameContext(ctx, tapContext({ ...st, scene: { id: "X" } })));

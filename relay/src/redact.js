@@ -25,5 +25,5 @@ export function redactAddresses(text) {
     if (port && V4.test(port[1].replace(/^::ffff:/i, ""))) return `[address]:${port[2]}${tail}`;
     // "::1" ends in a digit but starts with colons: try the whole run too.
     return isAddress(run) ? "[address]" : run;
-  });
+  }).replaceAll("[[address]]", "[address]"); // a bracketed IPv6 ([fe80::1]:30000) becomes [address]:30000
 }

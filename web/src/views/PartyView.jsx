@@ -29,7 +29,7 @@ export function PartyView() {
   const [focus, setFocus] = useState(null);
   const online = s.party.filter((p) => p.online).length;
   return (
-    <div class="p-3">
+    <div class="p-3 max-w-[105rem] mx-auto">
       <Section title="Party" note={s.party.length ? `${s.party.length} character${s.party.length === 1 ? "" : "s"} · ${online} player${online === 1 ? "" : "s"} online` : null} pad={false}>
         {!s.party.length ? (
           <Empty icon={Users} title="No player characters yet">Assign a character to each player in Foundry (Settings → Users → the player → Character) and they appear here.</Empty>
@@ -43,7 +43,7 @@ export function PartyView() {
         <TimeStrip />
       </div>
 
-      <div class="grid gap-3 lg:grid-cols-2 items-start">
+      <div class="grid grid-cols-1 gap-3 lg:grid-cols-2 items-start">
         <div>
           <GroupRoll />
           {s.capabilities?.tokenbar && <AwardXp />}
@@ -78,14 +78,14 @@ function TimeStrip() {
   const [rest, setRest] = useState(null); // "short" | "long" while the rest drawer is open
   if (!time) return null;
   return (
-    <div class="leaf flex flex-wrap items-center gap-2 px-3 py-2 min-h-14 flex-1 min-w-72">
+    <div class="leaf flex flex-wrap items-center gap-2 px-3 py-2 min-h-14 flex-1 min-w-[min(18rem,100%)]">
       <Clock size={20} class="text-ink-3 shrink-0" aria-hidden="true" />
       <span class="num text-xl leading-tight mr-1" aria-live="polite" title={time.source !== "core" ? time.source : undefined}>{time.label}</span>
       <div class="flex flex-wrap gap-1.5" role="group" aria-label="Move time on">
         {STEPS.map(([n, label]) => <Btn key={n} size="sm" onClick={() => advanceTime(n, label)}>{label}</Btn>)}
       </div>
       {s.gm?.canRest && (
-        <div class="flex gap-1.5 ml-auto">
+        <div class="flex flex-wrap gap-1.5 ml-auto">
           <Btn size="sm" onClick={() => setRest("short")}><Tent size={16} aria-hidden="true" />Short rest…</Btn>
           <Btn size="sm" onClick={() => setRest("long")}><Moon size={16} aria-hidden="true" />Long rest…</Btn>
         </div>
@@ -252,7 +252,7 @@ function useWhoSees(storageKey) {
 function WhoSees({ w, class: cls = "" }) {
   return (
     <div class={`flex flex-wrap items-center gap-2 ${cls}`}>
-      <Segmented label="Who sees it" value={w.mode} onChange={w.set} options={MODE_OPTIONS} />
+      <Segmented scroll label="Who sees it" value={w.mode} onChange={w.set} options={MODE_OPTIONS} />
       {w.override
         ? <span class="text-sm text-ink-2 inline-flex items-center gap-2">Overrides band ({MODE_LABEL[w.band] ?? w.band})<Btn size="sm" onClick={w.reset}>Use band</Btn></span>
         : <span class="text-sm text-ink-2">Uses band: {MODE_LABEL[w.band] ?? w.band}</span>}
@@ -275,11 +275,12 @@ function Roster({ party, onOpen }) {
   const passLabels = [...new Set(party.flatMap((p) => (p.passives ?? []).map((x) => x.label)))].slice(0, 3);
   const cols = `minmax(14rem,2fr) minmax(9rem,1.2fr) 4rem ${passLabels.map(() => "4.5rem").join(" ")} 4rem minmax(8rem,1.4fr)`;
   return (<>
-    {/* Phones and small tablets: one card per PC, every number visible without scrolling sideways. */}
-    <div class="ruled md:hidden">
+    {/* Below the width the table needs (phones, small tablets, a phone on its side): one card per PC,
+        every number visible without scrolling sideways. */}
+    <div class="ruled lg:hidden">
       {party.map((p) => <RosterCard key={p.id} p={p} passLabels={passLabels} onOpen={() => onOpen(p.id)} />)}
     </div>
-    <div class="overflow-x-auto max-md:hidden">
+    <div class="overflow-x-auto max-lg:hidden">
       <div class="min-w-[52rem]">
         <div class="grid items-center gap-x-3 px-3 py-1.5 border-b border-rule bg-leaf-2 cap text-sm text-ink-2" style={{ gridTemplateColumns: cols }}>
           <span>Character</span><span>Hit points</span><span class="text-center">AC</span>
@@ -464,7 +465,7 @@ function GroupRoll() {
       <div class="grid grid-cols-3 sm:grid-cols-4 gap-1.5">
         {list.map((c) => (
           <button type="button" key={c[2] + c[1]} disabled={busy || !s.party.length} onClick={() => roll(c)}
-            class="press rounded border border-rule-strong bg-leaf-2 min-h-12 px-2 font-semibold disabled:opacity-40">{c[0]}</button>
+            class="press rounded border border-rule-strong bg-leaf-2 min-h-12 px-2 [overflow-wrap:anywhere] font-semibold disabled:opacity-40">{c[0]}</button>
         ))}
       </div>
     </Section>

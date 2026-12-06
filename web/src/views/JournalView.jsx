@@ -6,7 +6,7 @@ import {
 } from "lucide-preact";
 import { act, bridge, journalTarget, consumeRollPrefs, toast, state } from "../store.js";
 import { request } from "../net/socket.js";
-import { Btn, Empty, FoundryHtml, Img } from "../components/ui.jsx";
+import { Btn, Empty, FoundryHtml, Img, appWidth } from "../components/ui.jsx";
 import { Slideshows } from "../components/Extras.jsx";
 
 export function JournalView() {
@@ -40,7 +40,7 @@ export function JournalView() {
     try {
       setPage(await request("journal.page", { uuid }));
       readerRef.current?.scrollTo?.(0, 0);
-      if (window.innerWidth < 900) setShowList(false);
+      if (appWidth() < 900) setShowList(false);
     } catch (e) { toast(e.message, "error"); }
     setLoading(false);
   };
@@ -54,7 +54,7 @@ export function JournalView() {
   const idx = page?.pages?.findIndex((p) => p.uuid === page.uuid) ?? -1;
 
   return (
-    <div class="h-full flex p-3 gap-3">
+    <div class="h-full flex p-3 gap-3 max-w-[105rem] mx-auto">
       {showList && (
         <nav aria-label="Journals" class="leaf w-full md:w-80 lg:w-96 shrink-0 flex flex-col min-h-0">
           <div class="bar">Journals</div>
@@ -86,7 +86,7 @@ export function JournalView() {
                 <div class="px-3 pt-4 pb-1.5 cap text-sm text-ink-2">All journals</div>
               </>
             )}
-            {results == null ? <p class="p-3 text-ink-2 inline-flex items-center gap-2"><Loader2 size={16} class="animate-spin" aria-hidden="true" />Loading…</p>
+            {results == null ? <p class="p-3 text-ink-2 inline-flex items-center gap-2"><Loader2 size={16} class="animate-spin motion-reduce:animate-none" aria-hidden="true" />Loading…</p>
               : results.length === 0 ? <Empty icon={Search}>{query ? `No journal mentions “${query}”.` : "This world has no journals."}</Empty> : (
               <div class="ruled border-b border-rule">
                 {results.map((j) => (

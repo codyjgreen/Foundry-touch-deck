@@ -12,7 +12,7 @@ Tap the **world name** (or the dot beside it) in the deck's header. A small yell
 
 ### Get a debug report
 
-On the Status page, under **Activity**, tap **Copy report** (or **Download report** on a device that can't copy). The report is plain text with everything needed to look into a problem: versions, connection, the scene you're viewing, the party and where it came from, Foundry's active modules and recent failures, the relay's connection history, keys that can't find their target, and the activity list. It never includes your PIN or secrets. Paste it into a bug report or a message.
+On the Status page, under **Activity**, tap **Copy report** (or **Download report** on a device that can't copy). The report is plain text with everything needed to look into a problem: versions, connection, the scene you're viewing, the party and where it came from, Foundry's active modules and recent failures, the relay's connection history, keys that can't find their target, and the activity list. It never includes your PIN, secrets or network addresses, and it leaves out user names and the code locations of Foundry errors unless you tick **Include user names and code locations** (only worth it if the developer asks). Paste it into a bug report or a message.
 
 Then find your problem below.
 
@@ -104,7 +104,7 @@ Then reload the Foundry tab.
 
 If the GM computer went to sleep or the Foundry tab closed, the deck shows **Waiting for Foundry** and reconnects by itself once you're back. Keep the GM computer awake during play.
 
-If the Wi-Fi drops for a moment, taps that change the game and **never reached Foundry** are held and sent when Foundry is back. Taps older than 30 seconds are dropped rather than sent late, and so are taps made for a different moment: if the scene, the combat turn, or the selected or targeted tokens have changed in Foundry meanwhile. **Discard** drops them straight away.
+If the Wi-Fi drops for a moment, taps that change the game and **never reached Foundry** are held and sent when Foundry is back. Taps older than 30 seconds are dropped rather than sent late, and so are taps made for a different moment: if what the tap depends on has changed in Foundry meanwhile (the scene for a door or light, the turn for Next turn, the targets for damage, the selected tokens for token keys and macros). Music, pause and time taps always go through. Foundry checks this too before it acts. **Discard** drops them straight away.
 
 If the connection drops **after** a tap was sent but before Foundry answered, the deck can't know whether it happened, so it never sends it again by itself. It says "Check Foundry: it may have happened": look at Foundry, then tap again only if it didn't.
 

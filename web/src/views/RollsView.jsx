@@ -12,7 +12,7 @@ const DICE = [4, 6, 8, 10, 12, 20, 100];
 
 export function RollsView() {
   return (
-    <div class="p-3 grid gap-3 lg:grid-cols-[360px_minmax(0,1fr)] items-start">
+    <div class="p-3 grid grid-cols-1 gap-3 lg:grid-cols-[360px_minmax(0,1fr)] items-start max-w-[105rem] mx-auto">
       <DiceTray />
       <div class="grid gap-3 min-w-0 max-lg:order-first"><MidiQueue /><Feed /></div>
     </div>

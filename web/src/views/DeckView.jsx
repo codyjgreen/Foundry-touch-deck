@@ -3,12 +3,12 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
   Pencil, Check, Plus, Sparkles, Download, Upload, Undo2, RefreshCw, GripVertical, Zap, Search, Copy, Play,
-  ChevronLeft, ChevronRight, FileJson, X, LayoutGrid, ArrowLeftRight, MapPin, WandSparkles, Link2,
+  ChevronLeft, ChevronRight, FileJson, X, LayoutGrid, ArrowLeftRight, MapPin, WandSparkles, Link2, Settings2, ChevronUp, ChevronDown,
 } from "lucide-preact";
 import { deck, state, act, toast, deckPage, setDeckPage, deckEditing, follow, setFollow, profile, setProfile, bridge } from "../store.js";
 import { layoutsFor } from "../lib/layouts.js";
 import { DeckButton, HoldButton, runButton } from "../components/DeckButton.jsx";
-import { Btn, Menu, Drawer, Empty, Segmented, IconGrid, ColorRow, thumb, useEdgeFade, useRevealSelected } from "../components/ui.jsx";
+import { Btn, Menu, Drawer, Empty, Segmented, IconGrid, ColorRow, thumb, useEdgeFade, useRevealSelected, appWidth } from "../components/ui.jsx";
 import { ActionForm } from "../components/ActionForm.jsx";
 import { SequenceEditor } from "../components/SequenceEditor.jsx";
 import { catalogFor } from "../lib/catalog.js";
@@ -36,6 +36,8 @@ export function DeckView() {
   const [wizardFirstRun, setWizardFirstRun] = useState(false);
   const openWizard = (firstRun) => { setWizardFirstRun(!!firstRun); setWizard(true); };
   const [library, setLibrary] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false); // phones: the "This device / This page" rows of the edit bar
+  const fold = moreOpen ? "" : "max-sm:hidden";
   const [linksOpen, setLinksOpen] = useState(false); // Follow scene + this page's scene links, folded away by default
   const [linkOfferOff, setLinkOfferOff] = useState(() => localStorage.getItem("ftd.linkOffer") === "off");
   const [edit, setEdit] = useState(null); // { where: "page"|"hotbar", button }
@@ -190,12 +192,12 @@ export function DeckView() {
   const dismissSetup = () => save({ ...structuredClone(doc), setup: { ...(doc.setup ?? {}), done: true, at: Date.now(), dismissed: true } });
 
   return (
-    <div class="p-3">
+    <div class="p-3 max-w-[105rem] mx-auto">
       <div class="flex items-center gap-2 mb-3">
         <div ref={pagesFade} class="flex items-center gap-0.5 p-0.5 rounded border border-rule-strong bg-leaf-2 overflow-x-auto no-scrollbar edge-fade flex-1 min-w-0" role="tablist" aria-label="Deck pages">
           {pages.map((p) => (
             <button type="button" role="tab" aria-selected={page?.id === p.id} key={p.id} onClick={() => selectPage(p.id)}
-              class={`press shrink-0 rounded-[3px] px-3.5 min-h-11 font-semibold whitespace-nowrap inline-flex items-center gap-1.5 ${page?.id === p.id ? "bg-ink text-leaf" : "text-ink-2 hover:bg-leaf-3"}`}>
+              class={`press relative shrink-0 rounded-[3px] px-3.5 min-h-11 font-semibold whitespace-nowrap inline-flex items-center gap-1.5 ${page?.id === p.id ? "bg-ink text-leaf" : "text-ink-2 hover:bg-leaf-3"}`}>
               {isLinked(p) && <MapPin size={15} aria-hidden="true" />}{p.name}{isLinked(p) && <span class="sr-only">, opens with its scene</span>}
             </button>
           ))}
@@ -215,7 +217,7 @@ export function DeckView() {
 
       {editing && (
         <div class="leaf mb-3">
-          <div class="bar">Edit deck<span class="bar-note">Drag a key by its grip to move it. Tap a key to change it.</span></div>
+          <div class="bar max-sm:flex-wrap">Edit deck<span class="bar-note max-sm:basis-full max-sm:!ml-0">Drag a key by its grip to move it. Tap a key to change it.</span></div>
           <div class="p-2.5 flex flex-wrap items-center gap-2">
             {naming ? <NameInput initial={naming === "rename" ? page?.name : ""} label={naming === "new" ? "New page name" : naming === "profile" ? "Profile name (e.g. iPad, Laptop, Curse of Strahd)" : "Page name"} onDone={saveName} onCancel={() => setNaming(null)} /> : <>
               <Btn size="sm" onClick={() => setNaming("new")}><Plus size={16} aria-hidden="true" />New page</Btn>
@@ -229,14 +231,18 @@ export function DeckView() {
                 { label: "Export layout", icon: Download, note: "Save every page and mood to a file", run: exportLayout },
                 { label: "Import layout", icon: Upload, note: "Add pages from a file, or replace the deck", run: () => fileRef.current?.click() },
               ]} />
+              {/* Phones: the device and page rows fold away so the keys stay on screen while editing. */}
+              <Btn size="sm" class="sm:hidden" active={moreOpen} aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
+                <Settings2 size={16} aria-hidden="true" />Page settings{moreOpen ? <ChevronUp size={15} aria-hidden="true" /> : <ChevronDown size={15} aria-hidden="true" />}
+              </Btn>
               <input ref={fileRef} type="file" accept="application/json,.json" class="hidden" onChange={(e) => { const f = e.currentTarget.files?.[0]; e.currentTarget.value = ""; if (f) readImport(f); }} />
             </>}
           </div>
           {!naming && (
-            <div class="px-2.5 py-2 border-t border-rule flex flex-wrap items-center gap-2">
+            <div class={`px-2.5 py-2 border-t border-rule flex flex-wrap items-center gap-2 ${fold}`}>
               <span class="cap text-ink-2 mr-1">This device</span>
               {profiles.length ? (
-                <Segmented label="Profile for this device" value={profile.value ?? ""} onChange={(v) => setProfile(v)}
+                <Segmented scroll label="Profile for this device" value={profile.value ?? ""} onChange={(v) => setProfile(v)}
                   options={[{ value: "", label: "Every page" }, ...profiles.map((pr) => ({ value: pr.id, label: pr.name }))]} />
               ) : <span class="text-sm text-ink-2">Shows every page.</span>}
               <Btn size="sm" onClick={() => setNaming("profile")}><Plus size={15} aria-hidden="true" />New profile</Btn>
@@ -257,7 +263,7 @@ export function DeckView() {
             </div>
           )}
           {page && !naming && (
-            <div class="px-2.5 py-2 border-t border-rule flex flex-wrap items-center gap-2">
+            <div class={`px-2.5 py-2 border-t border-rule flex flex-wrap items-center gap-2 ${fold}`}>
               <span class="cap text-ink-2 mr-1">This page</span>
               <Btn size="sm" onClick={() => setNaming("rename")}><Pencil size={15} aria-hidden="true" />Rename</Btn>
               <Btn size="sm" active={linksOpen} aria-expanded={linksOpen} aria-controls="ftd-scene-links" onClick={() => setLinksOpen(!linksOpen)}>
@@ -269,14 +275,14 @@ export function DeckView() {
                   <Btn size="sm" disabled={pageIndex >= doc.pages.length - 1} onClick={() => movePage(1)} aria-label="Move page right">Move right<ChevronRight size={16} aria-hidden="true" /></Btn>
                 </span>
               )}
-              <Segmented label="Columns" value={page.columns} onChange={(n) => mutate((d) => { pageOf(d).columns = n; })}
+              <Segmented scroll label="Columns" value={page.columns} onChange={(n) => mutate((d) => { pageOf(d).columns = n; })}
                 options={[3, 4, 5, 6, 8].map((n) => ({ value: n, label: `${n} across` }))} />
               {page.source?.kind === "scene" && <Btn size="sm" onClick={refreshPage}><RefreshCw size={15} aria-hidden="true" />Rebuild from this scene</Btn>}
               {doc.pages.length > 1 && <HoldButton onConfirm={() => { mutate((d) => { d.pages = d.pages.filter((p) => p.id !== page.id); }).then((ok) => ok && toastUndo("Page deleted", "info")); }}>Hold: delete page</HoldButton>}
             </div>
           )}
           {page && !naming && profiles.length > 0 && (
-            <div class="px-2.5 py-2 border-t border-rule flex flex-wrap items-center gap-2" role="group" aria-label="Profiles that show this page">
+            <div class={`px-2.5 py-2 border-t border-rule flex flex-wrap items-center gap-2 ${fold}`} role="group" aria-label="Profiles that show this page">
               <span class="cap text-ink-2 mr-1">Show on</span>
               {profiles.map((pr) => {
                 const on = !page.profiles?.length || page.profiles.includes(pr.id);
@@ -540,7 +546,7 @@ function MacroGrid() {
 
 // Fewer columns on narrow screens (phones, split view) regardless of page setting.
 function colsFor(n) {
-  const w = window.innerWidth;
+  const w = appWidth();
   if (w < 500) return Math.min(n, 3);
   if (w < 800) return Math.min(n, 4);
   return n;

@@ -6,6 +6,7 @@ import { absUrl, enrich, showJournal, stripHtml, messageOptions, systemRollMode,
 import { ActionError, need, sceneOrThrow, toggle } from "./errors.js";
 import { DAMAGE_ACTIONS, rememberHpChange } from "./damage.js";
 import { MODULE_VERSION } from "./constants.js";
+import { checkExpect, currentContext } from "./expect.js";
 import { SEQUENCE_ACTIONS } from "./sequence.js";
 import { SETUP_ACTIONS } from "./setup.js";
 import { TABLE_ACTIONS } from "./tabletools.js";
@@ -617,7 +618,12 @@ export async function dispatch(action, params, bridge) {
   const fn = typeof action === "string" && Object.hasOwn(ACTIONS, action) ? ACTIONS[action] : null;
   if (!fn) return { ok: false, error: { code: "UNKNOWN_ACTION", message: `Unknown action "${action}"` } };
   try {
-    const data = await fn(params ?? {}, bridge);
+    // A held tap sent late says what it was meant for; refuse it if the game has moved on (see expect.js).
+    const p = checkExpect(params ?? {}, currentContext({
+      sceneId: canvas?.scene?.id, combat: game.combat,
+      selectedIds: (canvas?.tokens?.controlled ?? []).map((t) => t.id), targetIds: [...(game.user?.targets ?? [])].map((t) => t.id),
+    }));
+    const data = await fn(p, bridge);
     return { ok: true, data: data ?? null };
   } catch (e) {
     console.error(`Touch Deck | action ${action} failed`, e);
