@@ -1,4 +1,4 @@
-// Setup wizard: look at the world (setup.inspect), suggest pages with a reason for each, preview them with
+// Setup wizard: inspect the world, suggest pages with a reason for each, and preview them with
 // editable names, then make them all in one save (one Undo).
 import { useEffect, useState } from "preact/hooks";
 import { Check, ChevronLeft, ChevronRight, MapPin, RefreshCw, LayoutGrid, CircleCheck, CirclePlus, Users } from "lucide-preact";
@@ -7,7 +7,7 @@ import { state, deck, toast, setDeckPage } from "../store.js";
 import { request } from "../net/socket.js";
 import { Btn, Drawer, Empty, Img } from "./ui.jsx";
 import { DeckButton } from "./DeckButton.jsx";
-import { suggestPages, inspectFromState, addSuggestedPages } from "../lib/pageBuilders.js";
+import { setupWizardSuggestions, inspectFromState, addSuggestedPages } from "../lib/pageBuilders.js";
 import { mutate } from "../lib/deckEdit.js";
 import { plural } from "../lib/plural.js";
 
@@ -41,7 +41,7 @@ export function SetupWizard({ open, onClose, firstRun = false }) {
       data = inspectFromState(state.value); // older module: suggest from what the deck already knows
     }
     setInspect(data);
-    setItems(suggestPages(data, state.value, deck.value));
+    setItems(setupWizardSuggestions(data, state.value, deck.value));
     setPartyPick(new Set((data.characters ?? []).filter((c) => c.inParty).map((c) => c.id)));
     setPhase(firstRun && data.modules ? "welcome" : "pick");
   };
@@ -55,7 +55,7 @@ export function SetupWizard({ open, onClose, firstRun = false }) {
         await request("party.set", { actorIds: ids });
         const data = await request("setup.inspect");
         setInspect(data);
-        setItems(suggestPages(data, state.value, deck.value));
+        setItems(setupWizardSuggestions(data, state.value, deck.value));
         toast(ids.length ? `Party: ${ids.length} character${ids.length === 1 ? "" : "s"}` : "Party: worked out automatically again", "ok");
       } catch (e) { toast(e.message, "error"); setBusy(false); return; }
       setBusy(false);
@@ -88,14 +88,16 @@ export function SetupWizard({ open, onClose, firstRun = false }) {
     const ok = await mutate((d) => { addSuggestedPages(d, pages); markWorld(d, inspect?.world?.id); });
     setBusy(false);
     if (!ok) return;
-    setDeckPage(pages[0].id);
+    const firstPage = deck.value?.pages.find((p) => p.id === pages[0].id
+      || (p.source?.kind === "suggested" && p.source.id === pages[0].source.id));
+    if (firstPage) setDeckPage(firstPage.id);
     toast(`Made ${plural(chosen.length, "page")}. Undo is in the edit toolbar.`, "ok", 3000);
     onClose();
   };
 
   const sys = inspect?.system;
   const mods = Object.entries(inspect?.capabilities ?? {}).filter(([k, v]) => v && MODULE_NAMES[k]).map(([k]) => MODULE_NAMES[k]);
-  const title = { welcome: "Set up the deck for this world", party: "Who's in the party?", preview: "Check the pages" }[phase] ?? "Suggested pages";
+  const title = { welcome: "Set up this deck", party: "Who's in the party?", preview: "Check the pages" }[phase] ?? "Suggested pages";
   const summary = moduleSummary(inspect?.modules ?? []);
   const steps = firstRun ? ["Your world", "Party", "Pages", "Check"] : null;
   const stepAt = { welcome: 0, party: 1, pick: 2, preview: 3 }[phase];
@@ -120,8 +122,9 @@ export function SetupWizard({ open, onClose, firstRun = false }) {
         <p class="text-ink-2 mb-3">
           The deck looked at <span class="font-semibold text-ink">{inspect.world?.title ?? "your world"}</span>
           {sys?.id ? <> ({sys.title ?? sys.id}{sys.version ? ` ${sys.version}` : ""})</> : null}:{" "}
-          {plural(inspect.scenes?.length ?? 0, "scene")}, {plural(inspect.counts?.playlistsWithTracks ?? 0, "playlist")}, {plural(inspect.counts?.macros ?? 0, "macro")}, {plural(inspect.counts?.tables ?? 0, "roll table")}.
-          Next you pick the party and the pages to make. Nothing you have is replaced.
+          {plural(inspect.scenes?.length ?? 0, "scene")} inspected, {plural(inspect.counts?.playlistsWithTracks ?? 0, "playlist")}, {plural(inspect.counts?.macros ?? 0, "macro")}, {plural(inspect.counts?.tables ?? 0, "roll table")}.
+          Next you pick the party and the pages to make.
+          {(inspect.scenes?.length ?? 0) >= 60 && " The inspection checks up to 60 scenes, starting with the viewed and active scenes, then scenes in Foundry’s navigation."}
         </p>
         <section class="leaf mb-3" aria-label="Modules found">
           <div class="bar">Modules found<span class="bar-note">{summary.active.length}</span></div>
@@ -181,7 +184,7 @@ export function SetupWizard({ open, onClose, firstRun = false }) {
           {sys?.id ? <>System: <span class="font-semibold text-ink">{sys.title ?? sys.id}{sys.version ? ` ${sys.version}` : ""}</span>. </> : null}
           Modules the deck uses: <span class="font-semibold text-ink">{summary.active.length ? summary.active.map((m) => m.name).join(", ") : mods.length ? mods.join(", ") : "none active"}</span>.
         </p>}
-        <p class="text-ink-2 mb-3">Tick the pages you want. You can rename them on the next step, and change any key later.</p>
+        <p class="text-ink-2 mb-3">Tick the pages you want. Selecting an existing suggested page replaces its keys. You can rename pages on the next step.</p>
         {!firstRun && inspect?.characters && <div class="mb-3"><Btn size="sm" onClick={() => setPhase("party")}><Users size={15} aria-hidden="true" />Choose the party…</Btn></div>}
         {items.length ? (<>
           {fresh.length ? <div class="leaf ruled mb-4">{fresh.map(row)}</div> : <p class="text-ink-2 mb-3">You already have every suggested page.</p>}
@@ -199,7 +202,7 @@ export function SetupWizard({ open, onClose, firstRun = false }) {
       </>}
 
       {phase === "preview" && <>
-        <p class="text-ink-2 mb-3">These pages are added after your own. Nothing is replaced.</p>
+        <p class="text-ink-2 mb-3">{chosen.some((x) => x.have) ? "Existing selections keep their place and get new keys. New pages are added at the end." : "New pages are added after your own."}</p>
         {chosen.map((x) => (
           <section key={x.id} class="leaf mb-3">
             <div class="p-2.5 flex flex-wrap items-center gap-2 border-b border-rule">
