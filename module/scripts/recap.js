@@ -146,6 +146,30 @@ export function diffEvents(name, pc, before, after) {
   return out;
 }
 
+/**
+ * Creatures whose HP is being put back by an undo (damage.undo marks them while it restores). Their next HP change
+ * takes the undone hit (or heal) out of the log instead of counting as healing (or damage).
+ */
+export const undoing = new Set();
+
+/**
+ * Apply an undo's HP change to the log: each dmg/heal it would add removes the newest opposite event of the same
+ * size for that creature (and a knock-down it reverses removes the newest "down"). Other events are kept. Pure:
+ * edits `events` in place and returns it.
+ */
+export function retractEvents(events, undoEvents, before, after) {
+  const dropLast = (match) => { for (let i = events.length - 1; i >= 0; i--) if (match(events[i])) { events.splice(i, 1); return true; } return false; };
+  for (const e of undoEvents) {
+    if (e.k === "dmg" || e.k === "heal") {
+      const opposite = e.k === "dmg" ? "heal" : "dmg";
+      dropLast((x) => x.k === opposite && x.name === e.name && x.amount === e.amount);
+    } else if (e.k !== "down") events.push(e);
+  }
+  const name = undoEvents[0]?.name;
+  if (name && before?.hp && after?.hp && before.hp.value <= 0 && after.hp.value > 0) dropLast((x) => x.k === "down" && x.name === name);
+  return events;
+}
+
 let incoming = new Map(); // actor uuid -> { name, items, timer }: new items, waiting to see if it's an import
 
 export function registerRecapHooks() {
@@ -159,7 +183,15 @@ export function registerRecapHooks() {
     const after = snapshot(actor);
     seenState.set(actor.uuid, after);
     if (!isActiveGM() || !before) return; // first sighting: nothing to compare with yet
-    for (const e of diffEvents(actor.name, isPlayerCharacter(actor), before, after)) push(e);
+    const events = diffEvents(actor.name, isPlayerCharacter(actor), before, after);
+    if (undoing.has(actor.uuid)) {
+      log ??= load();
+      retractEvents(log.events, events, before, after);
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(save, 1000);
+      return;
+    }
+    for (const e of events) push(e);
   });
   // New items on a character are loot, unless a dozen arrive at once (importing or rebuilding a sheet).
   Hooks.on("createItem", (item) => {

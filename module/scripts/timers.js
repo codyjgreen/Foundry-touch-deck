@@ -9,8 +9,13 @@ import { ActionError, need } from "./errors.js";
  * Works from what Foundry prepares on the effect: duration { type, remaining (rounds), label } and isExpired (v14).
  */
 export function timerOf(effect) {
-  if (!effect || effect.disabled || effect.isSuppressed) return null;
+  if (!effect || effect.disabled) return null;
   const d = effect.duration ?? {};
+  // v14 suppresses an effect once it has expired, so "suppressed" alone doesn't mean "not timed": an expired one
+  // must still be found (for the "ends" reminder and Remove). Other suppressed effects (e.g. an unequipped item's)
+  // are skipped below.
+  const markedExpired = d.expired === true || effect.isExpired === true;
+  if (effect.isSuppressed && !markedExpired) return null;
   // v14: { value, units: "rounds" | "turns" | "seconds"…, remaining (in those units, negative once past), expired }.
   // Older cores: { type: "turns", rounds, turns, remaining (in rounds) }.
   // (d.type is only read on older cores: on v14 it's a deprecated alias that logs a warning.)
@@ -18,18 +23,24 @@ export function timerOf(effect) {
     : d.units === undefined && (d.type === "turns" || Number(d.rounds) > 0 || Number(d.turns) > 0) ? "rounds" : null;
   if (!unit) return null;
   const remaining = Number(d.remaining);
-  if (!Number.isFinite(remaining)) return null; // not in a running combat: Foundry shows it as time, not rounds
+  if (!Number.isFinite(remaining) && !markedExpired) return null; // not in a running combat: Foundry shows it as time, not rounds
   // Run out: Foundry marked it, or the count is past zero. At exactly zero it's only run out when the effect has no
   // expiry event of its own (v14 can end an effect at a set combatant's turn start or end, later than the count).
-  const expired = d.expired === true || effect.isExpired === true || remaining < 0 || (remaining === 0 && !d.expiry);
-  const n = Math.max(0, Math.ceil(remaining));
+  const expired = markedExpired || remaining < 0 || (remaining === 0 && !d.expiry);
+  const n = Number.isFinite(remaining) ? Math.max(0, Math.ceil(remaining)) : 0;
   const short = unit === "turns" ? `${n}t` : `${n}r`;
   const left = expired ? "ends now" : d.label || `${n} ${unit === "turns" ? "turn" : "round"}${n === 1 ? "" : "s"}`;
   return { id: effect.id, name: effect.name ?? effect.label ?? "Effect", left, unit, n, short, expired };
 }
 
-/** Effects on an actor (its own and ones from its items), from the most recent prepared data. */
-const effectsOf = (actor) => (actor?.appliedEffects?.length ? actor.appliedEffects : [...(actor?.effects ?? [])]);
+/**
+ * Every effect on an actor, its own and ones from its items, including suppressed ones (appliedEffects leaves out
+ * suppressed effects, and v14 suppresses an effect as soon as it expires).
+ */
+const effectsOf = (actor) => {
+  if (typeof actor?.allApplicableEffects === "function") { try { return [...actor.allApplicableEffects()]; } catch { /* fall through */ } }
+  return actor?.appliedEffects?.length ? actor.appliedEffects : [...(actor?.effects ?? [])];
+};
 
 /**
  * The timed effects on an actor for the Fight list: run-out first, then soonest to end. Turns count as a fraction
@@ -77,7 +88,7 @@ export function registerTimerHooks(bridge) {
   Hooks.on("combatTurnChange", (combat) => {
     if (!game.user?.isGM || game.users.activeGM?.id !== game.user.id || bridge.status !== "online") return;
     // Durations are recomputed for the new turn before reading them.
-    for (const c of combat.combatants) for (const e of c.actor?.effects ?? []) { try { e.updateDuration?.(); } catch { /* older core */ } }
+    for (const c of combat.combatants) for (const e of effectsOf(c.actor)) { try { e.updateDuration?.(); } catch { /* older core */ } }
     for (const x of newlyExpired(combat.combatants, seen)) {
       bridge.emit("notify", {
         text: x.removable ? `${x.name} ends on ${x.actorName}` : `${x.name} ends on ${x.actorName} (from an item: change it on the sheet)`, kind: "info",

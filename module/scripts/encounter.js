@@ -89,6 +89,31 @@ export function clampInto(spots, rect, size) {
   return spots.map((p) => ({ x: p.x + dx, y: p.y + dy }));
 }
 
+/**
+ * Move any spot that would land on an existing token (or on another new one) to the nearest free spot, searching
+ * outward ring by ring in steps of `step` (the new creatures' footprint). occupied: [{ x, y, w, h }] in pixels.
+ * Spots that can't be freed within maxRings stay where they were. Pure, so it can be tested.
+ */
+export function avoidOccupied(spots, occupied, { step, rect = null, maxRings = 12 }) {
+  const taken = [...occupied];
+  const hits = (x, y) => taken.some((o) => x < o.x + o.w && x + step > o.x && y < o.y + o.h && y + step > o.y);
+  const inside = (x, y) => !rect || (x >= rect.x && y >= rect.y && x + step <= rect.x + rect.width && y + step <= rect.y + rect.height);
+  return spots.map((p) => {
+    let best = p;
+    if (hits(p.x, p.y)) {
+      search: for (let r = 1; r <= maxRings; r++) {
+        for (let dy = -r; dy <= r; dy++) for (let dx = -r; dx <= r; dx++) {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue; // only this ring
+          const x = p.x + dx * step, y = p.y + dy * step;
+          if (inside(x, y) && !hits(x, y)) { best = { x, y }; break search; }
+        }
+      }
+    }
+    taken.push({ x: best.x, y: best.y, w: step, h: step });
+    return best;
+  });
+}
+
 async function place({ entries, sceneId }) {
   const scene = sceneOrThrow();
   if (sceneId && sceneId !== scene.id) throw new ActionError("CHANGED", "The scene changed in Foundry, so nothing was placed. Try again on this scene.");
@@ -105,6 +130,9 @@ async function place({ entries, sceneId }) {
   let spots = blockPositions(total, { cx: view.x, cy: view.y, size: size * big });
   spots = spots.map((p) => { try { return canvas.grid?.getSnappedPoint ? canvas.grid.getSnappedPoint(p, { mode: CONST.GRID_SNAPPING_MODES.TOP_LEFT_CORNER }) : p; } catch { return p; } });
   spots = clampInto(spots, canvas.dimensions?.sceneRect, size * big);
+  // Never on top of a token that's already there (an earlier quick encounter, the party).
+  const occupied = scene.tokens.map((t) => ({ x: t.x, y: t.y, w: (Number(t.width) || 1) * size, h: (Number(t.height) || 1) * size }));
+  spots = avoidOccupied(spots, occupied, { step: size * big, rect: canvas.dimensions?.sceneRect ?? null });
   const docs = [];
   const names = [];
   let i = 0;

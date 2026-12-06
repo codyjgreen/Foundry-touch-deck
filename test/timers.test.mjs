@@ -57,3 +57,17 @@ test("a 1-turn effect sorts before a 3-round one", () => {
   const actor = { appliedEffects: [fx("r", "Long", rounds(3)), fx("t", "Quick", { value: 1, units: "turns", remaining: 1 })] };
   assert.deepEqual(timersOn(actor, 4, 6).map((t) => t.name), ["Quick", "Long"]);
 });
+
+test("v14: an expired effect is also suppressed, and is still found and announced", () => {
+  // What Foundry v14 reported on a real world: Bless 1 round, after the turn passed.
+  const bless = fx("b", "Bless", { value: 1, units: "rounds", remaining: -0.17, expired: true, expiry: null, label: "Expired" }, { isSuppressed: true, uuid: "Actor.h.ActiveEffect.b" });
+  assert.equal(timerOf(bless).expired, true);
+  assert.equal(timerOf(fx("u", "Unequipped", rounds(3), { isSuppressed: true })), null, "suppressed but not expired: no timer");
+  // appliedEffects leaves suppressed effects out, so the actor's full list must be used.
+  const actor = { uuid: "Actor.h", name: "Hans", appliedEffects: [], allApplicableEffects: function* () { yield bless; } };
+  bless.parent = actor;
+  assert.equal(timersOn(actor)[0].expired, true);
+  const out = newlyExpired([{ name: "Hans", actor }], new Set());
+  assert.equal(out.length, 1);
+  assert.equal(out[0].removable, true);
+});

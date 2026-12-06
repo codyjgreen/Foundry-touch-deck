@@ -32,6 +32,7 @@ function QuickEncounter({ onDone }) {
   const [opId] = useState(() => `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`); // one placement per open drawer
   const timer = useRef();
   const seq = useRef(0); // only the newest search may show its results
+  const placing = useRef(false); // a second tap before the re-render must not place (or toast) again
   useEffect(() => {
     clearTimeout(timer.current);
     if (!q.trim()) { setRes(null); return undefined; }
@@ -52,6 +53,8 @@ function QuickEncounter({ onDone }) {
   });
   const countOf = (x) => picked.find((p) => p.uuid === x.uuid)?.count ?? 0;
   const place = async () => {
+    if (placing.current) return;
+    placing.current = true;
     setBusy(true);
     try {
       // Placed on the scene the GM is looking at now; refused if the GM has moved on before Foundry answers.
@@ -61,7 +64,7 @@ function QuickEncounter({ onDone }) {
       toast(`Placed hidden: ${d.names.join(", ")}. Hold “Reveal & fight” when you're ready.`, "ok", 6000);
       setPicked([]);
       onDone();
-    } finally { setBusy(false); }
+    } finally { placing.current = false; setBusy(false); }
   };
   return (
     <div class="grid grid-cols-1 gap-3">

@@ -36,3 +36,20 @@ test("a block near the map's edge is shifted back inside the playable area", () 
   assert.ok(kept.every((p) => p.x >= 200 && p.y >= 200 && p.x <= 1100 && p.y <= 1100), JSON.stringify(kept));
   assert.equal(new Set(kept.map((p) => `${p.x},${p.y}`)).size, 4, "still four different squares");
 });
+
+test("a second encounter doesn't stack on tokens already there", () => {
+  const first = enc.blockPositions(4, { cx: 1000, cy: 1000, size: 100 });
+  const occupied = first.map((p) => ({ x: p.x, y: p.y, w: 100, h: 100 }));
+  const second = enc.avoidOccupied(enc.blockPositions(4, { cx: 1000, cy: 1000, size: 100 }), occupied, { step: 100 });
+  const key = (p) => `${p.x},${p.y}`;
+  const firstKeys = new Set(first.map(key));
+  assert.ok(second.every((p) => !firstKeys.has(key(p))), "none on a taken square");
+  assert.equal(new Set(second.map(key)).size, 4, "and none on each other");
+  // A big token covering several squares counts for all of them.
+  const big = enc.avoidOccupied([{ x: 100, y: 100 }], [{ x: 0, y: 0, w: 300, h: 300 }], { step: 100 });
+  assert.ok(big[0].x >= 300 || big[0].y >= 300 || big[0].x < 0 || big[0].y < 0);
+  // Free spots are left alone; a spot that can't move off the map stays inside it.
+  assert.deepEqual(enc.avoidOccupied([{ x: 500, y: 500 }], occupied, { step: 100 }), [{ x: 500, y: 500 }]);
+  const edge = enc.avoidOccupied([{ x: 0, y: 0 }], [{ x: 0, y: 0, w: 100, h: 100 }], { step: 100, rect: { x: 0, y: 0, width: 1000, height: 1000 } });
+  assert.ok(edge[0].x >= 0 && edge[0].y >= 0 && (edge[0].x > 0 || edge[0].y > 0));
+});

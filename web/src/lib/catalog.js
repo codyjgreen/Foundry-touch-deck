@@ -53,6 +53,8 @@ export const CATALOG = [
     fields: [{ key: "pan", label: "Pan to the token", type: "bool" }] },
   { group: "Combat", action: "actor.condition", label: "Condition on the selected tokens", params: { statusId: "prone", on: "toggle" }, picker: "condition",
     fields: [{ key: "on", label: "Apply", type: "toggle3" }] },
+  { group: "Combat", action: "actor.hp", label: "Damage or heal the selected token (with Undo)", params: { delta: -5 },
+    fields: [{ key: "delta", label: "HP change (−5 is 5 damage, 5 heals 5)", type: "number" }] },
   { group: "Combat", action: "token.untargetAll", label: "Clear targets", params: {} },
 
   { group: "Rolls", action: "roll.formula", label: "Roll a formula", params: { formula: "1d20", flavor: "" },

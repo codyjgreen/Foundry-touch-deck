@@ -2,6 +2,7 @@
 import { getAdapter } from "./systems/index.js";
 import { ActionError } from "./errors.js";
 import { isPlayerCharacter } from "./state.js";
+import { undoing } from "./recap.js";
 
 // ---- undo for applied damage ------------------------------------------------------------------
 // Kept in memory on the GM's client: at most 10 batches, each for 30 minutes. Lost when Foundry reloads.
@@ -212,7 +213,10 @@ export const DAMAGE_ACTIONS = {
       if (!actor) { skipped.push({ name: row.name, reason: "missing" }); continue; }
       const now = adapter.hpSnapshot(actor, token);
       if (!force && !sameHp(now, row.after)) { skipped.push({ name: row.name, reason: "changed" }); keep.push(row); continue; }
-      await adapter.restoreHp(actor, token, row.before);
+      // The recap takes the undone hit out instead of counting this as healing.
+      const mark = actor.uuid ?? null;
+      if (mark) undoing.add(mark);
+      try { await adapter.restoreHp(actor, token, row.before); } finally { if (mark) undoing.delete(mark); }
       const hp = adapter.hp(actor, token);
       restored.push({ name: row.name, hp: hp ? [hp.value, hp.max, hp.temp ?? 0] : null });
     }

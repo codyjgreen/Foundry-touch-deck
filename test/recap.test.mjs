@@ -1,7 +1,7 @@
 // Session recap (module/scripts/recap.js): the summary text and natural 20/1 detection.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { summarize, naturals, diffEvents } from "../module/scripts/recap.js";
+import { summarize, naturals, diffEvents, retractEvents } from "../module/scripts/recap.js";
 
 const t0 = Date.UTC(2026, 11, 5, 18);
 test("a session's events become a short, Discord-friendly recap", () => {
@@ -42,4 +42,19 @@ test("changes are read from the recorder's own before/after, temp HP included", 
   ]);
   assert.deepEqual(diffEvents("Goblin", false, before, after).map((e) => e.k), ["dmg", "down"], "no XP or coin for monsters");
   assert.deepEqual(diffEvents("Hans", true, null, after), [], "first sighting: nothing to compare");
+});
+
+test("an undone hit is taken out of the recap, not counted as healing", () => {
+  const hp = (value) => ({ hp: { value, total: value } });
+  const events = [{ k: "dmg", name: "Harry", amount: 4, pc: true }, { k: "dmg", name: "Harry", amount: 7, pc: true }, { k: "down", name: "Harry", pc: true }];
+  // Undo of the 7-point hit that dropped Harry: 0 → 7.
+  retractEvents(events, diffEvents("Harry", true, hp(0), hp(7)), hp(0), hp(7));
+  assert.deepEqual(events, [{ k: "dmg", name: "Harry", amount: 4, pc: true }]);
+  const r = summarize({ startedAt: 0, events }, { now: 60_000 });
+  assert.match(r.text, /Harry 4/);
+  assert.doesNotMatch(r.text, /Healing/);
+  // Nothing to match (the hit was before this session): no healing recorded either.
+  const none = [];
+  retractEvents(none, diffEvents("Harry", true, hp(5), hp(9)), hp(5), hp(9));
+  assert.deepEqual(none, []);
 });
