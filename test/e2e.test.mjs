@@ -1327,3 +1327,12 @@ test("party.request asks each online owner to roll, and only that player's answe
   deliver({ type: "rollResult", requestId: r.requestId, actorId: "pc1", userId: "u1", to: game.user.id, total: 20 });
   await assert.rejects(waitFor((m) => m.kind === "evt" && m.topic === "party.rollResult", 200));
 });
+
+test("Use on an ability waiting for its recharge says so (and offers the roll) instead of doing nothing", async () => {
+  const item = fake.tokenActor.items.get("w1");
+  const was = item.system.uses;
+  item.system.uses = { max: 1, value: 0, spent: 1, recovery: [{ period: "recharge", formula: "5" }] };
+  try {
+    await assert.rejects(call("roll.attack", { tokenId: "tok1", attackId: "w1:a1", part: "use" }), (e) => e.code === "RECHARGING" && /recharged \(5–6\)/.test(e.message));
+  } finally { item.system.uses = was; }
+});

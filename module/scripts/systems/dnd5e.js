@@ -192,8 +192,33 @@ export class Dnd5eAdapter extends BaseAdapter {
       case "attack": return activity.rollAttack(adv, dialog, message);
       case "damage": return activity.rollDamage({ isCritical: false }, dialog, message);
       case "crit": return activity.rollDamage({ isCritical: true }, dialog, message);
-      default: return activity.use({}, dialog, message);
+      default: {
+        // Nothing left to spend (a breath weapon waiting for its recharge): dnd5e would quietly do nothing.
+        const left = (u) => (u?.max ? Number(u.value ?? (u.max - (u.spent ?? 0))) : Infinity);
+        if (left(item.system.uses) <= 0 || left(activity.uses) <= 0) {
+          const recharge = item.system.uses?.recovery?.find?.((r) => r.period === "recharge");
+          if (recharge) throw new ActionError("RECHARGING", `${item.name} hasn't recharged (${recharge.formula}–6).`);
+          throw new ActionError("NO_USES", `${item.name} has no uses left.`);
+        }
+        // An area (Fireball, a breath weapon) would wait for the GM to place it on the map, and the deck with it.
+        // Skip placing it here: the chat card's "Place template" button still does it in Foundry.
+        const area = !!activity.target?.template?.type;
+        const r = await activity.use(area ? { create: { measuredTemplate: false } } : {}, dialog, message);
+        if (area && r && typeof r === "object") try { r.ftdAreaSkipped = true; } catch { /* frozen */ }
+        return r;
+      }
     }
+  }
+
+  /** Roll a monster ability's recharge (5–6 and the like). → { total, recharged } */
+  async rollRecharge(actor, itemId) {
+    const item = actor.items.get(itemId);
+    if (!item) throw new ActionError("NOT_FOUND", "Item not found on this actor");
+    const uses = item.system.uses;
+    const roll = await (uses?.rollRecharge?.({ apply: true }) ?? item.rollRecharge?.());
+    if (roll === undefined && !uses?.rollRecharge && !item.rollRecharge) throw new ActionError("NOT_SUPPORTED", "This dnd5e version can't roll recharge from the deck");
+    const r = Array.isArray(roll) ? roll[0] : roll;
+    return { total: typeof r?.total === "number" ? r.total : null, recharged: Number(item.system.uses?.value) > 0 };
   }
 
   async adjustHp(actor, token, delta) {

@@ -107,7 +107,8 @@ const CORE_ACTIONS = {
   "token.control": ({ tokenId, pan }) => {
     const t = canvas.tokens.get(need(tokenId, "tokenId"));
     if (!t) throw new ActionError("NOT_FOUND", "Token not on the viewed scene");
-    t.control({ releaseOthers: true });
+    // Foundry refuses while it waits for something on the map (placing a spell's area): say so instead of "ok".
+    if (t.control({ releaseOthers: true }) === false && !t.controlled) throw new ActionError("BUSY", "Foundry is waiting for you on the map (placing an area?). Right-click in Foundry to cancel it, then try again.");
     if (pan) canvas.animatePan({ x: t.center.x, y: t.center.y, duration: 400 });
     return { ok: true };
   },
@@ -285,7 +286,14 @@ const CORE_ACTIONS = {
     let summary = {};
     try { summary = adapter.rollSummary(result, part); } catch (e) { console.warn("Touch Deck | could not summarize roll", e); }
     if (summary.kind === "damage") { try { summary.save = adapter.attackSave(t.actor, p.attackId); } catch { summary.save = null; } }
+    if (result?.ftdAreaSkipped) summary.note = "Area not placed: use \"Place template\" on its chat card in Foundry.";
     return { ok: true, ...summary };
+  },
+  "item.recharge": async ({ tokenId, itemId }) => {
+    const t = tokenFrom({ tokenId });
+    const adapter = getAdapter();
+    if (!adapter.rollRecharge) throw new ActionError("NOT_SUPPORTED", "Recharge rolls aren't supported for this system");
+    return adapter.rollRecharge(t.actor, need(itemId, "itemId"));
   },
   "roll.formula": async ({ formula, flavor, tokenId, rollMode }) => {
     need(formula, "formula");

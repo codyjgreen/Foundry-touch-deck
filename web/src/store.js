@@ -90,6 +90,8 @@ export async function act(action, params = {}, { success } = {}) {
   try {
     const data = await request(action, params);
     if (success) toast(typeof success === "function" ? success(data) : success, "ok", 1400);
+    // Something the GM has to finish in Foundry (an area to place, a window to send): say it, whoever tapped.
+    if (data?.note) toast(data.note, "info", 6000);
     return data;
   } catch (e) {
     // Not reachable right now: hold game-changing taps for a few seconds instead of losing them.
@@ -105,10 +107,11 @@ export async function act(action, params = {}, { success } = {}) {
     // Errors stay up longer, so a GM looking away doesn't miss them. Retry only when Foundry said no:
     // after a time-out it may have done it anyway, and a second try could hit twice.
     // Initiative already rolled: Foundry asks before replacing it, so offer the re-roll as a choice.
-    if (e.code === "ALREADY_ROLLED") toast(e.message, "info", 8000, { label: "Roll again", run: () => act(action, { ...params, reroll: true }, { success: (d) => `New initiative: ${d?.total ?? "rolled"}` }) });
+    if (e.code === "RECHARGING" && action === "roll.attack") toast(e.message, "info", 8000, { label: "Roll recharge", run: () => act("item.recharge", { tokenId: params.tokenId, itemId: String(params.attackId).split(":")[0] }, { success: (d) => (d?.recharged ? `Recharged (rolled ${d.total ?? "?"})` : `Not yet (rolled ${d?.total ?? "?"})`) }) });
+    else if (e.code === "ALREADY_ROLLED") toast(e.message, "info", 8000, { label: "Roll again", run: () => act(action, { ...params, reroll: true }, { success: (d) => `New initiative: ${d?.total ?? "rolled"}` }) });
     else if (e.code === "TIMEOUT") toast("Timed out. Check Foundry before trying again: it may have happened anyway.", "error", 12000);
     else if (UNKNOWN_CODES.has(e.code)) toast(e.message || "The connection dropped before Foundry answered. Check Foundry: it may have happened.", "error", 12000);
-    else toast(e.message || "Action failed", "error", 12000, { label: "Retry", run: () => act(action, params, { success }) });
+    else toast(e.message || "Action failed", "error", 8000, { label: "Retry", run: () => act(action, params, { success }) });
     navigator.vibrate?.(60);
     return undefined;
   }
