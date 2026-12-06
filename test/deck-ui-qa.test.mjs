@@ -44,4 +44,3 @@ test("linked macro edits keep the ID and destructive light setters require a cap
   assert.equal(keyConfigurationError(light.action, light, { on: [], exact: true }), null);
   assert.match(keyConfigurationError("mood.apply", { local: true, picker: "mood" }, {}), /mood/i);
 });
-

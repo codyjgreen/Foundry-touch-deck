@@ -274,24 +274,53 @@ export function Drawer({ open, onClose, title, children, wide }) {
   );
 }
 
-export function Toasts() {
-  const tone = { ok: "bg-ok-fill text-white", error: "bg-bad-fill text-white", info: "bg-ink text-leaf" };
+const TOAST_TONE = { ok: "bg-ok-fill text-white", error: "bg-bad-fill text-white", info: "bg-ink text-leaf" };
+
+function ToastRow({ toast: t, hold }) {
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const paused = t.kind === "error" && (hovered || focused);
+  const close = () => {
+    hold(t, false);
+    toasts.value = toasts.value.filter((x) => x.id !== t.id);
+  };
+  useEffect(() => {
+    if (t.kind !== "error") return;
+    hold(t, paused);
+    if (paused) return;
+    const timer = setTimeout(close, 7000);
+    return () => clearTimeout(timer);
+  }, [paused, t.id]);
   return (
-    // Bottom, just above the hotbar: the header's roll settings stay reachable while a toast is up.
+    <div
+      class={`${TOAST_TONE[t.kind] ?? TOAST_TONE.info} toast-in pl-4 pr-1 py-1 rounded shadow-[var(--shadow)] font-semibold max-w-[min(40rem,100%)] flex items-center gap-2 pointer-events-auto`}
+      onPointerEnter={(e) => { if (e.pointerType === "mouse") setHovered(true); }}
+      onPointerLeave={() => setHovered(false)}
+      onFocusIn={() => setFocused(true)}
+      onFocusOut={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) setFocused(false); }}
+    >
+      <span class="py-1.5">{t.text}</span>
+      {t.action && (
+        <button type="button" class="press shrink-0 rounded-[3px] border border-current px-3 min-h-11 cap text-sm hover:bg-black/15"
+          onClick={() => { t.action.run(); close(); }}>{t.action.label}</button>
+      )}
+      <button type="button" class="press shrink-0 grid place-items-center min-w-11 min-h-11 rounded-[3px] hover:bg-black/15" aria-label="Dismiss" onClick={close}><X size={18} aria-hidden="true" /></button>
+    </div>
+  );
+}
+
+export function Toasts() {
+  // Keep an error accessible while it has focus or is hovered, even if the store's timer ends.
+  const [held, setHeld] = useState([]);
+  const hold = (toast, keep) => setHeld((items) => {
+    const exists = items.some((item) => item.id === toast.id);
+    if (exists === keep) return items;
+    return keep ? [...items, toast] : items.filter((item) => item.id !== toast.id);
+  });
+  const shown = new Map([...toasts.value, ...held].map((toast) => [toast.id, toast]));
+  return (
     <div class="fixed inset-x-0 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-50 flex flex-col-reverse items-center gap-2 px-3 pointer-events-none" role="status" aria-live="polite">
-      {toasts.value.map((t) => {
-        const close = () => { toasts.value = toasts.value.filter((x) => x.id !== t.id); };
-        return (
-          <div key={t.id} class={`${tone[t.kind] ?? tone.info} toast-in pl-4 pr-1 py-1 rounded shadow-[var(--shadow)] font-semibold max-w-[min(40rem,100%)] flex items-center gap-2 pointer-events-auto`}>
-            <span class="py-1.5">{t.text}</span>
-            {t.action && (
-              <button type="button" class="press shrink-0 rounded-[3px] border border-current px-3 min-h-11 cap text-sm hover:bg-black/15"
-                onClick={() => { t.action.run(); close(); }}>{t.action.label}</button>
-            )}
-            <button type="button" class="press shrink-0 grid place-items-center min-w-11 min-h-11 rounded-[3px] hover:bg-black/15" aria-label="Dismiss" onClick={close}><X size={18} aria-hidden="true" /></button>
-          </div>
-        );
-      })}
+      {[...shown.values()].sort((a, b) => a.id - b.id).map((t) => <ToastRow key={t.id} toast={t} hold={hold} />)}
     </div>
   );
 }
