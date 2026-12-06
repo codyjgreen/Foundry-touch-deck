@@ -74,8 +74,9 @@ export class Pf2eAdapter extends BaseAdapter {
     return out;
   }
 
-  async rollCheck(actor, { kind, key, mode, rollMode }) {
+  async rollCheck(actor, { kind, key, mode, rollMode, configure = false }) {
     const args = rollArgs({ mode, rollMode });
+    if (configure) delete args.skipDialog; // a player rolling their own dice gets pf2e's own check dialog
     if (kind === "skill") return actor.skills?.[key]?.roll(args) ?? Promise.reject(new Error(`No skill ${key}`));
     if (kind === "save") return actor.saves?.[key]?.roll(args) ?? Promise.reject(new Error(`No save ${key}`));
     if (kind === "perception") return actor.perception.roll(args);

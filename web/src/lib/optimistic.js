@@ -56,18 +56,18 @@ const PREDICT = {
     return {
       tokens: s.tokens.map((t) => (t.id === p.tokenId ? { ...t, hidden } : t)),
       selected: s.selected.map((t) => (t.tokenId === p.tokenId ? { ...t, hidden } : t)),
+      watched: (s.watched ?? []).map((t) => (t.tokenId === p.tokenId ? { ...t, hidden } : t)), // a locked token's card
     };
   },
   "actor.condition": (s, p) => {
     const key = conditionKey(p.statusId);
-    return {
-      selected: s.selected.map((t) => {
-        if (t.tokenId !== p.tokenId) return t;
-        const applied = t.applied ?? [];
-        const on = p.on === "toggle" || p.on == null ? !applied.includes(key) : !!p.on;
-        return { ...t, applied: on ? [...new Set([...applied, key])] : applied.filter((k) => k !== key) };
-      }),
+    const flip = (t) => {
+      if (t.tokenId !== p.tokenId) return t;
+      const applied = t.applied ?? [];
+      const on = p.on === "toggle" || p.on == null ? !applied.includes(key) : !!p.on;
+      return { ...t, applied: on ? [...new Set([...applied, key])] : applied.filter((k) => k !== key) };
     };
+    return { selected: s.selected.map(flip), watched: (s.watched ?? []).map(flip) }; // watched: a locked token's card
   },
   "combat.defeated": (s, p) => ({
     combat: s.combat && {

@@ -6,6 +6,7 @@ import { registerStateHooks } from "./hooks.js";
 import { registerCombatHooks } from "./combat.js";
 import { registerTimerHooks } from "./timers.js";
 import { registerRecapHooks } from "./recap.js";
+import { registerRollRequests } from "./requests.js";
 import { ACTIONS, dispatch } from "./actions.js";
 import { build } from "./state.js";
 
@@ -28,6 +29,8 @@ Hooks.once("init", () => {
 Hooks.once("ready", () => {
   // Public API for macros / debugging: game.modules.get("foundry-touch-deck").api
   game.modules.get(MODULE_ID).api = { bridge, actions: ACTIONS, dispatch, build, restart: () => { bridge.stop(); reevaluate(); } };
+  // Every browser listens for roll requests: players get the prompt, the GM collects the answers.
+  registerRollRequests(bridge);
   if (!game.user.isGM) return;
   registerStateHooks(bridge);
   registerCombatHooks(bridge);

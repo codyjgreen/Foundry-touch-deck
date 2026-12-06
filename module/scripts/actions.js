@@ -14,6 +14,8 @@ import { COMBAT_ACTIONS } from "./combat.js";
 import { TIMER_ACTIONS } from "./timers.js";
 import { RECAP_ACTIONS } from "./recap.js";
 import { ENCOUNTER_ACTIONS } from "./encounter.js";
+import { WATCH_ACTIONS } from "./watch.js";
+import { REQUEST_ACTIONS } from "./requests.js";
 import { LOOT_ACTIONS } from "./loot.js";
 import { EXTRA_ACTIONS } from "./extras.js";
 import { docsWithTag, triggerTile, playEffect, stopEffects, requestGroupRoll, hasDfreds, convenientEffectApplied, setConvenientEffect, searchEffects, effectRoots, weatherState, toggleWeather, stopWeather, PILE_OPS, makePiles, assignXP, convertToLootable, setBreak } from "./integrations.js";
@@ -615,7 +617,7 @@ const DEBUG_ACTIONS = {
   },
 };
 
-export const ACTIONS = { ...DEBUG_ACTIONS, ...CORE_ACTIONS, ...DAMAGE_ACTIONS, ...SEQUENCE_ACTIONS, ...SETUP_ACTIONS, ...TABLE_ACTIONS, ...COMBAT_ACTIONS, ...TIMER_ACTIONS, ...RECAP_ACTIONS, ...ENCOUNTER_ACTIONS, ...EXTRA_ACTIONS, ...LOOT_ACTIONS };
+export const ACTIONS = { ...DEBUG_ACTIONS, ...CORE_ACTIONS, ...DAMAGE_ACTIONS, ...SEQUENCE_ACTIONS, ...SETUP_ACTIONS, ...TABLE_ACTIONS, ...COMBAT_ACTIONS, ...TIMER_ACTIONS, ...RECAP_ACTIONS, ...ENCOUNTER_ACTIONS, ...WATCH_ACTIONS, ...REQUEST_ACTIONS, ...EXTRA_ACTIONS, ...LOOT_ACTIONS };
 
 /** The last 50 failed actions, for the deck's debug report (debug.info). */
 const recentFailures = [];

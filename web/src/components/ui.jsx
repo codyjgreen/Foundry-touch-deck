@@ -3,7 +3,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
 import { useMemo } from "preact/hooks";
 import { toasts } from "../store.js";
 import { sanitizeHtml } from "../lib/sanitize.js";
-import { thumb } from "../lib/thumb.js";
+import { thumb, originalSrc } from "../lib/thumb.js";
+import { openImage } from "./ImageViewer.jsx";
 import { X, ChevronDown, ImageOff } from "lucide-preact";
 import { ICONS, ICON_NAMES, iconFor } from "../lib/icons.js";
 export { thumb };
@@ -355,12 +356,30 @@ export function FoundryHtml({ html, onRoll, onLink, class: cls = "" }) {
       const link = e.target.closest?.("[data-uuid]");
       if (link && onLink) { e.preventDefault(); return onLink(link.dataset.uuid, link.textContent.trim()); }
       const a = e.target.closest?.("a[href]");
-      if (a) { e.preventDefault(); window.open(a.href, "_blank", "noopener"); }
+      if (a) { e.preventDefault(); return window.open(a.href, "_blank", "noopener"); }
+      // A picture in the text opens in the viewer at full size (the page shows a reading-width copy).
+      const img = e.target.closest?.("img[data-zoom]");
+      if (img) { e.preventDefault(); openImage({ src: originalSrc(img.getAttribute("src")), alt: img.getAttribute("alt") ?? "" }); }
+    };
+    const keys = (e) => {
+      if ((e.key === "Enter" || e.key === " ") && e.target.matches?.("img[data-zoom]")) { e.preventDefault(); e.target.click(); }
     };
     el.addEventListener("click", handler);
-    return () => el.removeEventListener("click", handler);
+    el.addEventListener("keydown", keys);
+    return () => { el.removeEventListener("click", handler); el.removeEventListener("keydown", keys); };
   }, [onRoll, onLink]);
   const clean = useMemo(() => sanitizeHtml(html), [html]);
+  // Pictures that aren't already a link become buttons for mouse, touch and keyboard alike.
+  useEffect(() => {
+    for (const img of ref.current?.querySelectorAll("img") ?? []) {
+      if (img.closest("a, [data-uuid], .inline-roll")) continue;
+      img.dataset.zoom = "";
+      img.tabIndex = 0;
+      img.setAttribute("role", "button");
+      img.setAttribute("aria-label", `${img.getAttribute("alt") || "Picture"}: open full size to zoom`);
+      img.title = "Open full size to zoom";
+    }
+  }, [clean]);
   return <div ref={ref} class={`prose-fvtt ${cls}`} dangerouslySetInnerHTML={{ __html: clean }} />;
 }
 

@@ -242,6 +242,16 @@ button, [role="button"] { -webkit-user-select: none; user-select: none; -webkit-
 .safe-px-3 { padding-left: max(0.75rem, env(safe-area-inset-left)); padding-right: max(0.75rem, env(safe-area-inset-right)); }
 .scroll-y { overflow-y: auto; -webkit-overflow-scrolling: touch; overscroll-behavior: contain; }
 .no-scrollbar { scrollbar-width: none; } .no-scrollbar::-webkit-scrollbar { display: none; }
+/* With a mouse there is nothing to swipe: sideways strips show a thin scrollbar when they overflow
+   (and the wheel moves them sideways, see lib/wheelScroll.js). Touch screens keep them bare. */
+@media (hover: hover) and (pointer: fine) {
+  .no-scrollbar { scrollbar-width: thin; }
+  .no-scrollbar::-webkit-scrollbar { display: block; height: 6px; }
+  /* A mouse gets what a finger doesn't need: a hand over anything that can be pressed, and a faint
+     tint (a wash of the control's own text colour, so it suits every theme) while the pointer is on it. */
+  button:not(:disabled), [role="button"], [role="tab"], [role="menuitem"], summary, select, label:has(input:not(:disabled)) { cursor: pointer; }
+  .press:not(:disabled):hover { background-image: linear-gradient(color-mix(in srgb, currentColor 8%, transparent), color-mix(in srgb, currentColor 8%, transparent)); }
+}
 /* Sideways-scrolling rows fade the edge that hides more (data-fade set by useEdgeFade). */
 .edge-fade[data-fade="r"] { mask-image: linear-gradient(to right, black calc(100% - 2rem), transparent); }
 .edge-fade[data-fade="l"] { mask-image: linear-gradient(to left, black calc(100% - 2rem), transparent); }
@@ -276,6 +286,8 @@ h2.cap { font-family: var(--font-cond); font-weight: var(--display-weight, var(-
 .prose-fvtt th, .prose-fvtt td { border-bottom: 1px solid var(--rule); padding: .4em .6em; text-align: left; }
 .prose-fvtt th { background: var(--band, var(--ink)); color: var(--band-ink, var(--leaf)); font-family: var(--font-cond); text-transform: uppercase; letter-spacing: .06em; }
 .prose-fvtt img { max-width: 100%; height: auto; border-radius: 4px; }
+/* A picture in the text opens in the viewer (FoundryHtml marks them). */
+.prose-fvtt img[data-zoom] { cursor: zoom-in; }
 .prose-fvtt blockquote, .prose-fvtt aside, .prose-fvtt .secret { border: 1px solid var(--rule); background: var(--leaf-2); padding: .5em .9em; margin: .75em 0; border-radius: 4px; }
 .prose-fvtt .secret { border-color: var(--magic); }
 .prose-fvtt a.content-link, .prose-fvtt a.inline-roll, .prose-fvtt .content-link {

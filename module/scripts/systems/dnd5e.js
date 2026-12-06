@@ -134,9 +134,10 @@ export class Dnd5eAdapter extends BaseAdapter {
     return out.sort((a, b) => a.sort - b.sort || a.label.localeCompare(b.label));
   }
 
-  async rollCheck(actor, { kind, key, mode, rollMode, token, reroll = false }) {
+  async rollCheck(actor, { kind, key, mode, rollMode, token, reroll = false, configure = false }) {
     const config = d20Mode(mode);
-    const dialog = { configure: false };
+    // configure: show dnd5e's own roll dialog (advantage, bonus), for a player rolling their own dice.
+    const dialog = { configure: !!configure };
     const message = { rollMode: systemRollMode(rollMode), create: true };
     // An unknown key would otherwise roll a bare d20 with no bonus and look like a real result.
     const abilities = CONFIG.DND5E?.abilities ?? {};

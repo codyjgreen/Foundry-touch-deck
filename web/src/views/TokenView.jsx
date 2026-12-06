@@ -16,6 +16,7 @@ import { openGroupDamage } from "../components/GroupDamage.jsx";
 import { lastDamageUndo } from "../lib/groupDamage.js";
 import { UndoLastHp } from "../components/UndoLastHp.jsx";
 import { nextUp, duplicateGroups, hpBand } from "../lib/combat.js";
+import { tokenLock, setTokenLock, lockedCard } from "../lib/tokenLock.js";
 
 const fmt = (n) => (n == null ? "—" : n >= 0 ? `+${n}` : `${n}`);
 const I = { size: 18, "aria-hidden": "true" };
@@ -25,14 +26,18 @@ const partTone = (p) => (p.startsWith("attack") || p === "use" ? "red" : "slate"
 export function TokenView() {
   const s = state.value;
   const [focusId, setFocusId] = useState(null);
-  const t = s.selected.find((x) => x.tokenId === focusId) ?? s.selected[0];
+  // Locked (this device): the panel stays on one token whatever is clicked in Foundry.
+  const lock = tokenLock.value;
+  const locked = lockedCard(s, lock);
+  const t = lock ? (locked?.status === "ok" ? locked.card : null) : s.selected.find((x) => x.tokenId === focusId) ?? s.selected[0];
   return (
     <div class="p-3 max-w-[105rem] mx-auto grid gap-3 items-start lg:grid-cols-[minmax(17rem,19rem)_minmax(0,1fr)] lg:max-xl:grid-rows-[auto_1fr] xl:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)_minmax(17rem,20rem)]">
       <CombatPanel />
       {/* Two columns (most iPads in landscape): the token spans both rows on the right, so Targets and
           Conditions sit straight under Initiative instead of below the token panel. */}
       <div class="min-w-0 lg:max-xl:col-start-2 lg:max-xl:row-start-1 lg:max-xl:row-span-2">
-        {s.selected.length > 1 && (
+        {lock && <LockBar lock={lock} status={locked.status} />}
+        {!lock && s.selected.length > 1 && (
           <div class="flex gap-1.5 mb-3 overflow-x-auto no-scrollbar" role="tablist" aria-label="Selected tokens">
             {s.selected.map((x) => {
               const on = x.tokenId === t?.tokenId;
@@ -45,13 +50,36 @@ export function TokenView() {
             })}
           </div>
         )}
-        {t ? <TokenPanel t={t} /> : <TokenPicker />}
+        {t ? <TokenPanel t={t} /> : lock ? null : <TokenPicker />}
       </div>
       <aside class="min-w-0">
         <TargetsLeaf selfId={t?.tokenId} />
         {t && !t.pile && <ConditionsLeaf t={t} />}
         {t && !t.pile && <LootControls t={t} />}
       </aside>
+    </div>
+  );
+}
+
+/**
+ * Shown while this device is locked to a token: whose card this is, what Foundry has selected meanwhile, and
+ * Unlock. If the token can't be shown (gone, another scene, still loading) it says so here instead of the card.
+ */
+function LockBar({ lock, status }) {
+  const s = state.value;
+  const others = s.selected.filter((x) => x.tokenId !== lock.tokenId).map((x) => x.name);
+  const name = lock.name || "this token";
+  const message = status === "gone" ? `${name} isn't on this scene any more.`
+    : status === "otherScene" ? `${name} is on another scene. The lock comes back when Foundry shows that scene again.`
+    : status === "loading" ? `Getting ${name}'s sheet from Foundry…` : null;
+  return (
+    <div class={`mb-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 pl-3 pr-2 py-2 rounded border ${message ? "leaf border-warn" : "border-brass bg-brass-soft"}`} role="status">
+      <Lock size={18} class={`shrink-0 ${message ? "text-warn" : "text-brass-text"}`} aria-hidden="true" />
+      <div class="flex-1 min-w-[min(12rem,100%)]">
+        <div class="font-semibold">Locked to {name}</div>
+        <div class="text-sm text-ink-2">{message ?? (others.length ? `Clicking tokens in Foundry won't change this. Selected there now: ${others.slice(0, 3).join(", ")}${others.length > 3 ? ` +${others.length - 3}` : ""}.` : "Clicking tokens in Foundry won't change this.")}</div>
+      </div>
+      <Btn size="sm" onClick={() => setTokenLock(null)}><LockOpen size={16} aria-hidden="true" />Unlock</Btn>
     </div>
   );
 }
@@ -347,6 +375,7 @@ function TokenPanel({ t }) {
   const [conditionsOpen, setConditionsOpen] = useState(false);
   const [fxOpen, setFxOpen] = useState(false);
   const targeted = state.value.targets.some((x) => x.id === t.tokenId);
+  const isLocked = tokenLock.value?.tokenId === t.tokenId;
   const [skillFilter, setSkillFilter] = useState("");
   const [last, setLast] = useState(null); // newest roll made from this tab, shown in RollResult
   const seq = useRef(0);
@@ -419,16 +448,18 @@ function TokenPanel({ t }) {
         <div class="flex flex-wrap items-center gap-2 p-3 border-t border-rule bg-leaf-2">
           {!pile && <div class="basis-full xl:basis-auto xl:order-last xl:ml-auto"><HpAdjust t={t} /></div>}
           <Btn tone={targeted ? "red" : "slate"} onClick={() => actNow("token.target", { tokenId: t.tokenId, on: "toggle" })} active={targeted}><Crosshair {...I} />{targeted ? "Targeted" : "Target"}</Btn>
+          <Btn active={isLocked} aria-pressed={isLocked} onClick={() => setTokenLock(isLocked ? null : { tokenId: t.tokenId, sceneId: state.value.scene?.id, name: t.name })}
+            title={isLocked ? "Follow Foundry's selection again" : "Keep this token here when other tokens are clicked in Foundry"}><Lock {...I} />{isLocked ? "Locked" : "Lock"}</Btn>
           {!pile && <Btn onClick={() => setConditionsOpen(true)}><ShieldAlert {...I} />Conditions</Btn>}
           {!pile && <Btn class="max-xl:hidden" onClick={openStatblock}><ScrollText {...I} />Statblock</Btn>}
           <Btn class="max-xl:hidden" onClick={() => actNow("token.hide", { tokenId: t.tokenId, hidden: "toggle" })} active={t.hidden}>{t.hidden ? <Eye {...I} /> : <EyeOff {...I} />}{t.hidden ? "Show" : "Hide"}</Btn>
-          {state.value.capabilities?.tokenmagic && <Btn class="max-xl:hidden" onClick={() => setFxOpen(true)}><Sparkles {...I} />Token FX</Btn>}
+          {state.value.capabilities?.tokenmagic && !isLocked && <Btn class="max-xl:hidden" onClick={() => setFxOpen(true)}><Sparkles {...I} />Token FX</Btn>}
           <Btn class="max-xl:hidden" onClick={() => act("token.pan", { tokenId: t.tokenId })}><LocateFixed {...I} />Pan to</Btn>
           <Btn class="max-xl:hidden" onClick={() => act("token.release", {})} title="Deselect in Foundry"><X {...I} />Release</Btn>
           <span class="xl:hidden"><Menu size="md" label="More" icon={Ellipsis} items={[
             !pile && { label: "Statblock", icon: ScrollText, run: openStatblock },
             { label: t.hidden ? "Show token" : "Hide token", icon: t.hidden ? Eye : EyeOff, run: () => actNow("token.hide", { tokenId: t.tokenId, hidden: "toggle" }) },
-            state.value.capabilities?.tokenmagic && { label: "Token FX", icon: Sparkles, run: () => setFxOpen(true) },
+            state.value.capabilities?.tokenmagic && !isLocked && { label: "Token FX", icon: Sparkles, run: () => setFxOpen(true) },
             { label: "Pan to", icon: LocateFixed, run: () => act("token.pan", { tokenId: t.tokenId }) },
             { label: "Release", note: "Deselect in Foundry", icon: X, run: () => act("token.release", {}) },
           ]} /></span>
@@ -517,7 +548,7 @@ function TokenPanel({ t }) {
         )}
       </Drawer>
       {fxOpen && <TokenFx name={state.value.selected.length > 1 ? `${state.value.selected.length} selected tokens` : t.name} onClose={() => setFxOpen(false)} />}
-      <Drawer open={conditionsOpen} onClose={() => setConditionsOpen(false)} title={`Conditions · ${state.value.selected.length > 1 ? `${state.value.selected.length} selected tokens` : t.name}`} wide>
+      <Drawer open={conditionsOpen} onClose={() => setConditionsOpen(false)} title={`Conditions · ${!isLocked && state.value.selected.length > 1 ? `${state.value.selected.length} selected tokens` : t.name}`} wide>
         <ConditionsPicker focus={t} />
       </Drawer>
       <Drawer open={!!statblock} onClose={() => setStatblock(null)} title={statblock?.name} wide>
@@ -569,7 +600,7 @@ function ConditionsLeaf({ t }) {
   if (!statuses.length && !readOnly.length) return null;
   const count = active.length + readOnly.length + (down ? 1 : 0);
   const toggle = (st, on) => {
-    const tokens = s.selected.length ? s.selected : [t];
+    const tokens = tokenLock.value || !s.selected.length ? [t] : s.selected; // locked: only the locked token
     for (const tok of tokens) actNow("actor.condition", { tokenId: tok.tokenId, statusId: st.id, on });
   };
   return (
@@ -742,7 +773,7 @@ function ConditionsPicker({ focus }) {
   const sorted = [...list.filter((st) => appliedOn(focus, st)), ...list.filter((st) => !appliedOn(focus, st))];
   const set = (st) => {
     const on = !appliedOn(focus, st);
-    const tokens = s.selected.length ? s.selected : [focus];
+    const tokens = tokenLock.value || !s.selected.length ? [focus] : s.selected; // locked: only the locked token
     for (const tok of tokens) if (appliedOn(tok, st) !== on) actNow("actor.condition", { tokenId: tok.tokenId, statusId: st.id, on });
   };
   if (!all.length) return <Empty>This game system has no conditions the deck can toggle.</Empty>;

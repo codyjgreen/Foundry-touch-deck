@@ -5,3 +5,10 @@ export function thumb(src, size) {
   return `/img?w=${px}&u=${encodeURIComponent(src)}`;
 }
 
+/** The address of the full-size picture behind a thumbnail address made by thumb() (anything else comes back unchanged). */
+export function originalSrc(src) {
+  if (!src) return src;
+  const m = /^\/img\?(.*)$/.exec(src);
+  if (!m) return src;
+  try { return new URLSearchParams(m[1]).get("u") || src; } catch { return src; }
+}

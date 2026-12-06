@@ -367,7 +367,7 @@ export function install() {
         { _id: "fb1", name: "Fireball potion recipe", img: "", type: "spell", uuid: "Compendium.dnd5e.items.Item.fb1" }] }]),
     paused: false,
     time: { worldTime: 3600 * 30, async advance(n) { this.worldTime += n; Hooks.callAll("updateWorldTime", this.worldTime, n); } },
-    socket: { sent: [], emit(...a) { this.sent.push(a); } },
+    socket: { sent: [], handlers: {}, emit(...a) { this.sent.push(a); }, on(ev, fn) { (this.handlers[ev] ??= []).push(fn); } },
     togglePause(next, opts) { this.paused = next; this.lastPauseOpts = opts; Hooks.callAll("pauseGame", next); },
     world: { id: "w", title: "Test World" },
     system: { id: "dnd5e", version: "6.1.2" },

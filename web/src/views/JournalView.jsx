@@ -2,11 +2,12 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
   Search, MapPin, LocateFixed, ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen, Eye, BookOpen, CornerDownRight,
-  ExternalLink, Loader2,
+  ExternalLink, Loader2, ZoomIn,
 } from "lucide-preact";
 import { act, bridge, journalTarget, consumeRollPrefs, toast, state } from "../store.js";
 import { request } from "../net/socket.js";
-import { Btn, Empty, FoundryHtml, Img, appWidth } from "../components/ui.jsx";
+import { Btn, Empty, FoundryHtml, Img, appWidth, useEdgeFade } from "../components/ui.jsx";
+import { openImage } from "../components/ImageViewer.jsx";
 import { Slideshows } from "../components/Extras.jsx";
 
 export function JournalView() {
@@ -52,6 +53,9 @@ export function JournalView() {
   const onRoll = (formula, flavor) => act("roll.formula", { formula, flavor, ...consumeRollPrefs() }, { success: formula });
   const onLink = (uuid) => (/JournalEntry/.test(uuid) ? open(uuid) : act("document.open", { uuid }));
   const idx = page?.pages?.findIndex((p) => p.uuid === page.uuid) ?? -1;
+  const pagesFade = useEdgeFade([page?.entryUuid, showList]);
+  // The picture in the page is a reading-width copy: as wide as the reader column, no wider than it is shown.
+  const inlineSize = Math.min(768, Math.max(320, (readerRef.current?.clientWidth ?? 672) - 32));
 
   return (
     <div class="h-full flex p-3 gap-3 max-w-[105rem] mx-auto">
@@ -147,14 +151,23 @@ export function JournalView() {
                 </div>
               )}
               {page.pages?.length > 1 && page.pages.length <= 12 && (
-                <div class="flex gap-1.5 overflow-x-auto no-scrollbar mb-5 pb-1" role="tablist" aria-label="Pages">
+                <div ref={pagesFade} class="flex gap-1.5 overflow-x-auto no-scrollbar edge-fade mb-5 pb-1" role="tablist" aria-label="Pages">
                   {page.pages.map((p) => (
                     <button type="button" role="tab" aria-selected={p.uuid === page.uuid} key={p.uuid} onClick={() => open(p.uuid)}
                       class={`press shrink-0 rounded border px-3 min-h-11 text-sm font-semibold ${p.uuid === page.uuid ? "bg-ink text-leaf border-ink" : "bg-leaf-2 border-rule-strong text-ink-2"}`}>{p.name}</button>
                   ))}
                 </div>
               )}
-              {page.type === "image" && <Img src={page.src} size={900} class="w-full rounded mb-3 !object-contain" alt={page.name} />}
+              {page.type === "image" && (page.src ? (
+                // The whole picture is a button: it opens the viewer at full size, to zoom and pan with a mouse or fingers.
+                <button type="button" onClick={() => openImage({ src: page.src, alt: page.name })} title="Open full size to zoom"
+                  aria-label={`${page.name}: open full size to zoom`} class="press relative block w-full mb-3 rounded overflow-hidden cursor-zoom-in">
+                  <Img src={page.src} size={inlineSize} class="w-full !object-contain" alt="" />
+                  <span class="absolute right-2 top-2 inline-flex items-center gap-1.5 rounded border border-rule-strong bg-leaf text-ink text-sm font-semibold px-3 min-h-11 shadow-[var(--shadow)]" aria-hidden="true">
+                    <ZoomIn size={16} />Zoom
+                  </span>
+                </button>
+              ) : <Img src={page.src} size={inlineSize} class="w-full rounded mb-3 !object-contain" alt={page.name} />)}
               {page.type === "video" && page.src && <video src={page.src} controls playsInline class="w-full rounded mb-3" />}
               {page.type === "pdf" && page.src && <a href={page.src} target="_blank" rel="noopener" class="inline-flex items-center gap-1.5 underline text-ox-hi font-semibold">Open the PDF<ExternalLink size={15} aria-hidden="true" /></a>}
               {page.html && <FoundryHtml html={page.html} onRoll={onRoll} onLink={onLink} />}

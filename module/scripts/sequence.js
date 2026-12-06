@@ -7,7 +7,9 @@ export const SEQUENCE_LIMITS = { steps: 20, delayMs: 10_000, budgetMs: 60_000, c
 /** Actions that can't be a step: no nesting, and nothing that only reads or floods the deck with state. */
 const NOT_A_STEP = new Set(["sequence.run", "state.get", "debug.stats", "ping", "setup.inspect",
   // GM-screen-only at the relay (hub.js GM_ONLY_ACTIONS), so not reachable through a sequence either.
-  "effect.remove", "encounter.place", "session.reset", "encounter.search", "session.recap"]);
+  "effect.remove", "encounter.place", "session.reset", "encounter.search", "session.recap",
+  // Keeps a locked token's card coming; only the deck itself asks for it.
+  "token.watch"]);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

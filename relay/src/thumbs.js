@@ -9,7 +9,8 @@ import crypto from "node:crypto";
 import { DATA_DIR } from "./config.js";
 
 const CACHE_DIR = path.join(DATA_DIR, "img-cache");
-const SIZES = [48, 96, 160, 256, 384, 640];
+// The two largest are for journal maps and handouts read at page width on a sharp screen.
+const SIZES = [48, 96, 160, 256, 384, 640, 1024, 1600];
 // The Forge asset CDN only; a Forge game server is already allowed as the bridge origin.
 const STATIC_HOSTS = [/^assets\.forge-vtt\.com$/i];
 const MAX_BYTES = 20 * 1024 * 1024;
@@ -56,7 +57,7 @@ export function mountThumbs(app, { allowedOrigins }) {
     // Not an image file (a .webm token, say): the relay doesn't fetch it; the browser loads the original itself.
     if (!sharp || !isImagePath(url)) return res.redirect(302, url.href);
 
-    const w = snap(Math.max(16, Math.min(1024, Number(req.query.w) || 96)));
+    const w = snap(Math.max(16, Math.min(1600, Number(req.query.w) || 96)));
     const key = crypto.createHash("sha1").update(`${url.href}|${w}`).digest("hex");
     const file = path.join(CACHE_DIR, `${key}.webp`);
     const send = () => res.set("Cache-Control", "public, max-age=604800, immutable").type("image/webp").sendFile(`${key}.webp`, { root: CACHE_DIR });

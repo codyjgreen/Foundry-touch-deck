@@ -22,6 +22,7 @@ import { GroupDamage } from "./components/GroupDamage.jsx";
 import { ConcentrationChecks } from "./components/Concentration.jsx";
 import { StatusPanel } from "./components/StatusPanel.jsx";
 import { Appearance } from "./components/Appearance.jsx";
+import { ImageViewerHost } from "./components/ImageViewer.jsx";
 
 // Short screens (a phone on its side, a laptop zoomed in) fold the hotbar away so the page keeps
 // its room; a switch in the tab strip brings it back. Tall screens always show it.
@@ -56,6 +57,7 @@ export function App() {
       <PartyResults />
       <GroupDamage />
       <ConcentrationChecks />
+      <ImageViewerHost />
     </div>
   );
 }

@@ -8,6 +8,7 @@ import { bossInfo } from "./combat.js";
 import { timersOn } from "./timers.js";
 import { midiPending, displayState, slideshows } from "./extras.js";
 import { pileContents } from "./loot.js";
+import { watchedIds } from "./watch.js";
 
 const DOOR_STATE = { 0: "closed", 1: "open", 2: "locked" };
 
@@ -272,7 +273,12 @@ const BUILDERS = {
 
   selected: () => {
     const adapter = getAdapter();
-    return { selected: (canvas?.tokens?.controlled ?? []).slice(0, 8).map((t) => { const pile = pileStatus(t); return { ...adapter.summarize(t), pile: pile && { ...pile, ...pileContents(t.document) } }; }) };
+    const card = (t) => { const pile = pileStatus(t); return { ...adapter.summarize(t), pile: pile && { ...pile, ...pileContents(t.document) } }; };
+    const controlled = (canvas?.tokens?.controlled ?? []).slice(0, 8);
+    // Tokens a deck has locked its Token tab to (watch.js), when they aren't selected anyway.
+    const mine = new Set(controlled.map((t) => t.id));
+    const watched = [...watchedIds()].filter((id) => !mine.has(id)).map((id) => canvas?.tokens?.get(id)).filter((t) => t?.actor).slice(0, 8);
+    return { selected: controlled.map(card), watched: watched.map(card) };
   },
 
   combat: () => {

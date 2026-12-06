@@ -9,6 +9,7 @@ import { toastWithUndo } from "../lib/damage.js";
 import { Pause, Play, Coffee, Star, LocateFixed, ScrollText, ArrowLeft, Dices, Award, Users, Minus, Plus, CircleDot, Clock, Moon, Tent, MapPinned, Megaphone } from "lucide-preact";
 import { HoldButton } from "../components/DeckButton.jsx";
 import { TableDisplay } from "../components/Extras.jsx";
+import { partyRoll, sortRows, stillWaiting } from "../lib/rollRequest.js";
 
 const CHECKS = {
   dnd5e: [
@@ -458,30 +459,57 @@ function PcDrawer({ p, onClose }) {
   );
 }
 
+const WHO_ROLLS = [{ value: "gm", label: "I roll" }, { value: "players", label: "Players roll" }];
+
 function GroupRoll() {
   const s = state.value;
   const list = CHECKS[s.system?.id] ?? CHECKS.dnd5e;
   const who = useWhoSees("ftd.partyRollMode");
   const mode = who.mode;
+  // Who rolls: the GM for everyone (secret rolls possible), or each player with their own dice. Per device.
+  const [rollers, setRollersState] = useState(() => (localStorage.getItem("ftd.partyRollWho") === "players" ? "players" : "gm"));
+  const setRollers = (v) => { setRollersState(v); localStorage.setItem("ftd.partyRollWho", v); };
   const [dc, setDc] = useState("");
-  const [res, setRes] = useState(null);
   const [busy, setBusy] = useState(false);
+  const res = partyRoll.value;
   const roll = async ([label, kind, key]) => {
     if (busy) return;
     setBusy(true);
-    const data = await act("party.roll", { kind, key, rollMode: mode, mode: rollPrefs.value.mode });
-    setBusy(false);
-    if (data) setRes({ label, results: data.results, at: new Date() });
+    try {
+      if (rollers === "players") {
+        const data = await act("party.request", { kind, key, label });
+        if (!data) return;
+        partyRoll.value = { label, kind, key, requestId: data.requestId, results: sortRows(data.results), at: new Date() };
+        const asked = data.results.filter((r) => r.waiting).length;
+        toast(asked ? `Asked ${asked} ${asked === 1 ? "player" : "players"} to roll ${label}` : "No players are online to ask", asked ? "ok" : "info", 2600);
+      } else {
+        const data = await act("party.roll", { kind, key, rollMode: mode, mode: rollPrefs.value.mode });
+        if (data) partyRoll.value = { label, kind, key, results: data.results, at: new Date() };
+      }
+    } finally { setBusy(false); }
+  };
+  // A character with no player online: the GM rolls for them (secretly, as Blind).
+  const rollFor = async (row) => {
+    const data = await act("party.roll", { actorIds: [row.actorId], kind: res.kind, key: res.key, rollMode: "blind", mode: rollPrefs.value.mode });
+    const r = data?.results?.[0];
+    if (!r || partyRoll.value !== res) return;
+    partyRoll.value = { ...res, results: sortRows(res.results.map((x) => (x.actorId === row.actorId ? { actorId: x.actorId, name: x.name, total: r.total, error: r.error ?? null, byGm: true } : x))) };
   };
   const dcN = Number(dc) || null;
+  const waiting = stillWaiting(res);
   return (
     <Section title="Party roll">
-      <WhoSees w={who} class="mb-2" />
-      <p class="text-ink-2 mb-3">Rolls for every PC at once and lists the results here. Pick Blind for a secret roll: players see nothing. Uses Adv./Disadv. from the band.</p>
+      <div class="flex flex-wrap items-center gap-2 mb-2">
+        <Segmented label="Who rolls" value={rollers} onChange={setRollers} options={WHO_ROLLS} />
+      </div>
+      {rollers === "gm" && <WhoSees w={who} class="mb-2" />}
+      <p class="text-ink-2 mb-3">{rollers === "players"
+        ? "Each player gets a prompt in Foundry and rolls their own dice. Results show up here as they come in."
+        : "Rolls for every PC at once and lists the results here. Pick Blind for a secret roll: players see nothing. Uses Adv./Disadv. from the band."}</p>
       {res && (
-        <div class="leaf mb-3 overflow-hidden" role="status">
+        <div class="leaf mb-3 overflow-hidden" role="status" aria-live="polite">
           <div class="bar !bg-ox !text-ox-ink">
-            <span class="flex-1">{res.label}</span>
+            <span class="flex-1">{res.label}{res.requestId ? <span class="normal-case tracking-normal font-sans text-sm font-semibold opacity-90"> · {waiting ? `waiting for ${waiting}` : "players asked"}</span> : null}</span>
             <label class="flex items-center gap-2 normal-case tracking-normal font-sans text-sm font-semibold">vs DC
               <input class="inp !w-16 !py-0 text-center num !text-lg" inputMode="numeric" placeholder="—" aria-label="DC" value={dc} onInput={(e) => setDc(e.currentTarget.value.replace(/\D/g, ""))} />
             </label>
@@ -490,12 +518,15 @@ function GroupRoll() {
             {res.results.map((r) => {
               const pass = dcN && r.total != null ? r.total >= dcN : null;
               return (
-                <div key={r.actorId} class="flex items-center gap-3 px-3 min-h-11">
-                  <span class="flex-1 truncate font-semibold">{r.name}</span>
-                  {r.error ? <span class="text-sm text-bad truncate max-w-48">{r.error}</span> : <>
+                <div key={r.actorId} class="flex items-center gap-3 px-3 min-h-[3.25rem]">
+                  <span class="flex-1 min-w-0 truncate font-semibold">{r.name}{r.byGm ? <span class="font-normal text-sm text-ink-2"> · you rolled</span> : null}</span>
+                  {r.total != null ? <>
                     {pass != null && <span class={`cap text-sm rounded-[3px] px-1.5 ${pass ? "bg-ok-fill text-white" : "bg-leaf-3 text-ink-2"}`}>{pass ? "Pass" : "Fail"}</span>}
-                    <span class="num text-2xl w-10 text-right">{r.total ?? "?"}</span>
-                  </>}
+                    <span class="num text-2xl w-10 text-right">{r.total}</span>
+                  </> : r.waiting ? <span class="text-sm text-ink-2 truncate">Waiting for {r.player ?? "the player"}…</span>
+                    : r.offline ? <span class="flex items-center gap-2"><span class="text-sm text-ink-2"><span class="sm:hidden">Offline</span><span class="max-sm:hidden">No player online</span></span><Btn size="sm" onClick={() => rollFor(r)}>Roll for them</Btn></span>
+                    : r.declined ? <span class="flex items-center gap-2"><span class="text-sm text-ink-2">Not rolled</span><Btn size="sm" onClick={() => rollFor(r)}>Roll for them</Btn></span>
+                    : <span class="text-sm text-bad truncate max-w-48">{r.error ?? "?"}</span>}
                 </div>
               );
             })}

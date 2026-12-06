@@ -3,6 +3,7 @@ import { on, request, connect } from "./net/socket.js";
 import { createQueue, OFFLINE_CODES, UNKNOWN_CODES, tapContext, sameContext } from "./lib/offlineQueue.js";
 import { createActivity } from "./lib/activity.js";
 import { onRequestSettled } from "./net/socket.js";
+import { partyRoll, applyResult } from "./lib/rollRequest.js";
 
 /** Activity log (status page + debug report). activityTick changes whenever it does, for re-rendering. */
 export const activity = createActivity({ storage: typeof localStorage !== "undefined" ? localStorage : null });
@@ -59,7 +60,7 @@ export function setFollow(mode) { follow.value = mode; localStorage.setItem("ftd
 function emptyState() {
   return {
     world: null, system: null, capabilities: {},
-    scene: null, scenes: [], tokens: [], selected: [], selPos: [], targets: [], statuses: [], hotbar: [], combat: null, party: [], gm: { paused: false, tables: [] },
+    scene: null, scenes: [], tokens: [], selected: [], watched: [], selPos: [], targets: [], statuses: [], hotbar: [], combat: null, party: [], gm: { paused: false, tables: [] },
     doors: [], lights: [], lightGroups: [], sounds: [], playlists: [],
     tiles: [], regions: [], macros: [], chat: [],
   };
@@ -222,6 +223,8 @@ export function start() {
     toast(n.text, n.kind ?? "info", a ? 10000 : 2600, a ? { label: String(a.label ?? "Do it").slice(0, 20), run: () => act(a.action, a.params ?? {}, { success: (d) => (d?.removed === false ? "Already gone" : `Removed ${d?.name ?? ""}`.trim()) }) } : null);
     activity.push("notice", n.text);
   });
+  // A player answered a roll request from the Party tab (module requests.js).
+  on("party.rollResult", (r) => { partyRoll.value = applyResult(partyRoll.value, r); });
   // A concentrating creature lost HP: one prompt per creature (a newer hit replaces the older prompt).
   on("concentration", (c) => {
     concentrationChecks.value = [...concentrationChecks.value.filter((x) => x.actorId !== c.actorId), { ...c, key: `${c.actorId}:${c.at}` }].slice(-6);

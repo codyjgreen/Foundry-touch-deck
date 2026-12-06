@@ -3,6 +3,7 @@
 // Only slices that actually changed are sent. For big id-keyed lists (289 lights on a real map)
 // only the changed items are sent as a `state.diff` ({key: {upsert: [...], remove: [ids]}}).
 import { build, ALL_KEYS, partyActors } from "./state.js";
+import { watchedIds } from "./watch.js";
 
 const DIFF_KEYS = new Set(["party", "lights", "doors", "tokens", "tiles", "regions", "macros", "scenes", "sounds"]);
 
@@ -68,8 +69,10 @@ export function registerStateHooks(bridge) {
   const onDocs = (names, fn) => {
     for (const name of names) for (const verb of ["create", "update", "delete"]) Hooks.on(`${verb}${name}`, (doc, ...rest) => fn(doc, verb, ...rest));
   };
-  const selectedActorIds = () => new Set(canvas.tokens?.controlled.map((t) => t.actor?.id) ?? []);
-  const selectedTokenIds = () => new Set(canvas.tokens?.controlled.map((t) => t.id) ?? []);
+  // Selected tokens, plus any a deck has locked its Token tab to (their cards are sent too, see watch.js).
+  const cardTokens = () => [...(canvas.tokens?.controlled ?? []), ...[...watchedIds()].map((id) => canvas.tokens?.get(id)).filter(Boolean)];
+  const selectedActorIds = () => new Set(cardTokens().map((t) => t.actor?.id));
+  const selectedTokenIds = () => new Set(cardTokens().map((t) => t.id));
 
   // Whole canvas changed -> everything.
   Hooks.on("canvasReady", () => mark("*"));

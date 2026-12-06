@@ -201,6 +201,11 @@ word; hidden tokens carry the eye-off icon; empty hotbar slots have no border.
 `Img` never shows an empty box: with no picture it shows initials from `name` (decorative, next to a
 visible name) or a quiet image-off glyph.
 
+Journal pictures (picture pages and pictures in page text) open in the full-screen viewer
+(`ImageViewer`, opened with `openImage`) at their real size: wheel or pinch to zoom, drag to pan,
+double-click or double-tap for fit and 100%, plus visible buttons and keys. The reader shows a
+reading-width copy with a "Zoom" chip on it.
+
 ### Chips / Tags
 `.cap` 12px text in a 3px box: "Turn" (oxblood), "On" (brass), "Next", "Hidden", condition chips.
 
@@ -215,6 +220,10 @@ search icon inset on the left.
 ### Navigation
 Tab strip with Lucide icons; active tab reversed (ink fill). Sub-sections use `Segmented`
 (active segment = ink fill; on the band, bone on oxblood).
+
+Sideways strips use `overflow-x-auto no-scrollbar` (with `edge-fade` to hint at more). That class
+is all a new strip needs: on a mouse it shows a thin scrollbar and the wheel moves it sideways;
+touch screens keep it bare. With a mouse, pressable things also get a hand cursor and a faint hover tint.
 
 ### Deck key (signature component)
 Square key (`DeckButton`) with a 40px Lucide icon (or the user's image/emoji) and a label. Live

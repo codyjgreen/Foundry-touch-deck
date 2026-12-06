@@ -46,6 +46,7 @@ The token you select in Foundry.
 - **Rolls:** saves, ability checks, skills, initiative and attacks (Hit, Dmg, Crit). On PF2e each multiple-attack-penalty step has its own button.
 - **Statblock:** the full creature with traits, actions, spells and lore. Tap an inline roll in it to roll in Foundry.
 - **Target**, **Hide**/**Show** and a searchable **Conditions** drawer act on every selected token.
+- **Lock:** keeps the Token tab on this token, on this device only, so clicking other tokens in Foundry doesn't switch it. While locked, Conditions, HP, rolls and attacks act on the locked token only, and a bar shows who is selected in Foundry meanwhile. The button reads **Locked** while it is on; tap it again, or **Unlock** on the bar, to follow Foundry's selection again. The lock pauses if Foundry shows another scene, and comes back when that scene returns. Token FX is hidden while locked, because it works on Foundry's selection.
 - **Targeting:** press and hold a token in the picker or the combat tracker to target it. With a token selected, you can also tap a token in the **Targets** list to target it, and **Clear** removes every target. Current targets are listed first in the **Targets** section (beside the selected token), with a quick −/+ HP box that hits every target.
 - **Attacks against targets:** **Hit** shows the total and Hit or Miss against each target's AC, with a one-tap **Roll damage**. The damage card applies **−N**, **½**, **×2** or heal to the targets. On D&D 5e it uses damage types, so resistances count.
 - **Combat tracker** (alongside): add selected tokens, roll everyone's initiative, and for each combatant target, roll or set initiative, mark defeated or remove. Tap an initiative number to change it. There's also **Delay turn**, **Reaction used**, legendary-action chips, lair reminders, a **concentration check** card whenever a concentrating creature loses HP, and numbered **Quick pick** chips for repeated monsters.
@@ -64,6 +65,7 @@ Your GM screen.
 - **Party:** every player character with HP, AC, passive Perception, Insight and Investigation, spell DC, conditions, concentration, inspiration, and whether their player is online.
 - **Tap a character** for a damage and heal keypad (it works even when they aren't on the scene), select and pan to them, or open their sheet. Each HP change has **Undo**.
 - **Party roll:** roll a check or save for the whole party at once and see the results on the deck, with an optional DC for pass or fail. Who sees it follows the header unless you change it. Pick Blind for a secret roll. A **Secret party roll** key on the Deck tab shows the same results in a panel.
+  - **Who rolls:** **I roll** rolls for everyone from the deck (secret rolls possible). **Players roll** sends each player a prompt in Foundry to roll with their own dice, using the game system's own roll window (they choose advantage and so on). Results fill in on the deck as they come in. A character with no player online, or whose player picks **Not now**, gets a **Roll for them** button that rolls secretly (Blind). The choice is remembered on each device. Players need the module enabled in the world (it is, once the GM enables it) and must be logged in.
 - **Roll tables** with search.
 - **Pause game.**
 - **The clock:** the world time (shows your calendar's date if you use a calendar module), with steps from +1 round to +8 hours under **Move time on**.
@@ -104,6 +106,7 @@ Every door and light shows up even if you never named them. Map notes and light 
 - **Search** looks through journal titles and page text.
 - Pages are shown with clean formatting, with a page picker for long chapters. Links between journals work, and inline rolls roll in Foundry.
 - **Show players** shows the open page to your players. **Show whole journal** shows the whole journal.
+- **Maps and handouts:** tap or click a picture to open it full size. Zoom with a pinch, the mouse wheel or the + and − buttons, drag to move around, and double-tap or double-click to swap between the whole picture and 100%. On a keyboard: + and −, 0 to fit, 1 for 100%, the arrow keys to move, Esc to close.
 
 ## The status page
 

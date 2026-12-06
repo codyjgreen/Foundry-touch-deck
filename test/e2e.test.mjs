@@ -1298,3 +1298,24 @@ test("fix pass: the automatic party guess skips props with no hit points", async
     assert.ok(!names.includes("Pantry"), names.join(","));
   } finally { player.character = was; game.actors.delete("prop1"); }
 });
+
+test("party.request asks each online owner to roll, and only that player's answer comes back to the deck", async () => {
+  game.socket.sent.length = 0;
+  const r = await call("party.request", { actorIds: ["pc1"], kind: "skill", key: "prc", label: "Perception" });
+  assert.equal(r.results.length, 1);
+  assert.deepEqual({ ...r.results[0] }, { actorId: "pc1", name: "Seraphine", player: "Alex", waiting: true });
+  const [ev, msg] = game.socket.sent.find((x) => x[1]?.type === "rollRequest");
+  assert.equal(ev, "module.foundry-touch-deck");
+  assert.equal(msg.to, "u1");
+  assert.equal(msg.requestId, r.requestId);
+  const deliver = (m) => { for (const fn of game.socket.handlers["module.foundry-touch-deck"] ?? []) fn(m); };
+  // Someone else answering for Seraphine is ignored.
+  deliver({ type: "rollResult", requestId: r.requestId, actorId: "pc1", userId: "intruder", to: game.user.id, total: 30 });
+  deliver({ type: "rollResult", requestId: r.requestId, actorId: "pc1", userId: "u1", to: game.user.id, total: 15 });
+  const evt = await waitFor((m) => m.kind === "evt" && m.topic === "party.rollResult");
+  assert.equal(evt.data.total, 15);
+  assert.equal(evt.data.name, "Seraphine");
+  // Answered once: a repeat is ignored.
+  deliver({ type: "rollResult", requestId: r.requestId, actorId: "pc1", userId: "u1", to: game.user.id, total: 20 });
+  await assert.rejects(waitFor((m) => m.kind === "evt" && m.topic === "party.rollResult", 200));
+});
