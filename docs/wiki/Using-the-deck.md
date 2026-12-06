@@ -131,7 +131,7 @@ Give each screen a name, such as "GM iPad", "Laptop" or "Player TV", so you can 
 
 Two tabs in one browser start with the same name, but each tab keeps its own name once you rename it.
 
-If the Wi-Fi drops for a moment, taps that change the game and never reached Foundry are held for up to 30 seconds and sent when Foundry is back. A tap that was sent but lost its answer is never resent: the deck asks you to check Foundry instead, so a hit can't land twice.
+If the Wi-Fi drops for a moment, taps that change the game and never reached Foundry are held for up to 90 seconds and sent when Foundry is back. A tap that was sent but lost its answer is never resent: the deck asks you to check Foundry instead, so a hit can't land twice.
 
 ## Help and keyboard shortcuts
 

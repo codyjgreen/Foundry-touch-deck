@@ -299,3 +299,13 @@ test("once a GM screen is set, only it can delete effects, place monsters or res
   for (const a of ["effect.remove", "encounter.place", "session.reset"]) assert.ok(GM_ONLY_ACTIONS.has(a), a);
   assert.ok(!GM_ONLY_ACTIONS.has("encounter.search") && !GM_ONLY_ACTIONS.has("session.recap"), "reading is fine");
 });
+
+test("a tap that spent longer on the network than the deck waits for it is dropped, not done late", async () => {
+  const { tapAge } = await import("../src/hub.js");
+  const client = { minLag: Infinity };
+  const base = Date.now() - 50_000; // the deck's clock has its own zero
+  assert.equal(tapAge(client, { sentAt: base, ttl: 10_000 }), 0, "first message sets 'no delay'");
+  assert.equal(tapAge(client, { action: "x" }), null, "old decks without stamps are never dropped");
+  const late = tapAge(client, { sentAt: base + 1000 - 12_000, ttl: 10_000 }); // sent 12 s before it should have arrived
+  assert.ok(late > 9_500, `late by ${late} ms`);
+});

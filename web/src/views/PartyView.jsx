@@ -483,11 +483,12 @@ function GroupRoll() {
       if (rollers === "players") {
         const data = await act("party.request", { kind, key, label });
         if (!data) return;
-        partyRoll.value = { label, kind, key, requestId: data.requestId, results: sortRows(data.results), at: new Date() };
+        // The "party.rollStarted" event may already have shown it (and answers may have come in): keep those.
+        if (partyRoll.value?.requestId !== data.requestId) partyRoll.value = { label, kind, key, requestId: data.requestId, results: sortRows(data.results), at: new Date() };
         const asked = data.results.filter((r) => r.waiting).length;
         toast(asked ? `Asked ${asked} ${asked === 1 ? "player" : "players"} to roll ${label}` : "No players are online to ask", asked ? "ok" : "info", 2600);
       } else {
-        const data = await act("party.roll", { kind, key, rollMode: mode, mode: rollPrefs.value.mode });
+        const data = await act("party.roll", { kind, key, label, rollMode: mode, mode: rollPrefs.value.mode });
         if (data) partyRoll.value = { label, kind, key, results: data.results, at: new Date() };
       }
     } finally { setBusy(false); }

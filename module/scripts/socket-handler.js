@@ -105,12 +105,15 @@ export class Bridge {
     ws.onclose = (ev) => {
       const wasOnline = this.status === "online";
       this.ws = null;
-      if (wasOnline) ui.notifications.warn(game.i18n.localize("FTD.Disconnected"));
+      if (wasOnline) { ui.notifications.warn(game.i18n.localize("FTD.Disconnected")); this.lostAt = Date.now(); }
       if (this.stopped || ev.code === 4003) { this.setStatus("error"); return; }
       // A pairing request that timed out shouldn't spam notifications; retry quietly.
       this.setStatus("connecting");
       this.timer = setTimeout(() => this.connect(), this.backoff);
-      this.backoff = Math.min(this.backoff * 2, 15000);
+      // Just lost a working relay (restarted, laptop woke up): keep trying every few seconds for a minute, so
+      // the deck is back within ~3 s of the relay rather than up to 15 s. After that, back off.
+      const recent = this.lostAt && Date.now() - this.lostAt < 60_000;
+      this.backoff = Math.min(this.backoff * 2, recent ? 2000 : 15000);
     };
     ws.onerror = () => {
       if (!this.everConnected && this.backoff === 1000) {

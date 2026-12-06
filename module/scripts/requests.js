@@ -77,7 +77,12 @@ function forget(requestId, actorId) {
   return userId;
 }
 
+let bridgeRef = null;
+/** Tell every deck about a new party roll, so all of them show the same results (not only the one that asked). */
+export function announcePartyRoll(data) { try { bridgeRef?.emit("party.rollStarted", data); } catch { /* no deck */ } }
+
 export function registerRollRequests(bridge) {
+  bridgeRef = bridge;
   if (typeof game.socket?.on !== "function") return; // never stop the module starting over this
   // A player who leaves can't answer: their rows say so at once, and the GM can roll for them.
   Hooks.on("userConnected", (user, connected) => {
@@ -153,6 +158,7 @@ export const REQUEST_ACTIONS = {
         game.socket.emit(SOCKET, { type: "rollRequest", requestId, to: userId, from: game.user.id, actorId, kind, key: key ?? null, combatId, label: String(label ?? kind).slice(0, 60) });
       }
     }
+    announcePartyRoll({ label: String(label ?? kind).slice(0, 60), kind, key: key ?? null, requestId, results });
     return { requestId, results };
   },
   /** The GM rolled for a character instead: stop waiting for the player and close their prompt. */

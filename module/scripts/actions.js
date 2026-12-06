@@ -17,7 +17,7 @@ import { TIMER_ACTIONS } from "./timers.js";
 import { RECAP_ACTIONS } from "./recap.js";
 import { ENCOUNTER_ACTIONS } from "./encounter.js";
 import { WATCH_ACTIONS } from "./watch.js";
-import { REQUEST_ACTIONS } from "./requests.js";
+import { REQUEST_ACTIONS, announcePartyRoll } from "./requests.js";
 import { LOOT_ACTIONS } from "./loot.js";
 import { EXTRA_ACTIONS } from "./extras.js";
 import { docsWithTag, triggerTile, playEffect, stopEffects, requestGroupRoll, hasDfreds, convenientEffectApplied, setConvenientEffect, searchEffects, effectRoots, weatherState, toggleWeather, stopWeather, PILE_OPS, makePiles, assignXP, convertToLootable, setBreak } from "./integrations.js";
@@ -119,9 +119,11 @@ const CORE_ACTIONS = {
     if (!t) throw new ActionError("NOT_FOUND", "Token not on the viewed scene");
     const next = toggle(game.user.targets.has(t), on);
     setTargets([t.id], next ? (releaseOthers ? "replace" : "acquire") : "release");
+    // Always send the targets afterwards: quick clear-then-target taps could leave a deck showing an older list.
+    Hooks.callAll("foundry-touch-deck.refresh", "targets");
     return { targeted: next };
   },
-  "token.untargetAll": () => { setTargets([], "replace"); return { ok: true }; },
+  "token.untargetAll": () => { setTargets([], "replace"); Hooks.callAll("foundry-touch-deck.refresh", "targets"); return { ok: true }; },
   "token.hide": async ({ tokenId, hidden }) => {
     const t = canvas.tokens.get(need(tokenId, "tokenId"));
     if (!t) throw new ActionError("NOT_FOUND", "Token not on the viewed scene");
@@ -203,7 +205,7 @@ const CORE_ACTIONS = {
   },
 
   /** Roll the same check for several actors at once (default: the whole party, blind). Returns totals to the deck. */
-  "party.roll": async ({ actorIds, kind, key, mode, rollMode = "blind" }) => {
+  "party.roll": async ({ actorIds, kind, key, mode, rollMode = "blind", label }) => {
     need(kind, "kind");
     const adapter = getAdapter();
     const ids = Array.isArray(actorIds) && actorIds.length ? actorIds : partyActors().map((a) => a.id);
@@ -236,6 +238,7 @@ const CORE_ACTIONS = {
     if (!results.length) throw new ActionError("NOT_FOUND", "None of the party's characters could be found to roll. Check who's in the party (Edit deck > Add pages ▾ > Suggested pages > Choose the party…).");
     if (results.every((r) => r.total == null && !r.down)) throw new ActionError("ROLL_FAILED", `Nobody in the party could roll that: ${results[0].error ?? "unknown error"}`);
     results.sort((a, b) => (b.total ?? -999) - (a.total ?? -999));
+    if (!explicit) announcePartyRoll({ label: label ?? null, kind, key: key ?? null, results });
     return { results };
   },
 

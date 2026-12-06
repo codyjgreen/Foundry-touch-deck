@@ -255,7 +255,7 @@ const BUILDERS = {
 
   /** Tokens the GM is targeting right now (Midi-QOL, Sequencer "at target" and AutoAnimations read these). */
   targets: () => ({
-    targets: [...(game.user?.targets ?? [])].map((t) => ({ id: t.id, name: t.name, img: absUrl(t.document?.texture?.src ?? t.actor?.img) })),
+    targets: numberSameNames([...(game.user?.targets ?? [])].map((t) => ({ id: t.id, name: t.name, img: absUrl(t.document?.texture?.src ?? t.actor?.img) })), (t) => t.id),
   }),
 
   /** Everything the deck can toggle on a token (system statuses, plus DFReds effects when active). */
@@ -293,7 +293,7 @@ const BUILDERS = {
         started: c.started,
         current: c.combatant?.id ?? null,
         skipDefeated: combatSkipsDefeated(),
-        combatants: c.turns.map((x) => {
+        combatants: numberSameNames(c.turns.map((x) => {
           let hp = null;
           try { hp = x.actor ? getAdapter().hp(x.actor, x.token?.object ?? null) : null; } catch { hp = null; }
           return {
@@ -304,7 +304,7 @@ const BUILDERS = {
             concentrating: !!x.actor?.statuses?.has?.("concentrating"),
             timers: (() => { try { return timersOn(x.actor, 4, c.turns.length); } catch { return []; } })(),
           };
-        }),
+        }), (x) => x.tokenId ?? x.id),
       },
     };
   },
@@ -428,6 +428,21 @@ const BUILDERS = {
  * misses PCs in prep/test worlds where nobody has been given ownership yet. We also count
  * player-type actors ("character" in dnd5e/pf2e) and characters assigned to any user.
  */
+/**
+ * Three "Goblin"s in a list are impossible to tell apart: number them ("Goblin 1", "Goblin 2"). The numbers
+ * follow a stable key (the token id), not the list order, so they don't swap when initiative re-sorts. Pure.
+ */
+export function numberSameNames(items, keyOf) {
+  const groups = new Map();
+  for (const it of items) groups.set(it.name, [...(groups.get(it.name) ?? []), it]);
+  const nth = new Map();
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    [...list].sort((a, b) => String(keyOf(a)).localeCompare(String(keyOf(b)))).forEach((it, i) => nth.set(it, i + 1));
+  }
+  return items.map((it) => (nth.has(it) ? { ...it, name: `${it.name} ${nth.get(it)}` } : it));
+}
+
 /** At 0 HP or dead: can't make checks (death saves aside). */
 export function isDown(actor) {
   if (!actor) return false;

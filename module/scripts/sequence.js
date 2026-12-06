@@ -9,7 +9,9 @@ const NOT_A_STEP = new Set(["sequence.run", "state.get", "debug.stats", "ping", 
   // GM-screen-only at the relay (hub.js GM_ONLY_ACTIONS), so not reachable through a sequence either.
   "effect.remove", "encounter.place", "session.reset", "encounter.search", "session.recap",
   // Keeps a locked token's card coming; only the deck itself asks for it.
-  "token.watch"]);
+  "token.watch",
+  // Deck housekeeping for cards shown on every deck.
+  "concentration.dismiss", "party.requestCancel"]);
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

@@ -91,7 +91,7 @@ test("state.get returns a complete snapshot", async () => {
   assert.deepEqual(t.hp, { value: 21, max: 21, temp: 0, path: "system.attributes.hp" });
   assert.equal(t.ac, 17);
   assert.equal(t.subtitle, "CR 1 · Humanoid");
-  assert.deepEqual(t.conditions, [{ id: "prone", label: "Prone" }, { id: "bloodied", label: "Bloodied" }], "status names fall back to Title Case");
+  assert.deepEqual(t.conditions, [{ id: "prone", label: "Prone" }, { id: "bloodied", label: "Bloodied" }], "named by the effect that applies it");
   assert.equal(t.checks.skills.find((k) => k.key === "ste").mod, 6);
   assert.ok(t.img.startsWith("https://foundry.example.com/"), "asset paths are absolute");
   assert.equal(s.capabilities.matt, true);
@@ -1050,6 +1050,8 @@ test("concentration: losing HP while concentrating prompts the deck with the DC;
     gob.endConcentration = async () => { gob.statuses.delete("concentrating"); };
     assert.deepEqual(await call("concentration.end", { tokenId: "tok1" }), { name: "Goblin Boss", still: false });
     await assert.rejects(call("concentration.roll", { tokenId: "tok1", dc: "x" }), /DC must be a number/);
+    // A card still showing on another deck can't roll a second save once concentration has ended.
+    await assert.rejects(call("concentration.roll", { tokenId: "tok1", dc: 10 }), /isn't concentrating any more/);
   } finally {
     gob.statuses.delete("concentrating"); delete gob.concentration; delete gob.rollConcentration; delete gob.endConcentration;
     gob.system.attributes.hp.value = 21;
@@ -1335,4 +1337,13 @@ test("Use on an ability waiting for its recharge says so (and offers the roll) i
   try {
     await assert.rejects(call("roll.attack", { tokenId: "tok1", attackId: "w1:a1", part: "use" }), (e) => e.code === "RECHARGING" && /recharged \(5–6\)/.test(e.message));
   } finally { item.system.uses = was; }
+});
+
+test("sense markers like vision-5e's 'magical' are not shown as conditions", async () => {
+  fake.tokenActor.statuses.add("magical");
+  try {
+    const s = await call("state.get");
+    const t = s.selected.find((x) => x.tokenId === "tok1") ?? s.selected[0];
+    assert.ok(!t.conditions.some((c) => c.id === "magical"));
+  } finally { fake.tokenActor.statuses.delete("magical"); }
 });

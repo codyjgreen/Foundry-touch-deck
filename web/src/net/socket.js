@@ -40,6 +40,31 @@ const emit = (topic, data) => {
   listeners.get("*")?.forEach((fn) => fn(topic, data));
 };
 
+// A stalled network (packets held, socket still "open") looked fine for 10 s. Ping every 3 s; with no answer
+// for 7 s, drop the socket so the deck shows "offline", holds taps and reconnects.
+const PING_EVERY = 3000;
+const STALL_AFTER = 7000;
+let heartbeat = null;
+let lastPong = 0;
+function startHeartbeat(sock) {
+  clearInterval(heartbeat);
+  lastPong = performance.now();
+  heartbeat = setInterval(() => {
+    if (ws !== sock || sock.readyState !== 1) { clearInterval(heartbeat); return; }
+    if (document.visibilityState === "hidden") { lastPong = performance.now(); return; } // asleep: not a stall
+    if (performance.now() - lastPong > STALL_AFTER) {
+      clearInterval(heartbeat);
+      // Over a stalled link even the close handshake hangs: act as closed now, then close it.
+      const onclose = sock.onclose;
+      sock.onclose = null;
+      onclose?.call(sock, { code: 4000 });
+      try { sock.close(4000, "stalled"); } catch { /* gone */ }
+      return;
+    }
+    try { sock.send(JSON.stringify({ v: 1, kind: "ping", id: 0 })); } catch { /* closing */ }
+  }, PING_EVERY);
+}
+
 export function connect(onStatus) {
   if (onStatus) statusCb = onStatus;
   clearTimeout(reconnectTimer);
@@ -52,15 +77,17 @@ export function connect(onStatus) {
   ws.onopen = () => {
     let info;
     try { info = authInfo(); } catch { info = undefined; }
-    ws.send(JSON.stringify({ v: 1, kind: "auth", role: "deck", session, info }));
+    ws.send(JSON.stringify({ v: 1, kind: "auth", role: "deck", session, info, t: performance.now() }));
   };
   ws.onmessage = (ev) => {
     let m;
     try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.kind === "pong") { lastPong = performance.now(); return; }
     if (m.kind === "auth") {
       if (!m.ok) { clearSession(); statusCb("login", m.error); return; }
       backoff = 500;
       statusCb("online");
+      startHeartbeat(ws);
       emit("hello", m);
     } else if (m.kind === "res") {
       const p = pending.get(m.id);
@@ -73,6 +100,7 @@ export function connect(onStatus) {
     }
   };
   ws.onclose = (ev) => {
+    clearInterval(heartbeat);
     for (const [, p] of pending) { clearTimeout(p.timer); p.reject(Object.assign(new Error("Connection lost before Foundry answered. Check Foundry: it may have happened."), { code: "CONNECTION_LOST" })); } // sent: outcome unknown
     pending.clear();
     ws = null;
@@ -109,7 +137,8 @@ function rawRequest(action, params = {}, { timeout = timeoutFor(action) } = {}) 
     const id = ++seq;
     const timer = setTimeout(() => { pending.delete(id); reject(Object.assign(new Error("Timed out"), { code: "TIMEOUT" })); }, timeout);
     pending.set(id, { resolve, reject, timer });
-    ws.send(JSON.stringify({ v: 1, kind: "req", id, action, params }));
+    // sentAt (this page's monotonic clock) + ttl: the relay drops a tap that took longer than we wait for it.
+    ws.send(JSON.stringify({ v: 1, kind: "req", id, action, params, sentAt: performance.now(), ttl: timeout }));
   });
 }
 

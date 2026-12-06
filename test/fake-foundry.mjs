@@ -92,7 +92,8 @@ export function install() {
     Hooks.callAll(on ? "createActiveEffect" : "deleteActiveEffect", { parent: tokenActor, statuses: new Set([id]) }, {});
     return on;
   };
-  tokenActor.appliedEffects = [];
+  // dnd5e marks Bloodied with a real effect; a status with neither an effect nor a status entry is only a sense marker.
+  tokenActor.appliedEffects = [{ id: "bloodiedfx", name: "Bloodied", statuses: new Set(["bloodied"]), disabled: false }];
 
   // A second, hidden scene: viewing it draws a "new canvas" a moment later (canvasReady), like Foundry.
   const scene2 = new Doc("Scene", { id: "scene2", name: "Tavern", navigation: false, active: false, environment: { darknessLevel: 0 } });
