@@ -303,7 +303,7 @@ function Triggers() {
                       onClick={() => actNow("region.behavior", { regionId: r.id, behaviorId: b.id, disabled: "toggle" })}
                       class={`press inline-flex items-center gap-2 rounded border min-h-11 px-3 text-sm font-semibold ${b.disabled ? "border-rule-strong text-ink-2" : "border-ok-fill bg-ok-soft"}`}>
                       <span class={`cap text-xs rounded-[3px] px-1.5 ${b.disabled ? "bg-leaf-3 text-ink-2" : "bg-ok-fill text-white"}`}>{b.disabled ? "Off" : "On"}</span>
-                      {b.name} {behaviorWord(b.type) && <span class="text-ink-3 font-normal">{behaviorWord(b.type)}</span>}
+                      {b.name} {behaviorWord(b.type) && behaviorWord(b.type).toLowerCase() !== String(b.name).toLowerCase() && <span class="text-ink-3 font-normal">{behaviorWord(b.type)}</span>}
                     </button>
                   ))}
                 </div>

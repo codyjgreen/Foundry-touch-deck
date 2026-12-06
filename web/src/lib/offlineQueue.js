@@ -44,13 +44,13 @@ export function createQueue({ now = () => Date.now(), max = QUEUE_MAX, ttl = QUE
       items = fresh;
       let sent = 0, failed = 0, unknown = 0, skipped = dropped;
       while (items.length) {
-        const x = items[0];
-        if (now() - x.at > ttl || !stillValid(x.ctx)) { items.shift(); skipped++; continue; }
-        try { await send(x.action, x.params); sent++; items.shift(); }
+        // Taken off the queue before sending, so expire()/clear() during the send can't drop the wrong tap.
+        const x = items.shift();
+        if (now() - x.at > ttl || !stillValid(x.ctx)) { skipped++; continue; }
+        try { await send(x.action, x.params); sent++; }
         catch (e) {
-          if (OFFLINE_CODES.has(e?.code)) break;
+          if (OFFLINE_CODES.has(e?.code)) { items.unshift(x); break; } // never reached Foundry: keep it, in order
           if (UNKNOWN_CODES.has(e?.code)) unknown++; else failed++;
-          items.shift();
         }
       }
       return { sent, dropped: skipped, failed, unknown };

@@ -9,6 +9,7 @@
 // and the named-connection ones ("relay.clients", "relay.clientState", "relay.clientSet", "relay.clientIdentify", "relay.clientSignOut").
 import crypto from "node:crypto";
 import fs from "node:fs";
+import { redactAddresses } from "./redact.js";
 
 /** The release this relay came from: module/module.json sits next to relay/ in the repo and the portable zip. */
 export const RELAY_VERSION = (() => {
@@ -69,7 +70,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
   const ipSockets = new Map(); // ip -> open socket count
   // Sweep once a minute: a screen left connected past its session's expiry (or signed out elsewhere) is closed.
   const sweep = setInterval(() => {
-    for (const c of decksClients.values()) if (!live(c)) { c.revoked = true; send(c.ws, { kind: "evt", topic: "client.signout", data: { by: null } }); c.ws.close(4003, "session ended"); }
+    for (const c of decksClients.values()) if (!live(c)) { cutOff(c); send(c.ws, { kind: "evt", topic: "client.signout", data: { by: null } }); c.ws.close(4003, "session ended"); }
   }, 60_000);
   sweep.unref?.();
   const bridgeStatus = () => ({
@@ -97,7 +98,8 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
   const clientsChanged = () => broadcast({ kind: "evt", topic: "clients.updated", data: clientList() });
   const target = (client, id, clientId) => {
     const t = decksClients.get(clientId);
-    if (!t) replyError(client.ws, id, "NOT_FOUND", "That screen has disconnected");
+    // A screen whose sign-in has ended counts as gone: nothing more is sent to it.
+    if (!t || !live(t)) { replyError(client.ws, id, "NOT_FOUND", "That screen has disconnected"); return null; }
     return t;
   };
 
@@ -128,7 +130,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
         return send(client.ws, { kind: "res", id, ok: true, data: { allowed: !!params.allow } });
       }
       case "relay.log":
-        return send(client.ws, { kind: "res", id, ok: true, data: { events: events.slice(-150), version: RELAY_VERSION, uptimeSec: Math.round(process.uptime()), node: process.version, platform: process.platform } });
+        return send(client.ws, { kind: "res", id, ok: true, data: { events: events.slice(-150).map((e) => ({ ...e, text: redactAddresses(e.text) })), version: RELAY_VERSION, uptimeSec: Math.round(process.uptime()), node: process.version, platform: process.platform } });
       case "relay.info":
         return send(client.ws, { kind: "res", id, ok: true, data: { bridge: bridgeStatus(), decks: decksClients.size, version: RELAY_VERSION, protocol: PROTOCOL_VERSION } });
       case "relay.clients":
@@ -163,8 +165,8 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
       case "relay.clientIdentify": {
         const t = target(client, id, params.clientId);
         if (!t) return;
-        // At most one flash every 3 s per target, so no screen can keep another's display covered.
-        if (now() - (t.identifiedAt ?? 0) < 3000) return replyError(client.ws, id, "TOO_SOON", "That screen is already showing its name. Try again in a few seconds.");
+        // The name shows for 4 s; at most one flash every 10 s per target, so no screen can keep another covered.
+        if (now() - (t.identifiedAt ?? 0) < 10_000) return replyError(client.ws, id, "TOO_SOON", "That screen is already showing its name. Try again in a few seconds.");
         t.identifiedAt = now();
         send(t.ws, { kind: "evt", topic: "client.identify", data: { name: t.name ?? t.device ?? "This screen" } });
         return send(client.ws, { kind: "res", id, ok: true, data: {} });
@@ -174,7 +176,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
         // Tabs sharing the sign-in go too.
         const same = [...decksClients.values()].filter((c) => c === client || (client.session && c.session === client.session));
         auth.revoke?.(client.session, client.exp);
-        for (const c of same) c.revoked = true; // no more commands or state, even during the close delay
+        for (const c of same) cutOff(c); // no more commands or state, even during the close delay
         note(`screen ${client.name ?? client.device ?? client.id} signed itself out`);
         send(client.ws, { kind: "res", id, ok: true, data: {} });
         for (const c of same) if (c !== client) send(c.ws, { kind: "evt", topic: "client.signout", data: { by: client.name ?? client.device ?? null } });
@@ -193,7 +195,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
         note(`screen ${t.name ?? t.device ?? t.id} signed out from ${client.name ?? client.device ?? "another screen"}${sameLogin.length > 1 ? ` (+${sameLogin.length - 1} tab${sameLogin.length > 2 ? "s" : ""} on the same sign-in)` : ""}`);
         // Revoke the token too, or a sleeping tab would simply sign back in when it reconnects.
         auth.revoke?.(t.session, t.exp);
-        for (const c of sameLogin) c.revoked = true;
+        for (const c of sameLogin) cutOff(c);
         setTimeout(() => { for (const c of sameLogin) c.ws.close(4003, "signed out"); }, 300).unref?.();
         return send(client.ws, { kind: "res", id, ok: true, data: {} });
       }
@@ -207,7 +209,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
         } catch (e) {
           // Known problems keep their code; anything else (a disk error) gets a stable code, never raw file paths.
           const code = Object.hasOwn(DECK_SAVE_MESSAGES, e.message) ? e.message : "SAVE_FAILED";
-          if (code === "SAVE_FAILED") note(`deck save failed: ${e.message}`);
+          if (code === "SAVE_FAILED") { note("deck save failed (disk error; details in the relay console)"); log.warn?.(`[hub] deck save failed: ${e.message}`); }
           replyError(client.ws, id, code, DECK_SAVE_MESSAGES[code]);
         }
         return;
@@ -216,14 +218,35 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
     }
   }
 
+  /**
+   * The one place a forwarded request leaves the pending list (answer, timeout, Foundry or screen gone),
+   * so its screen's count of waiting requests always goes back down. Returns the entry, or null.
+   */
+  function takePending(rid) {
+    const p = pending.get(rid);
+    if (!p) return null;
+    pending.delete(rid);
+    clearTimeout(p.timer);
+    const c = decksClients.get(p.clientId);
+    if (c) c.pendingCount = Math.max(0, (c.pendingCount ?? 1) - 1);
+    return { ...p, client: c ?? null };
+  }
+
+  /** A screen whose sign-in ended: flagged at once (no more state or commands) and its waiting requests dropped. */
+  function cutOff(c) {
+    c.revoked = true;
+    for (const [rid, p] of [...pending]) if (p.clientId === c.id) takePending(rid);
+  }
+
   function forwardToBridge(client, msg) {
     if (!bridge) return replyError(client.ws, msg.id, "BRIDGE_OFFLINE", "Foundry is not connected (is the GM logged in with the module enabled?)");
     if (pending.size >= L.pendingTotal || client.pendingCount >= L.pendingPerClient) {
       return replyError(client.ws, msg.id, "BUSY", "Foundry is still working through earlier requests. Try again in a moment.");
     }
     const relayId = `${client.id}:${msg.id}`;
+    if (pending.has(relayId)) return replyError(client.ws, msg.id, "BAD_REQUEST", "That request id is already in use.");
     const timer = setTimeout(() => {
-      if (pending.delete(relayId)) { client.pendingCount--; note(`timeout: ${msg.action} (from ${client.device ?? "deck"})`); replyError(client.ws, msg.id, "TIMEOUT", "Foundry did not answer in time"); }
+      if (takePending(relayId)) { note(`timeout: ${msg.action} (from ${client.device ?? "deck"})`); replyError(client.ws, msg.id, "TIMEOUT", "Foundry did not answer in time"); }
     }, Object.hasOwn(LONG_ACTIONS, msg.action) ? Math.max(LONG_ACTIONS[msg.action], requestTimeoutMs) : requestTimeoutMs);
     pending.set(relayId, { clientId: client.id, reqId: msg.id, timer });
     client.pendingCount = (client.pendingCount ?? 0) + 1;
@@ -232,13 +255,10 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
 
   function onBridgeMessage(msg) {
     if (msg.kind === "res") {
-      const p = pending.get(msg.id);
+      const p = takePending(msg.id);
       if (!p) return;
-      pending.delete(msg.id);
-      clearTimeout(p.timer);
-      const c = decksClients.get(p.clientId);
-      if (c) c.pendingCount--;
-      if (c) send(c.ws, { kind: "res", id: p.reqId, ok: !!msg.ok, data: msg.data, error: msg.error });
+      const c = p.client;
+      if (c && live(c)) send(c.ws, { kind: "res", id: p.reqId, ok: !!msg.ok, data: msg.data, error: msg.error });
     } else if (msg.kind === "evt" && typeof msg.topic === "string") {
       broadcast({ kind: "evt", topic: msg.topic, data: msg.data });
     }
@@ -261,12 +281,10 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
     bridge = null;
     log.info?.("[hub] bridge offline");
     note(`Foundry disconnected${pending.size ? ` (${pending.size} request(s) cut off)` : ""}`);
-    for (const [rid, p] of pending) {
-      clearTimeout(p.timer);
-      const c = decksClients.get(p.clientId);
+    for (const rid of [...pending.keys()]) {
+      const p = takePending(rid);
       // Already handed to Foundry: it may have happened, so the deck must not resend it blindly.
-      if (c) replyError(c.ws, p.reqId, "BRIDGE_LOST", "Foundry disconnected before answering. Check Foundry: it may have happened.");
-      pending.delete(rid);
+      if (p?.client && live(p.client)) replyError(p.client.ws, p.reqId, "BRIDGE_LOST", "Foundry disconnected before answering. Check Foundry: it may have happened.");
     }
     broadcast({ kind: "evt", topic: "bridge.status", data: bridgeStatus() });
   }
@@ -358,7 +376,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
       if (role === "deck" && msg.kind === "req" && typeof msg.action === "string" && msg.id != null) {
         // Checked on every command, not just at sign-in: an expired or signed-out screen can't keep acting.
         if (!live(client)) {
-          client.revoked = true;
+          cutOff(client);
           replyError(ws, msg.id, "SIGNED_OUT", "This screen's sign-in has ended. Sign in again with the PIN.");
           return ws.close(4003, "session ended");
         }
@@ -376,7 +394,7 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
         decksClients.delete(client.id);
         note(`deck disconnected: ${client.name ?? client.device ?? "device"} (${decksClients.size} open)`);
         clientsChanged();
-        for (const [rid, p] of pending) if (p.clientId === client.id) { clearTimeout(p.timer); pending.delete(rid); }
+        for (const [rid, p] of [...pending]) if (p.clientId === client.id) takePending(rid);
       }
     });
     ws.on("error", () => {});

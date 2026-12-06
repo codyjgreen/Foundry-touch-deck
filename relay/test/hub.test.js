@@ -264,3 +264,32 @@ test("named connections: list, rename another screen, identify, sign out", async
   assert.equal((await a.next((m) => m.kind === "res" && m.id >= 1000 && !m.ok)).error.code, "RATE_LIMITED");
   a.ws.close();
 });
+
+test("requests lost with a dropped bridge free their slot (no phantom BUSY)", async () => {
+  const hub2 = createHub({
+    auth, decks: { load: () => store, save: () => store }, requestTimeoutMs: 5000,
+    isBridgeAddrOk: () => true, isDeckAddrOk: () => true, log: {}, limits: { pendingPerClient: 2 },
+  });
+  const srv = http.createServer();
+  new WebSocketServer({ server: srv, path: "/ws" }).on("connection", hub2.onConnection);
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const url2 = `ws://127.0.0.1:${srv.address().port}/ws`;
+  const open = () => { const prev = url; url = url2; const p = connect(); url = prev; return p; };
+  const session = auth.login("424242", "1.2.3.9", "iPad").session;
+  const deck = await open();
+  deck.send({ kind: "auth", role: "deck", session });
+  assert.equal((await deck.next((m) => m.kind === "auth")).ok, true);
+  // More dropped requests than the per-screen limit: each must be released when its bridge goes.
+  for (let i = 0; i < 3; i++) {
+    const bridge = await open();
+    bridge.send({ kind: "auth", role: "bridge", secret: "s3cret", info: { user: "GM", world: "w", system: "dnd5e" } });
+    assert.equal((await bridge.next((m) => m.kind === "auth")).ok, true);
+    await deck.next((m) => m.topic === "bridge.status" && m.data.online);
+    deck.send({ kind: "req", id: 500 + i, action: "combat.next" });
+    await bridge.next((m) => m.kind === "req");
+    bridge.ws.close();
+    assert.equal((await deck.next((m) => m.id === 500 + i)).error.code, "BRIDGE_LOST");
+  }
+  deck.ws.close();
+  srv.close();
+});

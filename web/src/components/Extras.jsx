@@ -48,15 +48,17 @@ export function SyrinscapePanel() {
   const [res, setRes] = useState(null);
   const timer = useRef();
   const [keyPage, setKeyPage] = useState(() => localStorage.getItem("ftd.fxkeypage") ?? deckPage.value);
+  const syrOn = !!state.value.capabilities?.syrinscape;
   useEffect(() => {
+    if (!syrOn) return undefined; // module not active: don't ask (it would only log a refusal)
     clearTimeout(timer.current);
     timer.current = setTimeout(() => {
       localStorage.setItem("ftd.syrq", q);
       request("syrinscape.search", { query: q, limit: 40 }).then(setRes).catch((e) => setRes({ error: e.message }));
     }, 250);
     return () => clearTimeout(timer.current);
-  }, [q]);
-  if (!state.value.capabilities?.syrinscape) return null;
+  }, [q, syrOn]);
+  if (!syrOn) return null;
   const pages = deck.value?.pages ?? [];
   const makeKey = async (x) => {
     const ok = await addKey(keyPage, { label: x.name.slice(0, 40), icon: x.kind === "mood" ? "lucide:music" : "lucide:volume", color: "emerald", action: "syrinscape.play", params: { id: x.id, name: x.name } });

@@ -2,6 +2,7 @@
 // and why any key says "Missing". Opened from the connection dot in the header.
 import { useEffect, useState } from "preact/hooks";
 import { LogOut, RefreshCw, CircleCheck, CircleAlert, CircleX, Check, Copy, Download, Trash2, Dot } from "lucide-preact";
+import { QUIET_CODES } from "../lib/activity.js";
 import { conn, bridge, state, deck, queued, activity, activityTick, toast } from "../store.js";
 import { buildReport } from "../lib/report.js";
 import { Segmented } from "./ui.jsx";
@@ -55,7 +56,7 @@ export function StatusPanel({ onClose, focus }) {
   const [onlyProblems, setOnlyProblems] = useState(false);
   const entries = activity.entries.filter((x) => !onlyProblems || x.kind === "error" || x.kind === "app" || x.kind === "queue").slice(-80).reverse();
   const [busy, setBusy] = useState(false);
-  const recentErrors = activity.entries.filter((x) => (x.kind === "error" || x.kind === "app") && Date.now() - x.at < 10 * 60_000 && x.code !== "BRIDGE_OFFLINE").length;
+  const recentErrors = activity.entries.filter((x) => (x.kind === "error" || x.kind === "app") && Date.now() - x.at < 10 * 60_000 && !QUIET_CODES.has(x.code)).length;
   const needsAttention = problems.length > 0 || notes.length > 0 || queued.value > 0 || recentErrors > 0;
   /** Gather everything (relay log + Foundry details are fetched now) into one text report. */
   const report = async () => {

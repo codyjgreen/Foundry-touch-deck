@@ -207,7 +207,7 @@ export function DeckView() {
         <div class="flex items-center gap-1.5 shrink-0">
           {!editing && profile.value && profiles.some((pr) => pr.id === profile.value) && <span class="text-sm text-ink-2 hidden sm:inline">Profile: {profiles.find((pr) => pr.id === profile.value).name}</span>}
           {editing && history.value.length > 0 && <Btn size="sm" onClick={undo}><Undo2 size={16} aria-hidden="true" />Undo</Btn>}
-          <Btn size="sm" tone={editing ? "red" : "slate"} aria-label={editing ? "Done editing" : "Edit deck"} onClick={() => { setEditing(!editing); setNaming(null); }}>
+          <Btn size="sm" class="min-w-11" tone={editing ? "red" : "slate"} aria-label={editing ? "Done editing" : "Edit deck"} onClick={() => { setEditing(!editing); setNaming(null); }}>
             {editing ? <><Check size={16} aria-hidden="true" />Done</> : <><Pencil size={16} aria-hidden="true" /><span class="max-sm:sr-only">Edit deck</span></>}
           </Btn>
         </div>
@@ -557,7 +557,9 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove, on
     setBadField(true);
     const el = formRef.current;
     el?.scrollIntoView?.({ block: "center", behavior: "smooth" });
-    el?.querySelector?.("input, select, textarea, button")?.focus?.({ preventScroll: true });
+    // With an action chosen, the problem is in its fields: skip the action select itself.
+    const controls = [...(el?.querySelectorAll?.("input, select, textarea, button") ?? [])];
+    (b?.action && controls.length > 1 ? controls[1] : controls[0])?.focus?.({ preventScroll: true });
   };
   const [iconQ, setIconQ] = useState("");
   const open = !!edit;

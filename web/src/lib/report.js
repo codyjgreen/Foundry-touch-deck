@@ -1,6 +1,9 @@
 // The debug report: one plain-text file with everything needed to look into a problem (versions, connection,
 // Foundry and relay details, keys that can't find their target, the deck's activity log). Pure; no secrets,
-// and network addresses are replaced with [address] before it can be copied.
+// and network addresses in failure messages, relay events and activity are replaced with [address].
+
+import { redactAddresses as redact } from "./redact.js";
+export { redact };
 
 const line = (k, v) => `${k.padEnd(18)} ${v ?? "?"}`;
 const time = (ms) => { const d = new Date(ms); return d.toTimeString().slice(0, 8); };
@@ -29,23 +32,15 @@ export function buildReport({ now = Date.now(), app, browser, screen, conn, brid
     for (const m of debug.modules ?? []) out.push(`  ${m}`);
     if (debug.failures?.length) {
       out.push("", "== Recent failures in Foundry (newest last)");
-      for (const f of debug.failures) out.push(`${time(f.at)}  ${f.action}: ${f.code} ${f.message}${f.where ? `\n          at ${f.where}` : ""}`);
+      for (const f of debug.failures) out.push(`${time(f.at)}  ${f.action}: ${f.code} ${redact(f.message)}${f.where ? `\n          at ${f.where}` : ""}`);
     }
   } else out.push("", "== Foundry", "Not connected, so no details from Foundry.");
   out.push("", "== Keys that can't find what they point at");
   out.push(...(problems.length ? problems.map((p) => `${p.where} › ${p.label}: ${p.reason}`) : ["None."]));
   if (relayLog?.events?.length) {
     out.push("", "== Relay events (newest last)");
-    for (const e of relayLog.events) out.push(`${time(e.at)}  ${e.text}`);
+    for (const e of relayLog.events) out.push(`${time(e.at)}  ${redact(e.text)}`);
   }
-  out.push("", "== Deck activity (newest last)", activityText || "Nothing recorded yet.");
-  return redact(out.join("\n") + "\n");
-}
-
-/** Network addresses are left out of a report that may be shared (the relay keeps them in its own log). */
-export function redact(text) {
-  return text
-    .replace(/(?:::ffff:)?\b(?:\d{1,3}\.){3}\d{1,3}\b/gi, "[address]")
-    // IPv6 has 3+ colons (clock times like 14:03:07 have two and are kept).
-    .replace(/(?<![\w:])(?:[0-9a-f]{0,4}:){3,7}[0-9a-f]{1,4}(?![\w:])/gi, "[address]");
+  out.push("", "== Deck activity (newest last)", redact(activityText) || "Nothing recorded yet.");
+  return out.join("\n") + "\n"; // free-text sections are redacted above, so versions like 1.2.3.4 stay readable
 }

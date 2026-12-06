@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from "preact/hooks";
 import {
   Crosshair, Eye, EyeOff, ScrollText, ShieldAlert, LocateFixed, X, Info, SkipBack, SkipForward, Dices, Plus,
-  Ellipsis, Skull, HeartPulse, Package, Lock, LockOpen, Undo2, Coins, Vibrate, DoorOpen, DoorClosed, Minus, ShieldCheck, Sparkles, Brain, Hourglass, Zap,
+  Ellipsis, Skull, HeartPulse, Package, Lock, LockOpen, Undo2, Coins, Vibrate, DoorOpen, DoorClosed, Minus, ShieldCheck, Sparkles, Brain, Hourglass, Zap, ChevronUp, ChevronDown,
 } from "lucide-preact";
 import { state, act, consumeRollPrefs, journalTarget, setTab, toast, rollPrefs } from "../store.js";
 import { Btn, Drawer, Empty, Section, Img, FoundryHtml, useTapHold, Menu, useEdgeFade } from "../components/ui.jsx";
@@ -825,6 +825,7 @@ function CombatPanel() {
   // Phones: a short vertical list (current and next, so Attack stays near); tablets in portrait: a sideways strip. Either way, keep whoever's turn it is in view.
   // Fades the edge of the sideways strip (iPad portrait) when more combatants are off to the side.
   const listRef = useEdgeFade([!!c?.combatants?.length]);
+  const [moreOpen, setMoreOpen] = useState(false);
   useEffect(() => {
     const el = listRef.current?.querySelector("[data-now]");
     el?.scrollIntoView?.({ block: "nearest", inline: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
@@ -866,13 +867,19 @@ function CombatPanel() {
             <Btn size="lg" tone="red" onClick={() => act("combat.next")}>Next turn<SkipForward {...I} /></Btn>
           </div>
         )}
-        <div class="flex flex-wrap gap-2">
+        {/* Phones: the less-used fight controls fold away, so the selected token (and Attack) sit higher. */}
+        {(c || hasSelection) && (
+          <Btn size="sm" class="sm:hidden" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
+            {moreOpen ? "Fewer fight controls" : "More fight controls"}{moreOpen ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
+          </Btn>
+        )}
+        <div class={`flex flex-wrap gap-2 ${moreOpen ? "" : "max-sm:hidden"}`}>
           {hasSelection && <Btn size="sm" onClick={() => act("combat.add", {}, { success: (d) => (d?.added ? `Added ${d.added}` : "Already in combat") })}><Plus size={16} aria-hidden="true" />Add selected</Btn>}
           {c && <Btn size="sm" onClick={() => act("combat.rollNPC")} title="Roll initiative for NPCs only"><Dices size={16} aria-hidden="true" />Roll NPCs</Btn>}
           {c && <Btn size="sm" onClick={() => act("combat.rollAll", {}, { success: (d) => `Rolled ${d?.rolled ?? 0}` })} title="Roll initiative for everyone who hasn't rolled"><Dices size={16} aria-hidden="true" />Roll all</Btn>}
         </div>
         {c && (
-          <div class="grid grid-cols-2 gap-2 pt-2 border-t border-rule">
+          <div class={`grid grid-cols-2 gap-2 pt-2 border-t border-rule ${moreOpen ? "" : "max-sm:hidden"}`}>
             <HoldButton tone="slate" onConfirm={() => act("combat.reset", {}, { success: "Initiative cleared" })}>Hold: reset initiative</HoldButton>
             <HoldButton tone="slate" onConfirm={() => act("combat.end", {}, { success: "Combat ended" })}>Hold: end combat</HoldButton>
           </div>

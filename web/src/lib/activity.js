@@ -2,6 +2,8 @@
 // it survives a reload; shown on the status page and copied into the debug report. Pure (storage and clock injected).
 
 export const ACTIVITY_MAX = 300;
+/** Refusals that aren't failures worth flagging in the header: Foundry offline, or an optional module that isn't active. */
+export const QUIET_CODES = new Set(["BRIDGE_OFFLINE", "NOT_AVAILABLE", "ALREADY_ROLLED"]);
 /** Reads that happen all the time and say nothing about a problem when they succeed. */
 const QUIET_OK = new Set(["state.get", "relay.info", "relay.log", "debug.info", "deck.get", "journal.sceneNotes", "items.search", "syrinscape.search", "fx.search"]);
 const SECRET_KEYS = /pin|secret|session|token$|password/i;

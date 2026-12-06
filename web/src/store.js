@@ -126,8 +126,8 @@ async function flushTaps() {
   if (flushing || !tapQueue.size) return;
   flushing = true;
   try {
-    const sceneNow = state.value.scene?.id ?? null;
-    const r = await tapQueue.flush((a, p) => request(a, p), { stillValid: (ctx) => !ctx?.sceneId || !sceneNow || ctx.sceneId === sceneNow });
+    // Checked again for every tap, against the scene Foundry shows right now (state is synced before flushing).
+    const r = await tapQueue.flush((a, p) => request(a, p), { stillValid: (ctx) => (ctx?.sceneId ?? null) === (state.value.scene?.id ?? null) });
     queued.value = tapQueue.size;
     const parts = [r.sent && `Sent ${r.sent} held tap${r.sent === 1 ? "" : "s"}`, r.dropped && `dropped ${r.dropped} (too old, or the scene changed)`,
       r.failed && `${r.failed} failed`, r.unknown && `${r.unknown} may or may not have happened (check Foundry)`].filter(Boolean);
@@ -136,9 +136,29 @@ async function flushTaps() {
 }
 
 let lastFullAt = 0;
-async function refreshState() {
-  try { state.value = { ...emptyState(), ...(await request("state.get")) }; }
-  catch (e) { if (e.code !== "BRIDGE_OFFLINE") toast(`Sync failed: ${e.message}`, "error"); }
+let syncGen = 0; // bumped on every (re)connect, so an older sync attempt stops quietly
+/** Fetch the whole state; retried a few times with a growing wait. Resolves true once state is in. */
+async function refreshState(gen = syncGen) {
+  for (let i = 0, wait = 1000; i < 4; i++, wait *= 2) {
+    if (gen !== syncGen) return false;
+    try { state.value = { ...emptyState(), ...(await request("state.get")) }; lastFullAt = Date.now(); return true; }
+    catch (e) {
+      if (e.code === "BRIDGE_OFFLINE" || e.code === "DISCONNECTED") return false;
+      if (i === 3) { toast(`Sync failed: ${e.message}`, "error"); return false; }
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  }
+  return false;
+}
+/** After a (re)connect: get fresh state first, then send any held taps against it. */
+async function syncThenFlush({ waitForPush = false } = {}) {
+  const gen = ++syncGen;
+  const asked = Date.now();
+  // Foundry pushes a full snapshot to every screen as it connects; only ask if it hasn't come in 1.5 s.
+  if (waitForPush) await new Promise((r) => setTimeout(r, 1500));
+  if (gen !== syncGen) return;
+  const ok = lastFullAt >= asked || await refreshState(gen);
+  if (ok && gen === syncGen) flushTaps();
 }
 
 export function start() {
@@ -147,7 +167,7 @@ export function start() {
     deck.value = m.deck;
     pairs.value = m.pairs ?? [];
     activity.push("conn", m.bridge?.online ? `Foundry online: ${m.bridge.world ?? "?"} (${m.bridge.user ?? "GM"}, module ${m.bridge.module ?? "?"})` : "Foundry not connected yet");
-    if (m.bridge?.online) { refreshState(); flushTaps(); } else state.value = emptyState();
+    if (m.bridge?.online) syncThenFlush(); else { syncGen++; state.value = emptyState(); }
   });
   on("bridge.status", (b) => {
     const was = bridge.value.online;
@@ -157,9 +177,9 @@ export function start() {
       activity.push("conn", `Foundry connected: ${b.world ?? "?"} (${b.user ?? "GM"}, module ${b.module ?? "?"})`);
       // Foundry sends every screen a full snapshot as it connects; ask for one only if it doesn't come,
       // so a reconnect doesn't make every screen rebuild the whole world at once.
-      const asked = Date.now();
-      setTimeout(() => { if (lastFullAt < asked) refreshState(); flushTaps(); }, 1500);
+      syncThenFlush({ waitForPush: true });
     }
+    if (!b.online) syncGen++; // stop any sync in progress
     if (!b.online && was) activity.push("conn", "Foundry disconnected");
     if (!b.online && was) toast("Foundry disconnected", "error");
   });

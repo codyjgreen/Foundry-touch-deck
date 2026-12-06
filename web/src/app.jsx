@@ -1,4 +1,5 @@
 import { useState, useEffect } from "preact/hooks";
+import { QUIET_CODES } from "./lib/activity.js";
 import { conn, bridge, state, tab, setTab, loginError, rollPrefs, setRollPrefs, deck, pairs, act, partyResults, queued, activity, activityTick, deckEditing } from "./store.js";
 import { login, connect } from "./net/socket.js";
 import { IdentifyOverlay } from "./premium/ScreensSection.jsx";
@@ -175,7 +176,7 @@ function Header() {
   useEffect(() => { if (statusRequest.value) setStatusOpen(statusRequest.value); }, [statusRequest.value]);
   activityTick.value;
   // A small marker on the dot: taps waiting, or something went wrong in the last 10 minutes.
-  const failed = activity.entries.filter((x) => (x.kind === "error" || x.kind === "app") && Date.now() - x.at < 10 * 60_000 && x.code !== "BRIDGE_OFFLINE").length;
+  const failed = activity.entries.filter((x) => (x.kind === "error" || x.kind === "app") && Date.now() - x.at < 10 * 60_000 && !QUIET_CODES.has(x.code)).length;
   const missing = b.online ? keyProblems(deck.value, s, liveStatus).length : 0;
   // One short word beside the dot says what needs a look; the dot alone was easy to miss.
   const attentionWord = queued.value > 0 ? `${queued.value} waiting` : failed ? `${failed} failed` : missing ? `${missing} key${missing === 1 ? "" : "s"} missing` : "";
