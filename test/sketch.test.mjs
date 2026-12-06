@@ -1,7 +1,7 @@
 // Touch Sketch: stroke geometry (module side), the deck's view math, and the sketch actions against a fake scene.
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { cleanPoints, cleanColor, simplify, strokeToDrawing, hits, strokeToWalls, GeomError } from "../module/scripts/sketch-geom.js";
+import { cleanPoints, cleanColor, simplify, strokeToDrawing, hits, strokeToWalls, swipePoints, GeomError } from "../module/scripts/sketch-geom.js";
 import { viewTransform, toScene, toPanel, pinch, addPoint } from "../web/src/lib/sketchView.js";
 
 test("points are checked and rounded", () => {
@@ -32,6 +32,11 @@ test("the eraser hits a stroke near its line, not far from it", () => {
   assert.ok(hits(d, 150, 110, 10));
   assert.ok(!hits(d, 150, 140, 10));
   assert.ok(!hits(d, 260, 100, 10));
+});
+
+test("an eraser swipe is filled in so it can't jump over a line", () => {
+  assert.deepEqual(swipePoints([0, 0, 100, 0], 25), [0, 0, 25, 0, 50, 0, 75, 0, 100, 0]);
+  assert.ok(swipePoints([0, 0, 1e6, 0, 0, 0], 1, 30).length <= 60, "capped");
 });
 
 test("a wobbly line becomes a few straight wall segments", () => {
@@ -97,6 +102,10 @@ test("strokes, undo, erase and clear only touch the deck's own sketches", async 
   assert.deepEqual(await SKETCH["sketch.undo"](), { undone: "stroke", removed: 1 });
   assert.ok(!made.Drawing.has(b.id));
   assert.deepEqual(await SKETCH["sketch.erase"]({ x: 50, y: 12, radius: 5 }), { removed: 1 });
+  const c = await SKETCH["sketch.stroke"]({ points: [400, 300, 400, 400], color: "#ffffff" });
+  assert.deepEqual(await SKETCH["sketch.erase"]({ points: [300, 350, 500, 350], radius: 5 }), { removed: 1 }, "a swipe across a line erases it");
+  assert.ok(!made.Drawing.has(c.id));
+  assert.equal(SKETCH["sketch.map"]().canUndo, false, "nothing left to undo once the eraser took it");
   await SKETCH["sketch.stroke"]({ points: [1, 1, 2, 2], color: "#ffffff" });
   assert.deepEqual(await SKETCH["sketch.clear"](), { removed: 1 });
   assert.ok(made.Drawing.has("mine-not"), "drawings the deck didn't make are never touched");

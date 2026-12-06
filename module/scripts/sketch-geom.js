@@ -87,6 +87,21 @@ export function hits(d, x, y, radius) {
   return false;
 }
 
+/**
+ * Points along an eraser swipe, no further apart than `step`, so a fast swipe can't jump over a thin line.
+ * Returns a flat [x, y, …] list (at most `max` points).
+ */
+export function swipePoints(points, step, max = 400) {
+  const out = points.slice(0, 2);
+  for (let i = 2; i + 1 < points.length; i += 2) {
+    const [ax, ay, bx, by] = [points[i - 2], points[i - 1], points[i], points[i + 1]];
+    const n = Math.min(50, Math.ceil(Math.hypot(bx - ax, by - ay) / Math.max(1, step)));
+    for (let k = 1; k <= n; k++) out.push(ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n);
+    if (out.length / 2 >= max) break;
+  }
+  return out.slice(0, max * 2);
+}
+
 /** Wall coordinates [x0, y0, x1, y1] along a sketched line, straightened to about a quarter of a grid square. */
 export function strokeToWalls(points, gridSize = 100) {
   const pts = simplify(points, Math.max(4, gridSize / 4));

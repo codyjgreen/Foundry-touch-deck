@@ -45,7 +45,8 @@ export function SketchView() {
   }, []);
   // Reload when the scene changes, and (gently) when tokens move so the dots stay where they are.
   useEffect(() => { void load(); }, [s.scene?.id]);
-  useEffect(() => { const t = setTimeout(() => void load(), 700); return () => clearTimeout(t); }, [s.tokens]);
+  // Foundry bumps sketchRev when drawings, sketched walls or tokens change on this scene.
+  useEffect(() => { const t = setTimeout(() => void load(), 150); return () => clearTimeout(t); }, [s.sketchRev, s.tokens]);
 
   if (!s.scene) return <Empty icon={MapIcon} title="No scene on the canvas">Open a scene in Foundry to sketch on it.</Empty>;
   if (err === "update") return <Empty icon={MapIcon} title="Update the Touch Deck module">Sketching needs the newer Foundry module. Update it in Foundry, then reload.</Empty>;
@@ -64,7 +65,7 @@ export function SketchView() {
             );
           })}
         </div>
-        <Btn size="sm" onClick={async () => { await act("sketch.undo"); void load(); }} title="Undo the last stroke or wall line"><Undo2 {...I} />Undo</Btn>
+        <Btn size="sm" disabled={map ? !map.canUndo : true} onClick={async () => { await act("sketch.undo"); void load(); }} title="Undo the last stroke or wall line"><Undo2 {...I} />Undo</Btn>
         <HoldButton tone="red" onConfirm={async () => { await act("sketch.clear", {}, { success: (d) => `Cleared ${d?.removed ?? 0}` }); void load(); }}>Hold: clear sketches</HoldButton>
         <Btn size="sm" onClick={load} title="Reload the map"><RefreshCw {...I} /></Btn>
       </div>
@@ -101,7 +102,20 @@ function SketchCanvas({ map, tool, color, size, wallKind, onChanged }) {
   const fingers = useRef(new Map());
   const gesture = useRef(null);
   const lastErase = useRef(0);
+  const swipe = useRef(null); // eraser path not yet sent: flat scene [x, y, …]
+  const swipeTimer = useRef(null);
   const [, force] = useState(0);
+  const pics = useRef(new Map()); // token picture src -> Image (null while loading or if it failed)
+  const pic = (src) => {
+    if (!src) return null;
+    if (!pics.current.has(src)) {
+      pics.current.set(src, null);
+      const im = new Image();
+      im.onload = () => { pics.current.set(src, im); force((n) => n + 1); };
+      im.src = thumb(src, 128);
+    }
+    return pics.current.get(src);
+  };
 
   // Load the background through the relay's thumbnail cache.
   useEffect(() => {
@@ -137,12 +151,22 @@ function SketchCanvas({ map, tool, color, size, wallKind, onChanged }) {
     for (const st of map.strokes ?? []) line(st.points, st.color, st.width, st.alpha ?? 1);
     for (const wl of map.walls ?? []) line(wl.c, WALL_COLORS[wl.door] ?? WALL_COLORS[0], 4 / t.scale, 1);
     for (const tk of map.tokens ?? []) {
-      const p = toPanel(t, r, tk.x, tk.y); const rad = Math.max(5, (tk.size * t.scale) / 2);
-      g.globalAlpha = tk.hidden ? 0.4 : 0.9;
-      g.fillStyle = "#f5efe0"; g.strokeStyle = "#111"; g.lineWidth = 2;
-      g.beginPath(); g.arc(p.x, p.y, rad, 0, Math.PI * 2); g.fill(); g.stroke();
-      g.fillStyle = "#111"; g.font = `600 ${Math.max(10, Math.min(14, rad))}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
-      g.fillText((tk.name ?? "?").slice(0, 2), p.x, p.y); g.globalAlpha = 1;
+      const p = toPanel(t, r, tk.x, tk.y); const rad = Math.max(6, (tk.size * t.scale) / 2);
+      const im = pic(tk.img);
+      g.globalAlpha = tk.hidden ? 0.45 : 1;
+      g.save();
+      g.beginPath(); g.arc(p.x, p.y, rad, 0, Math.PI * 2); g.closePath();
+      g.fillStyle = "#f5efe0"; g.fill();
+      if (im) { g.clip(); const k = Math.max((rad * 2) / im.width, (rad * 2) / im.height); g.drawImage(im, p.x - (im.width * k) / 2, p.y - (im.height * k) / 2, im.width * k, im.height * k); }
+      g.restore();
+      g.globalAlpha = tk.hidden ? 0.45 : 1;
+      g.strokeStyle = "#111"; g.lineWidth = 2; g.setLineDash(tk.hidden ? [4, 3] : []);
+      g.beginPath(); g.arc(p.x, p.y, rad, 0, Math.PI * 2); g.stroke(); g.setLineDash([]);
+      if (!im) {
+        g.fillStyle = "#111"; g.font = `600 ${Math.max(10, Math.min(14, rad))}px system-ui`; g.textAlign = "center"; g.textBaseline = "middle";
+        g.fillText((tk.name ?? "?").slice(0, 2), p.x, p.y);
+      }
+      g.globalAlpha = 1;
     }
     const L = live.current;
     if (L) line(L.points, L.color, L.width, L.tool === "marker" ? 0.4 : 1);
@@ -156,10 +180,15 @@ function SketchCanvas({ map, tool, color, size, wallKind, onChanged }) {
       const el = wrap.current; if (!el) return;
       let box = el.parentElement;
       while (box && box !== document.body && !/(auto|scroll)/.test(getComputedStyle(box).overflowY)) box = box.parentElement;
-      const bottom = box && box !== document.body ? box.getBoundingClientRect().bottom : window.innerHeight;
-      const top = el.getBoundingClientRect().top + (box?.scrollTop ?? 0);
-      const boxTop = box && box !== document.body ? box.getBoundingClientRect().top : 0;
-      setFitH(Math.max(320, Math.floor(bottom - boxTop - (top - boxTop) - 16)));
+      if (!box || box === document.body) box = null;
+      const boxTop = box ? box.getBoundingClientRect().top : 0;
+      const boxH = box ? box.clientHeight : window.innerHeight;
+      // Where the map starts inside the scrolling area, whatever it's scrolled to now.
+      const top = el.getBoundingClientRect().top - boxTop + (box?.scrollTop ?? 0);
+      const room = boxH - top - 16;
+      // Room enough: fill it. Not enough (phones, where the toolbars take the space): as tall as the
+      // scrolling area, so scrolling past the toolbars shows the whole map.
+      setFitH(Math.floor(room >= 260 ? room : Math.max(200, boxH - 16)));
     };
     fit();
     window.addEventListener("resize", fit);
@@ -180,19 +209,32 @@ function SketchCanvas({ map, tool, color, size, wallKind, onChanged }) {
     return { c: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, d: Math.hypot(a.x - b.x, a.y - b.y) };
   };
 
-  const eraseAt = (e) => {
-    const now = Date.now(); if (now - lastErase.current < 120) return; lastErase.current = now;
-    const p = scenePt(e);
-    void request("sketch.erase", { x: Math.round(p.x), y: Math.round(p.y), radius: Math.round(20 / tf().scale) }).then((d) => { if (d?.removed) onChanged(); }).catch(() => {});
+  // The eraser collects its swipe and sends it every 120 ms (and when the finger lifts), so a quick
+  // swipe across a line still catches it but a long scrub doesn't flood Foundry.
+  const sendSwipe = () => {
+    clearTimeout(swipeTimer.current); swipeTimer.current = null;
+    const pts = swipe.current; if (!pts?.length) return;
+    // Keep the last point: the next batch continues from it.
+    swipe.current = pts.slice(-2);
+    lastErase.current = Date.now();
+    void request("sketch.erase", { points: pts.map(Math.round), radius: Math.round(20 / tf().scale) })
+      .then((d) => { if (d?.removed) onChanged(); }).catch(() => {});
   };
-
+  const eraseAt = (e, start = false) => {
+    const p = scenePt(e);
+    if (start || !swipe.current) swipe.current = [];
+    if (swipe.current.length >= 400) sendSwipe();
+    swipe.current.push(p.x, p.y);
+    if (Date.now() - lastErase.current >= 120) sendSwipe();
+    else if (!swipeTimer.current) swipeTimer.current = setTimeout(sendSwipe, 120);
+  };
   const down = (e) => {
     wrap.current.setPointerCapture?.(e.pointerId);
     fingers.current.set(e.pointerId, local(e));
     if (fingers.current.size === 2) { live.current = null; const g = twoFinger(); gesture.current = { start: { ...view.current }, c0: g.c, d0: g.d }; draw(); return; }
     if (fingers.current.size > 2) return;
     if (tool === "ping") { const p = scenePt(e); void act("view.ping", { x: Math.round(p.x), y: Math.round(p.y), pull: false }); return; }
-    if (tool === "erase") { eraseAt(e); return; }
+    if (tool === "erase") { eraseAt(e, true); return; }
     const p = scenePt(e);
     live.current = { points: [Math.round(p.x), Math.round(p.y)], tool, color: tool === "walls" ? WALL_COLORS[{ wall: 0, door: 1, secret: 2 }[wallKind]] : color, width: tool === "walls" ? 6 : tool === "marker" ? size * 3 : size };
     draw();
@@ -205,7 +247,7 @@ function SketchCanvas({ map, tool, color, size, wallKind, onChanged }) {
       view.current = pinch(G.start, map.rect, w, h, G.c0, g.c, G.d0, g.d);
       draw(); return;
     }
-    if (tool === "erase" && fingers.current.size === 1) { eraseAt(e); return; }
+    if (tool === "erase" && fingers.current.size === 1) { for (const ev of e.getCoalescedEvents?.() ?? [e]) eraseAt(ev); return; }
     const L = live.current; if (!L) return;
     const evs = e.getCoalescedEvents?.() ?? [e];
     const gap = 2 / tf().scale;
@@ -215,6 +257,7 @@ function SketchCanvas({ map, tool, color, size, wallKind, onChanged }) {
   const up = async (e) => {
     fingers.current.delete(e.pointerId);
     if (fingers.current.size < 2 && gesture.current) { gesture.current = null; force((n) => n + 1); }
+    if (swipe.current) { sendSwipe(); swipe.current = null; }
     const L = live.current; live.current = null;
     if (!L || fingers.current.size) { draw(); return; }
     // Keep the stroke on screen until Foundry has it, so it doesn't blink.
@@ -238,7 +281,7 @@ function SketchCanvas({ map, tool, color, size, wallKind, onChanged }) {
   };
 
   return (
-    <div ref={wrap} class="relative h-[60dvh] min-h-80 rounded border border-rule-strong overflow-hidden bg-[#0f0e0c] select-none"
+    <div ref={wrap} class="relative h-[60dvh] rounded border border-rule-strong overflow-hidden bg-[#0f0e0c] select-none"
       style={{ touchAction: "none", ...(fitH ? { height: `${fitH}px` } : {}) }}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onWheel={wheel}
       role="application" aria-label={`Sketch on ${map.name}`}>

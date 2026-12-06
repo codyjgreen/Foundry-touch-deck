@@ -9,10 +9,11 @@ import { timersOn } from "./timers.js";
 import { midiPending, displayState, slideshows } from "./extras.js";
 import { pileContents } from "./loot.js";
 import { watchedIds } from "./watch.js";
+import { sketchRev } from "./sketch.js";
 
 const DOOR_STATE = { 0: "closed", 1: "open", 2: "locked" };
 
-export const ALL_KEYS = ["meta", "scene", "scenes", "tokens", "selected", "selPos", "targets", "statuses", "hotbar", "combat", "doors", "lights", "sounds", "playlists", "tiles", "regions", "macros", "party", "gm", "chat"];
+export const ALL_KEYS = ["meta", "scene", "scenes", "tokens", "selected", "selPos", "targets", "statuses", "hotbar", "combat", "doors", "lights", "sounds", "playlists", "tiles", "regions", "macros", "party", "gm", "chat", "sketch"];
 
 /** Rolling performance counters, readable via the `debug.stats` action. */
 export const stats = { builds: {}, emits: 0, emitBytes: 0, since: Date.now() };
@@ -248,6 +249,9 @@ const BUILDERS = {
       }),
     };
   },
+
+  /** A counter: the Sketch tab reloads its map when it changes (drawings, sketched walls, token moves). */
+  sketch: () => ({ sketchRev: sketchRev() }),
 
   /** Just the selected tokens' centers: tiny, so token movement doesn't rebuild heavy slices. The deck computes distances. */
   selPos: () => ({ selPos: (canvas?.tokens?.controlled ?? []).map((t) => ({ x: Math.round(t.center.x), y: Math.round(t.center.y) })) }),

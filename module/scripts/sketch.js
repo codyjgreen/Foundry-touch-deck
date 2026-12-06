@@ -4,16 +4,20 @@
 import { ActionError, sceneOrThrow } from "./errors.js";
 import { absUrl } from "./compat.js";
 import { MODULE_ID } from "./constants.js";
-import { GeomError, cleanPoints, cleanColor, strokeToDrawing, strokeToWalls, hits } from "./sketch-geom.js";
+import { GeomError, cleanPoints, cleanColor, strokeToDrawing, strokeToWalls, hits, swipePoints } from "./sketch-geom.js";
 
 const LASER_MS = 2500;
 const UNDO_MAX = 30;
 // Last sketch actions on this GM client, newest last: { sceneId, type: "Drawing" | "Wall", ids }.
 const history = [];
+// Bumped whenever something the Sketch tab shows changes on the viewed scene; decks reload on a new value.
+let rev = 0;
+export const sketchRev = () => rev;
+export const bumpSketch = () => ++rev;
 
 const geom = (fn) => { try { return fn(); } catch (e) { throw e instanceof GeomError ? new ActionError("BAD_PARAMS", e.message) : e; } };
 const flags = () => ({ [MODULE_ID]: { sketch: true } });
-const isSketch = (d) => d.flags?.[MODULE_ID]?.sketch === true;
+export const isSketch = (d) => d.flags?.[MODULE_ID]?.sketch === true;
 const levelIds = () => (canvas?.level?.id ? [canvas.level.id] : []);
 const remember = (scene, type, ids) => {
   if (!ids.length) return;
@@ -58,7 +62,7 @@ export const SKETCH_ACTIONS = {
       // Walls the deck made, so the GM can see the improvised room they sketched.
       walls: (scene.walls?.contents ?? [...(scene.walls ?? [])]).filter(isSketch).slice(-400).map((w) => ({ id: w.id, c: [...w.c], door: w.door ?? 0 })),
       sketches: sketchesOn(scene).length,
-      canUndo: history.some((h) => h.sceneId === scene.id),
+      canUndo: history.some((h) => h.sceneId === scene.id && h.ids.some((id) => (h.type === "Wall" ? scene.walls : scene.drawings)?.get(id))),
     };
   },
 
@@ -77,12 +81,22 @@ export const SKETCH_ACTIONS = {
     return { id: doc.id };
   },
 
-  /** Remove the deck's sketches that the eraser circle touches. */
-  "sketch.erase": async ({ x, y, radius = 20 }) => {
+  /**
+   * Remove the deck's sketches the eraser touches: a circle at (x, y), or a whole swipe (`points`,
+   * flat [x, y, …]) so a quick swipe across a line still catches it.
+   */
+  "sketch.erase": async ({ x, y, radius = 20, points }) => {
     const scene = sceneOrThrow();
-    const [px, py, pr] = [x, y, radius].map(Number);
-    if (![px, py, pr].every(Number.isFinite) || pr <= 0 || pr > 2000) throw new ActionError("BAD_PARAMS", "x, y and radius must be numbers");
-    const ids = sketchesOn(scene).filter((d) => hits(d, px, py, pr)).map((d) => d.id);
+    const pr = Number(radius);
+    if (!Number.isFinite(pr) || pr <= 0 || pr > 2000) throw new ActionError("BAD_PARAMS", "radius must be a number");
+    let path;
+    if (points != null) path = swipePoints(geom(() => cleanPoints(points)), pr);
+    else {
+      path = [Number(x), Number(y)];
+      if (!path.every(Number.isFinite)) throw new ActionError("BAD_PARAMS", "x and y must be numbers");
+    }
+    const touched = (d) => { for (let i = 0; i + 1 < path.length; i += 2) if (hits(d, path[i], path[i + 1], pr)) return true; return false; };
+    const ids = sketchesOn(scene).filter(touched).map((d) => d.id);
     if (ids.length) await scene.deleteEmbeddedDocuments("Drawing", ids);
     return { removed: ids.length };
   },

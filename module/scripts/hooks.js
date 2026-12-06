@@ -4,6 +4,7 @@
 // only the changed items are sent as a `state.diff` ({key: {upsert: [...], remove: [ids]}}).
 import { build, ALL_KEYS, partyActors } from "./state.js";
 import { watchedIds } from "./watch.js";
+import { bumpSketch, isSketch } from "./sketch.js";
 
 const DIFF_KEYS = new Set(["party", "lights", "doors", "tokens", "tiles", "regions", "macros", "scenes", "sounds"]);
 
@@ -153,6 +154,15 @@ export function registerStateHooks(bridge) {
     // A faded darkness change (moods, "Fade slowly" keys) settles after the fade; read it again then.
     const fade = Number(options?.animateDarkness);
     if (verb === "update" && isViewed(doc) && fade > 0) setTimeout(() => mark("scene"), Math.min(fade, 30000) + 250);
+  });
+
+  // Touch Sketch: drawings (anyone's: the deck shows its own, but a GM erasing one in Foundry must update it),
+  // walls the deck sketched, and tokens moving or appearing.
+  const sketchChanged = () => { bumpSketch(); mark("sketch"); };
+  onDocs(["Drawing"], (doc) => { if (isViewed(doc)) sketchChanged(); });
+  onDocs(["Wall"], (doc) => { if (isViewed(doc) && isSketch(doc)) sketchChanged(); });
+  onDocs(["Token"], (doc, verb, changes) => {
+    if (isViewed(doc) && (verb !== "update" || ["x", "y", "hidden", "name", "texture", "width", "height"].some((k) => k in (changes ?? {})))) sketchChanged();
   });
 
   // World-level lists
