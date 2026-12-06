@@ -1011,6 +1011,7 @@ function LegendaryChip({ x, now }) {
 
 function CombatantMenu({ x, close }) {
   const [init, setInit] = useState(x.initiative ?? "");
+  const [saving, setSaving] = useState(false);
   const id = x.id;
   const hp = state.value.tokens?.find((tk) => tk.id === x.tokenId)?.hp;
   return (
@@ -1025,11 +1026,13 @@ function CombatantMenu({ x, close }) {
       <Btn tone="red" onClick={() => { act("combat.roll", { combatantId: id }, { success: `${x.name}: initiative rolled` }); close(); }}><Dices {...I} />Roll initiative</Btn>
       <div class="flex gap-2 items-center">
         <input class="inp !w-24 text-center num !text-xl" inputMode="numeric" placeholder="—" aria-label="Initiative" value={init} onInput={(e) => setInit(e.currentTarget.value.replace(/[^\d.-]/g, ""))} />
-        <Btn class="flex-1" onClick={async () => {
+        <Btn class="flex-1" disabled={saving} onClick={async () => {
           const v = String(init).trim() === "" ? null : Number(init);
           if (v !== null && !Number.isFinite(v)) return toast("Type a number for initiative.", "error");
           // Wait for Foundry before closing, so a failure shows here instead of vanishing with the drawer.
+          setSaving(true);
           const ok = await act("combat.setInit", { combatantId: id, value: v }, { success: `${x.name}: initiative ${v ?? "cleared"}` });
+          setSaving(false);
           if (ok) close();
         }}>Set initiative</Btn>
       </div>
