@@ -2,7 +2,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  multiplierFor, rowsFromPrep, rowAmount, toggleOutcome, toggleMultiplier, isImmune, sumRows, applyPayload, initialSave,
+  multiplierFor, rowsFromPrep, rowAmount, toggleOutcome, toggleMultiplier, isImmune, sumRows, applyPayload, initialSave, applyPlayerSave,
 } from "../web/src/lib/groupDamage.js";
 
 const prep = (onSave = "half") => ({
@@ -90,4 +90,35 @@ test("resulting HP per row: temp HP first, never below 0, healing capped at max"
   assert.equal(hpAfter([10, 20, 4], 6), 8, "4 temp, then 2 HP");
   assert.equal(hpAfter([10, 20, 4], 3), 10, "all in temp");
   assert.equal(hpAfter([18, 20, 0], 5, true), 20);
+});
+
+test("a player's own save fills only their waiting row and sets the outcome against the DC", () => {
+  const rows = [
+    { key: "a", actorId: "A", ask: true, multiplier: 1 },
+    { key: "b", actorId: "B", ask: true, multiplier: 1 },
+    { key: "c", actorId: "C", multiplier: 1, save: { total: 3, outcome: "failure" }, outcome: "failure" },
+  ];
+  const out = applyPlayerSave(rows, { actorId: "A", total: 16 }, 15, "half");
+  assert.equal(out[0].ask, false);
+  assert.equal(out[0].save.total, 16);
+  assert.equal(out[0].outcome, "success");
+  assert.equal(out[0].multiplier, 0.5);
+  assert.equal(out[1], rows[1]);
+  assert.equal(out[2], rows[2]);
+  const fail = applyPlayerSave(rows, { actorId: "B", total: 9 }, 15, "half");
+  assert.equal(fail[1].outcome, "failure");
+  assert.equal(fail[1].multiplier, 1);
+});
+
+test("no DC: the player's total shows and the GM decides; a player who left stops the wait", () => {
+  const rows = [{ key: "a", actorId: "A", ask: true, multiplier: 1 }];
+  const noDc = applyPlayerSave(rows, { actorId: "A", total: 12 }, null);
+  assert.equal(noDc[0].save.total, 12);
+  assert.equal(noDc[0].outcome, null);
+  const left = applyPlayerSave(rows, { actorId: "A", offline: true }, 15);
+  assert.equal(left[0].ask, false);
+  assert.match(left[0].error, /left/);
+  // A row the GM already rolled for is not overwritten by a late answer.
+  const done = applyPlayerSave([{ ...rows[0], ask: false, save: { total: 4 } }], { actorId: "A", total: 20 }, 15);
+  assert.equal(done[0].save.total, 4);
 });

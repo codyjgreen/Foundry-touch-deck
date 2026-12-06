@@ -789,6 +789,19 @@ test("damage.prepare: saves rolled for everyone, NPC saves GM-only, estimates af
     assert.equal(calls[0].message.rollMode, "blind", "a blind band hides NPC saves from players too");
     const noRoll = await call("damage.prepare", { tokenIds: ["tok1"], amount: 6, save: { key: "dex", dc: 15 }, roll: false });
     assert.equal(noRoll.rows[0].save, null);
+    calls.length = 0;
+    const ask = await call("damage.prepare", { tokenIds: ["tok1"], uuids: ["Actor.pc1"], amount: 6, save: { key: "dex", dc: 15 }, playerSaves: true });
+    const [g2, s2] = ask.rows;
+    assert.equal(g2.ask, undefined, "monsters are still rolled by the deck");
+    assert.equal(g2.save.total, 9);
+    assert.deepEqual([s2.ask, s2.actorId, s2.save], [true, "pc1", null], "an online player rolls their own");
+    assert.deepEqual(calls.map((c) => c.who), ["gob"]);
+    game.users.get("u1").active = false;
+    try {
+      const off = await call("damage.prepare", { uuids: ["Actor.pc1"], amount: 6, save: { key: "dex", dc: 15 }, playerSaves: true });
+      assert.equal(off.rows[0].ask, undefined, "player offline: the deck rolls for them");
+      assert.equal(off.rows[0].save.outcome, "success");
+    } finally { game.users.get("u1").active = true; }
     const heal = await call("damage.prepare", { tokenIds: ["tok1"], amount: 6, heal: true, save: { key: "dex" } });
     assert.equal(heal.save, null, "healing never asks for a save");
     await assert.rejects(call("damage.prepare", { tokenIds: ["tok1"], amount: 0 }), /Nothing to apply/);
