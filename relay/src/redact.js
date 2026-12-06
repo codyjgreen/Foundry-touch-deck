@@ -1,5 +1,6 @@
 // Replace network addresses in text that may be shown or shared (relay events, debug reports) with
-// "[address]". Clock times (14:03:07) and three-part versions (0.13.6) are kept. Pure; also used by the web app.
+// "[address]". Clock times (14:03:07), three-part versions (0.13.6) and ports are kept; a four-part version that
+// looks exactly like an IPv4 address is masked too. Pure; also used by the web app.
 
 const V4 = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
 
@@ -19,6 +20,9 @@ export function redactAddresses(text) {
     const m = run.match(/^(.*?)([.:]*)$/); // keep a sentence's trailing full stop or colon
     const core = m[1], tail = m[2];
     if (core && isAddress(core)) return `[address]${tail}`;
+    // IPv4 with a port (192.168.0.42:30000): the port is kept.
+    const port = core.match(/^(.+):(\d{1,5})$/);
+    if (port && V4.test(port[1].replace(/^::ffff:/i, ""))) return `[address]:${port[2]}${tail}`;
     // "::1" ends in a digit but starts with colons: try the whole run too.
     return isAddress(run) ? "[address]" : run;
   });

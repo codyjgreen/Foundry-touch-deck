@@ -868,15 +868,16 @@ function CombatPanel() {
           </div>
         )}
         {/* Phones: the less-used fight controls fold away, so the selected token (and Attack) sit higher. */}
-        {(c || hasSelection) && (
+        {c && (
           <Btn size="sm" class="sm:hidden" aria-expanded={moreOpen} onClick={() => setMoreOpen(!moreOpen)}>
             {moreOpen ? "Fewer fight controls" : "More fight controls"}{moreOpen ? <ChevronUp size={16} aria-hidden="true" /> : <ChevronDown size={16} aria-hidden="true" />}
           </Btn>
         )}
-        <div class={`flex flex-wrap gap-2 ${moreOpen ? "" : "max-sm:hidden"}`}>
+        {/* Before the fight starts, Add selected is the next step, so it never folds away. */}
+        <div class={`flex flex-wrap gap-2 ${moreOpen || !c?.started ? "" : "max-sm:hidden"}`}>
           {hasSelection && <Btn size="sm" onClick={() => act("combat.add", {}, { success: (d) => (d?.added ? `Added ${d.added}` : "Already in combat") })}><Plus size={16} aria-hidden="true" />Add selected</Btn>}
-          {c && <Btn size="sm" onClick={() => act("combat.rollNPC")} title="Roll initiative for NPCs only"><Dices size={16} aria-hidden="true" />Roll NPCs</Btn>}
-          {c && <Btn size="sm" onClick={() => act("combat.rollAll", {}, { success: (d) => `Rolled ${d?.rolled ?? 0}` })} title="Roll initiative for everyone who hasn't rolled"><Dices size={16} aria-hidden="true" />Roll all</Btn>}
+          {c && <Btn size="sm" class={moreOpen ? "" : "max-sm:hidden"} onClick={() => act("combat.rollNPC")} title="Roll initiative for NPCs only"><Dices size={16} aria-hidden="true" />Roll NPCs</Btn>}
+          {c && <Btn size="sm" class={moreOpen ? "" : "max-sm:hidden"} onClick={() => act("combat.rollAll", {}, { success: (d) => `Rolled ${d?.rolled ?? 0}` })} title="Roll initiative for everyone who hasn't rolled"><Dices size={16} aria-hidden="true" />Roll all</Btn>}
         </div>
         {c && (
           <div class={`grid grid-cols-2 gap-2 pt-2 border-t border-rule ${moreOpen ? "" : "max-sm:hidden"}`}>

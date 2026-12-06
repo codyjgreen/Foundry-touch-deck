@@ -12,6 +12,19 @@ export const UNKNOWN_CODES = new Set(["CONNECTION_LOST", "BRIDGE_LOST", "TIMEOUT
 const PREFIXES = ["combat.", "door.", "light.", "audio.", "token.", "weather.", "fx.", "tmfx.", "time.", "view.ping"];
 const EXACT = new Set(["scene.darkness", "game.pause", "macro.execute", "actor.hp", "actor.condition", "tile.trigger", "region.behavior", "targets.damage", "sequence.run"]);
 
+/**
+ * What a held tap depended on when it was made: the scene, the combat turn, and the selected and targeted tokens.
+ * If any of these differ when Foundry is back, the tap is dropped rather than applied to the wrong turn or token.
+ */
+export function tapContext(st) {
+  const ids = (list) => (list ?? []).map((t) => t?.id ?? t?.tokenId ?? "").sort().join(",");
+  const c = st?.combat;
+  return { sceneId: st?.scene?.id ?? null, combat: c ? `${c.id}:${c.round}:${c.turn}` : null, selected: ids(st?.selected), targets: ids(st?.targets) };
+}
+export function sameContext(a, b) {
+  return !!a && !!b && ["sceneId", "combat", "selected", "targets"].every((k) => (a[k] ?? null) === (b[k] ?? null));
+}
+
 /** Is this a tap worth holding until the connection is back? */
 export function queueable(action) {
   return EXACT.has(action) || PREFIXES.some((p) => action.startsWith(p));
@@ -20,6 +33,7 @@ export function queueable(action) {
 /** A queue with injected time, so tests can step the clock. */
 export function createQueue({ now = () => Date.now(), max = QUEUE_MAX, ttl = QUEUE_TTL_MS } = {}) {
   let items = [];
+  let gen = 0; // bumped by clear(), so a tap in flight during Discard isn't put back
   return {
     get size() { return items.length; },
     get items() { return items.slice(); },
@@ -29,7 +43,7 @@ export function createQueue({ now = () => Date.now(), max = QUEUE_MAX, ttl = QUE
       items.push({ action, params, at: now(), ctx });
       return true;
     },
-    clear() { const n = items.length; items = []; return n; },
+    clear() { const n = items.length; items = []; gen++; return n; },
     /** Forget taps past their time; returns how many were dropped. */
     expire() { const before = items.length; items = items.filter((x) => now() - x.at <= ttl); return before - items.length; },
     /**
@@ -46,10 +60,11 @@ export function createQueue({ now = () => Date.now(), max = QUEUE_MAX, ttl = QUE
       while (items.length) {
         // Taken off the queue before sending, so expire()/clear() during the send can't drop the wrong tap.
         const x = items.shift();
+        const g = gen;
         if (now() - x.at > ttl || !stillValid(x.ctx)) { skipped++; continue; }
         try { await send(x.action, x.params); sent++; }
         catch (e) {
-          if (OFFLINE_CODES.has(e?.code)) { items.unshift(x); break; } // never reached Foundry: keep it, in order
+          if (OFFLINE_CODES.has(e?.code)) { if (g === gen) items.unshift(x); break; } // never reached Foundry: keep it, in order (unless discarded meanwhile)
           if (UNKNOWN_CODES.has(e?.code)) unknown++; else failed++;
         }
       }

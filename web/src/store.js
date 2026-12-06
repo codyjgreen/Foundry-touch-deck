@@ -1,6 +1,6 @@
 import { signal, computed } from "@preact/signals";
 import { on, request, connect } from "./net/socket.js";
-import { createQueue, OFFLINE_CODES, UNKNOWN_CODES } from "./lib/offlineQueue.js";
+import { createQueue, OFFLINE_CODES, UNKNOWN_CODES, tapContext, sameContext } from "./lib/offlineQueue.js";
 import { createActivity } from "./lib/activity.js";
 import { onRequestSettled } from "./net/socket.js";
 
@@ -92,8 +92,9 @@ export async function act(action, params = {}, { success } = {}) {
     return data;
   } catch (e) {
     // Not reachable right now: hold game-changing taps for a few seconds instead of losing them.
-    // Held with the scene it was meant for: if the GM has moved on when Foundry is back, it is dropped.
-    if (OFFLINE_CODES.has(e.code) && tapQueue.add(action, params, { sceneId: state.value.scene?.id ?? null })) {
+    // Held with what it was meant for (scene, combat turn, selected and targeted tokens): if any of that has
+    // changed when Foundry is back, it is dropped rather than applied to the wrong turn or token.
+    if (OFFLINE_CODES.has(e.code) && tapQueue.add(action, params, tapContext(state.value))) {
       queued.value = tapQueue.size;
       activity.push("queue", `Held ${action} until Foundry is back (${tapQueue.size} waiting)`);
       toast(`Not connected. ${tapQueue.size} tap${tapQueue.size === 1 ? "" : "s"} will be sent when Foundry is back (within 30 s).`, "info", 4000,
@@ -126,10 +127,15 @@ async function flushTaps() {
   if (flushing || !tapQueue.size) return;
   flushing = true;
   try {
-    // Checked again for every tap, against the scene Foundry shows right now (state is synced before flushing).
-    const r = await tapQueue.flush((a, p) => request(a, p), { stillValid: (ctx) => (ctx?.sceneId ?? null) === (state.value.scene?.id ?? null) });
+    // Checked again for every tap, against what Foundry shows right now (state is synced before flushing).
+    // Turn and tokens are compared with the synced state as the replay starts (the held taps themselves may
+    // move the turn or change the selection); the scene is compared live for every tap.
+    const atStart = tapContext(state.value);
+    const r = await tapQueue.flush((a, p) => request(a, p), {
+      stillValid: (ctx) => sameContext(ctx, atStart) && (ctx?.sceneId ?? null) === (state.value.scene?.id ?? null),
+    });
     queued.value = tapQueue.size;
-    const parts = [r.sent && `Sent ${r.sent} held tap${r.sent === 1 ? "" : "s"}`, r.dropped && `dropped ${r.dropped} (too old, or the scene changed)`,
+    const parts = [r.sent && `Sent ${r.sent} held tap${r.sent === 1 ? "" : "s"}`, r.dropped && `dropped ${r.dropped} (too old, or the scene, turn or tokens changed)`,
       r.failed && `${r.failed} failed`, r.unknown && `${r.unknown} may or may not have happened (check Foundry)`].filter(Boolean);
     if (parts.length) { toast(parts.join(", ") + ".", r.failed || r.dropped || r.unknown ? "info" : "ok", r.unknown ? 8000 : 3000); activity.push("queue", parts.join(", ")); }
   } finally { flushing = false; }
@@ -141,7 +147,11 @@ let syncGen = 0; // bumped on every (re)connect, so an older sync attempt stops 
 async function refreshState(gen = syncGen) {
   for (let i = 0, wait = 1000; i < 4; i++, wait *= 2) {
     if (gen !== syncGen) return false;
-    try { state.value = { ...emptyState(), ...(await request("state.get")) }; lastFullAt = Date.now(); return true; }
+    try {
+      const s = await request("state.get");
+      if (gen !== syncGen) return false; // a newer (re)connect started while this was on its way: don't overwrite
+      state.value = { ...emptyState(), ...s }; lastFullAt = Date.now(); return true;
+    }
     catch (e) {
       if (e.code === "BRIDGE_OFFLINE" || e.code === "DISCONNECTED") return false;
       if (i === 3) { toast(`Sync failed: ${e.message}`, "error"); return false; }
@@ -208,6 +218,7 @@ export function start() {
   });
   connect((s, err) => {
     if (s !== conn.value && (s === "online" || conn.value === "online")) activity.push("conn", s === "online" ? "Connected to the relay" : `Relay connection ${s}${err ? `: ${err}` : ""}`);
+    if (s !== "online") syncGen++; // the socket went: stop any sync in progress
     conn.value = s; if (err) loginError.value = err;
   });
 }

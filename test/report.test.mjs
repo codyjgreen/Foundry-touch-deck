@@ -33,3 +33,9 @@ test("addresses are redacted from the report, clock times and versions are kept"
   const out = redact("14:03:07  deck refused (192.168.0.42) and (::ffff:10.0.0.5) and (fe80::1c2:3:4) on Foundry 14.370");
   assert.equal(out, "14:03:07  deck refused ([address]) and ([address]) and ([address]) on Foundry 14.370");
 });
+
+test("an IPv4 address with a port is redacted, the port kept", async () => {
+  const { redact } = await import("../web/src/lib/report.js");
+  assert.equal(redact("open http://192.168.0.42:30000/game now"), "open http://[address]:30000/game now");
+  assert.equal(redact("at 14:03:07, relay 0.13.8."), "at 14:03:07, relay 0.13.8.");
+});

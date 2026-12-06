@@ -104,7 +104,7 @@ Then reload the Foundry tab.
 
 If the GM computer went to sleep or the Foundry tab closed, the deck shows **Waiting for Foundry** and reconnects by itself once you're back. Keep the GM computer awake during play.
 
-If the Wi-Fi drops for a moment, taps that change the game and **never reached Foundry** are held and sent when Foundry is back. Taps older than 30 seconds, or meant for a scene the GM has since left, are dropped rather than sent late. **Discard** drops them straight away.
+If the Wi-Fi drops for a moment, taps that change the game and **never reached Foundry** are held and sent when Foundry is back. Taps older than 30 seconds are dropped rather than sent late, and so are taps made for a different moment: if the scene, the combat turn, or the selected or targeted tokens have changed in Foundry meanwhile. **Discard** drops them straight away.
 
 If the connection drops **after** a tap was sent but before Foundry answered, the deck can't know whether it happened, so it never sends it again by itself. It says "Check Foundry: it may have happened": look at Foundry, then tap again only if it didn't.
 

@@ -1,7 +1,7 @@
 // Taps held while Foundry is unreachable: what is held, for how long, and how it's sent.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createQueue, queueable } from "../web/src/lib/offlineQueue.js";
+import { createQueue, queueable, tapContext, sameContext } from "../web/src/lib/offlineQueue.js";
 
 test("only game-changing taps are held", () => {
   for (const a of ["combat.next", "door.set", "light.group", "audio.playlist", "scene.darkness", "game.pause", "macro.execute", "actor.hp", "targets.damage", "token.target", "view.ping", "sequence.run"]) assert.ok(queueable(a), a);
@@ -74,4 +74,22 @@ test("each tap's age is checked just before it is sent", async () => {
   const r = await q.flush(async (a) => { sent.push(a); t += 300; }); // the first send is slow
   assert.deepEqual(sent, ["combat.next"], "door.set went stale (1100 ms) while the first was sending");
   assert.equal(r.dropped, 1);
+});
+
+test("a tap's context covers scene, combat turn, selected and targeted tokens", () => {
+  const st = { scene: { id: "S" }, combat: { id: "C", round: 2, turn: 1 }, selected: [{ id: "b" }, { id: "a" }], targets: [{ id: "t" }] };
+  const ctx = tapContext(st);
+  assert.ok(sameContext(ctx, tapContext({ ...st, selected: [{ id: "a" }, { id: "b" }] })));
+  assert.ok(!sameContext(ctx, tapContext({ ...st, combat: { id: "C", round: 2, turn: 2 } })));
+  assert.ok(!sameContext(ctx, tapContext({ ...st, targets: [] })));
+  assert.ok(!sameContext(ctx, tapContext({ ...st, scene: { id: "X" } })));
+  assert.ok(!sameContext(null, ctx));
+});
+
+test("Discard during a send that goes offline doesn't put the tap back", async () => {
+  const q = createQueue({ now: () => 0 });
+  q.add("door.set", {});
+  const r = await q.flush(async () => { q.clear(); const e = new Error("x"); e.code = "DISCONNECTED"; throw e; });
+  assert.equal(r.sent, 0);
+  assert.equal(q.size, 0);
 });
