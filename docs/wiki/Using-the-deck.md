@@ -4,6 +4,22 @@ A tour of the deck, tab by tab. Most of it works in an empty world with no setup
 
 <!-- screenshot: the whole deck on an iPad, with the header, tabs and pinned hotbar labelled -->
 
+## The short version
+
+| I want to… | Go to |
+|---|---|
+| Start combat, play music, run a macro | **Deck** |
+| Hit, damage, heal or add a condition to a token | **Token** |
+| Run the turn order | **Token** (combat tracker), or **Next Turn** in the bottom bar |
+| Roll a check or save for the whole party | **Party** |
+| Apply damage from a roll, or roll a group save | **Rolls** |
+| Open doors, change lights, darkness or weather | **Scene** |
+| Draw on the map, point with a laser, add walls | **Scene > Sketch** |
+| Show a handout to the players | **Journals** |
+| See what's connected | Tap the world's name at the top |
+
+The rest of this page explains each tab in detail.
+
 ## The header
 
 The bar at the top is always there.
@@ -90,6 +106,7 @@ Every roll made in Foundry, newest first.
 Everything on the scene you're **viewing** in Foundry (which may not be the scene your players are on). The Scene tab has sections along the top:
 
 - **Moods:** capture the scene's darkness, lights, ambient sounds, music and weather (plus an optional effect and handout) with **Capture current mood**, and bring it all back with one tap. An **Active** tag shows which mood matches right now. **Make key** puts a mood on the deck.
+- **Sketch:** draw on the map with a finger or pencil and it shows on the map in Foundry. Pen, marker, a fading laser, eraser, ping, and **Walls** (a line becomes walls, a door or a secret door). Pinch with two fingers to zoom. See [Touch Sketch](Touch-Sketch.md).
 - **Doors:** the doors nearest the selected token first, with **Open**, **Closed** and **Locked**, secret-door reveal, and close or lock all.
 - **Lights:** a darkness slider and presets, light groups, automatic **Areas** (the lights near each map note switch together, for example "J13. Coral Maze"), and **Every light** sorted by distance from the selected token, with search.
 - **Audio:** playlists, tracks, ambient sounds, and stop all.

@@ -1,6 +1,16 @@
 # Foundry Touch Deck
 
-Foundry Touch Deck turns an iPad, a phone or any browser into a touch control panel for **Foundry VTT v14**. It is for GMs who want to run combat, rolls, doors, lights, music and handouts from a tablet beside them, laid out like a GM screen, instead of hunting through Foundry's sidebar. It runs on your own computer and your own Wi-Fi. There is no account to create and nothing in the cloud. It works with Foundry hosted at home, on a server, or on The Forge.
+**Run Foundry VTT v14 from your iPad, phone or any browser.**
+
+Foundry Touch Deck gives you a touch control panel laid out like a GM screen:
+- big keys for combat, music, lights, doors and macros
+- your party at a glance
+- every roll with one-tap damage
+- a sketch pad that draws on the map at the table
+
+It runs on your own computer and Wi-Fi. There's no account, nothing in the cloud, and your players don't install anything. It works with Foundry hosted at home, on a server, or on The Forge.
+
+**New here? Start with the [Quick start](docs/wiki/Quick-start.md). It takes about 10 minutes.**
 
 <!-- screenshot: the Deck tab on an iPad in landscape, dark theme -->
 
@@ -8,32 +18,55 @@ Foundry Touch Deck turns an iPad, a phone or any browser into a touch control pa
 
 The deck has six tabs. Most of it works in an empty world with no setup.
 
-- **Deck**: your own pages of big keys. Start combat, set darkness, play music, run any macro. A **setup wizard** looks at your world and its modules, lets you choose the party, and builds a first set of pages for you.
-- **Token**: the selected token's HP, AC, saves, skills and attacks, damage and heal, conditions, targeting, and the live combat tracker.
-- **Party**: every player character at a glance, party rolls, roll tables, Pause, the world clock and party rests.
-- **Rolls**: every roll made in Foundry, with one-tap damage, half, double or heal, group saves, and a dice tray.
-- **Scene**: moods, a sketch pad (draw, point with a fading laser or turn a line into walls and doors, right on the table's map), doors, lights and darkness, playlists and ambient sounds, triggers, weather, effects and the scene list.
-- **Your look**: eight theme packs (from the classic GM screen to Parchment & Ink, Neon Terminal, Gothic Horror and High contrast), dark or light, any accent colour and larger text, per device or for the whole deck.
-- **Journals**: read and search journals, open the rooms on this map, and show pages to your players.
+| Tab | What it's for |
+|---|---|
+| **Deck** | Your own pages of big keys: start combat, set darkness, play music, run any macro. A **setup wizard** looks at your world and builds your first pages for you. |
+| **Token** | The selected token's HP, AC, saves, skills and attacks, damage and heal, conditions, targeting, and the live combat tracker. |
+| **Party** | Every player character at a glance, party rolls (you roll, or the players roll their own), Pause, the world clock and rests. |
+| **Rolls** | Every roll made in Foundry, with one-tap damage, half, double or heal, group saves, and a dice tray. |
+| **Scene** | Moods, **Touch Sketch**, doors, lights and darkness, music and ambient sounds, triggers, weather, effects and the scene list. |
+| **Journals** | Read and search journals, open the rooms on this map, and show pages to your players. |
 
-It also works with optional modules such as Tagger, Monk's Active Tiles, Sequencer, FXMaster, Monk's TokenBar, Item Piles and more. See [Optional modules](docs/wiki/Optional-modules.md).
+You can also pick from eight looks (GM screen, Parchment & Ink, Neon Terminal, Gothic Horror, High contrast and more), dark or light, and larger text.
 
-**D&D 5e (6.x)** and **Pathfinder 2e (8.x)** have full support. Other game systems get a simpler version (see [Using the deck](docs/wiki/Using-the-deck.md#supported-game-systems)).
+### New: Touch Sketch
 
-## Install in 3 steps
+Draw on your tablet and it appears on the map in Foundry, so everyone at the table sees it.
 
-You need three pieces: the **relay** (a small program on your GM computer), the **Foundry module**, and the **deck** web page that the relay serves to your tablet.
+- **Pen and marker** in eight colours and three sizes
+- **Laser pointer** that fades away by itself
+- **Ping** a spot for everyone
+- **Eraser** that only touches your sketches
+- **Walls:** draw a line and it becomes real walls, a door or a secret door
+- Pinch with two fingers to zoom and move around
+
+Open it with **Scene > Sketch**. How to use it: [Touch Sketch](docs/wiki/Touch-Sketch.md).
+
+### Works with your modules
+
+Tagger, Monk's Active Tiles, Sequencer and JB2A, FXMaster, Monk's TokenBar, Item Piles and more. See [Optional modules](docs/wiki/Optional-modules.md).
+
+**D&D 5e (6.x)** and **Pathfinder 2e (8.x)** have full support. Other systems get a simpler version (see [Supported game systems](docs/wiki/Using-the-deck.md#supported-game-systems)).
+
+## Install
+
+There are three pieces:
+- the **relay**, a small program on your GM computer
+- the **Foundry module**
+- the **deck**, a web page your tablet opens from the relay
 
 ### 1. Get the relay
 
-Run it on the computer where you log in to Foundry as GM. Download it from the [latest release](https://github.com/codyjgreen/Foundry-touch-deck/releases/latest).
+Put it on the computer where you log in to Foundry as GM. Download it from the [latest release](https://github.com/codyjgreen/Foundry-touch-deck/releases/latest):
 
-- **Installed app (Windows and Linux, recommended).** It sits in the tray, can start with your computer, and updates itself when you say so.
-  - Windows: `foundry-touch-deck-setup-<version>.exe`. Run it. No admin password is needed. If Windows says **"Windows protected your PC"**, click **More info**, then **Run anyway**. If the firewall asks, allow **Private networks**.
-  - Linux: `foundry-touch-deck-<version>-x86_64.AppImage`. Make it executable, then run it.
-- **Portable version (Windows, Mac, Linux).** Nothing to install. Download the ZIP for your computer (`foundry-touch-deck-win-x64.zip`, `-mac-arm64`, `-mac-x64` or `-linux-x64`), extract it, and start it.
+| Your computer | Download | How to start it |
+|---|---|---|
+| **Windows** | `foundry-touch-deck-setup-<version>.exe` | Run it. If Windows says **"Windows protected your PC"**, click **More info**, then **Run anyway**. Allow **Private networks** if the firewall asks. |
+| **Mac** | `foundry-touch-deck-mac-arm64.zip` (Apple Silicon) or `foundry-touch-deck-mac-x64.zip` (Intel) | Extract it, right-click **Start Foundry Touch Deck.command** and choose **Open**. |
+| **Linux** | `foundry-touch-deck-<version>-x86_64.AppImage` | `chmod +x` the file, then run it. Full guide: **[Installing on Linux](docs/wiki/Installing-on-Linux.md)**. |
+| **Any (no install)** | `foundry-touch-deck-win-x64.zip`, `-linux-x64.zip` or a Mac ZIP | Extract it and run the start file inside. It brings its own Node.js. |
 
-A window opens with the deck address, a **PIN** and a **QR code**. Full details: [Installing](docs/wiki/Installing.md).
+A window opens with the deck address, a **PIN** and a **QR code**. More options: [Installing](docs/wiki/Installing.md).
 
 ### 2. Install the Foundry module
 
@@ -50,31 +83,30 @@ A window opens with the deck address, a **PIN** and a **QR code**. Full details:
 1. Put the tablet on the same Wi-Fi as your GM computer.
 2. Scan the QR code with the tablet's camera, or type the address shown in the relay window.
 3. Enter the PIN.
-4. The deck shows **Foundry wants to connect**. Check that the address shown is your Foundry, then tap **Allow**. If Chrome asks to allow access to devices on your local network, click **Allow** there too.
+4. The deck shows **Foundry wants to connect**. Check that the address shown is your Foundry, then tap **Allow**. If your browser asks to allow access to your local network, click **Allow** there too.
 
-When the header shows your world's name, you're connected. Step by step, with what to expect on each screen: [First run and pairing](docs/wiki/First-run-and-pairing.md).
+When the header shows your world's name, you're connected. Step by step: [First run and pairing](docs/wiki/First-run-and-pairing.md).
 
 ## Playing on The Forge or another remote host
 
 Foundry can live anywhere. Only two rules matter:
 
-1. **Install the module from the GitHub Manifest URL above.** The Forge can't reach the relay on your home network.
-2. **Run the relay on the same computer as your GM browser.** The module runs inside your GM browser tab and talks to the relay at `ws://127.0.0.1:30500/ws`. Use Chrome, Edge or Firefox.
+1. **Install the module from the GitHub Manifest URL above.**
+2. **Run the relay on the same computer as your GM browser.** The module talks to the relay at `ws://127.0.0.1:30500/ws`. Use Chrome, Edge or Firefox.
 
 Your players don't connect to the relay at all. More in [Playing on The Forge](docs/wiki/Playing-on-The-Forge.md).
 
 ## Help and guides
 
-- [Wiki home](docs/wiki/Home.md)
-- [Installing](docs/wiki/Installing.md)
+All guides are in the **[wiki](docs/wiki/Home.md)**:
+
+- [Quick start](docs/wiki/Quick-start.md)
+- [Installing](docs/wiki/Installing.md) and [Installing on Linux](docs/wiki/Installing-on-Linux.md)
 - [First run and pairing](docs/wiki/First-run-and-pairing.md)
-- [Playing on The Forge](docs/wiki/Playing-on-The-Forge.md)
 - [Using the deck](docs/wiki/Using-the-deck.md): a tour of every tab
+- [Touch Sketch](docs/wiki/Touch-Sketch.md)
 - [Building your deck](docs/wiki/Building-your-deck.md), and the full guide: [Build your deck](docs/BUILD-YOUR-DECK.md)
-- [Optional modules](docs/wiki/Optional-modules.md)
-- [Updating](docs/wiki/Updating.md)
-- [Troubleshooting](docs/wiki/Troubleshooting.md)
-- [FAQ](docs/wiki/FAQ.md)
+- [Updating](docs/wiki/Updating.md), [Troubleshooting](docs/wiki/Troubleshooting.md), [FAQ](docs/wiki/FAQ.md)
 
 Found a bug or have an idea? [Open an issue](https://github.com/codyjgreen/Foundry-touch-deck/issues).
 

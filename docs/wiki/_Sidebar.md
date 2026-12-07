@@ -1,16 +1,19 @@
 **Foundry Touch Deck**
 
 - [Home](Home.md)
+- **[Quick start](Quick-start.md)**
 
-**Get started**
+**Set up**
 
 - [Installing](Installing.md)
+- [Installing on Linux](Installing-on-Linux.md)
 - [First run and pairing](First-run-and-pairing.md)
 - [Playing on The Forge](Playing-on-The-Forge.md)
 
 **Use it**
 
 - [Using the deck](Using-the-deck.md)
+- [Touch Sketch](Touch-Sketch.md)
 - [Building your deck](Building-your-deck.md)
 - [Optional modules](Optional-modules.md)
 

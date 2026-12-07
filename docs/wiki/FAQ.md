@@ -34,6 +34,14 @@ Yes. Install the module from the GitHub Manifest URL and run the relay on the sa
 
 Only if you also open Foundry as GM in a browser on that same server. The module runs in your GM browser tab and can only reach a relay on the same computer.
 
+## Does it work on Linux?
+
+Yes. There's an installed app (AppImage) and a portable ZIP for 64-bit Linux. See [Installing on Linux](Installing-on-Linux.md).
+
+## Can I draw on the map from the tablet?
+
+Yes. Use **Scene > Sketch**. Your lines, a fading laser pointer and even new walls and doors appear on the map in Foundry for everyone. See [Touch Sketch](Touch-Sketch.md).
+
 ## Is there a Mac app?
 
 There's no installed app for Mac yet. Use the portable version (`-mac-arm64` for Apple Silicon, `-mac-x64` for Intel Macs). See [Installing](Installing.md#portable-version-windows-mac-or-linux).

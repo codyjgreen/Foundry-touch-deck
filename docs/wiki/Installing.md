@@ -2,6 +2,8 @@
 
 You install two things: the **relay** on your GM computer, and the **Foundry module** in Foundry. Then you open the deck on your tablet (see [First run and pairing](First-run-and-pairing.md)).
 
+In a hurry? The [Quick start](Quick-start.md) covers the usual path on one page. On Linux, go straight to [Installing on Linux](Installing-on-Linux.md).
+
 ## Before you start
 
 - Install the relay on the computer where **you log in to Foundry as GM**. Not the Foundry server, unless that's also where you play.
@@ -31,11 +33,11 @@ If you're on Windows or Linux, the installed app is the easiest.
 
 ### Installed app on Linux
 
-1. Go to the [latest release](https://github.com/codyjgreen/Foundry-touch-deck/releases/latest) and download `foundry-touch-deck-<version>-x86_64.AppImage`.
-2. Make it executable: right-click it, open **Properties**, and turn on the option to allow executing it as a program (the wording depends on your desktop). Or run `chmod +x` on it in a terminal.
-3. Double-click it to run it.
+1. Download `foundry-touch-deck-<version>-x86_64.AppImage` from the [latest release](https://github.com/codyjgreen/Foundry-touch-deck/releases/latest).
+2. Make it runnable: `chmod +x foundry-touch-deck-*-x86_64.AppImage`
+3. Run it.
 
-The tray icon needs a desktop with tray support. On GNOME, install the AppIndicator extension. Without a tray, run the AppImage again to bring its window back.
+If it doesn't start (FUSE, sandbox or tray messages), or your tablet can't reach it, see **[Installing on Linux](Installing-on-Linux.md)**. That page has every step, the firewall commands and fixes for common errors.
 
 ### The app window and tray
 
@@ -63,7 +65,7 @@ Tick **Start with Windows** (or **Start when I log in**) and the relay starts in
 3. Start it:
    - **Windows:** double-click **Start Foundry Touch Deck.bat**. If Windows says **"Windows protected your PC"**, click **More info**, then **Run anyway**. If the firewall asks about Node.js, allow **Private networks**.
    - **Mac:** the first time, right-click **Start Foundry Touch Deck.command** and choose **Open**. After that, a double-click works.
-   - **Linux:** run `./start-foundry-touch-deck.sh` from the extracted folder.
+   - **Linux:** extract it with `unzip`, then run `./start-foundry-touch-deck.sh` from the extracted folder. See [Installing on Linux](Installing-on-Linux.md#option-b-the-portable-version-zip).
 4. A console window opens. It shows the deck address, the address by computer name, the **Deck PIN**, the module's Manifest URL and a QR code. **Keep this window open while you play.** Closing it stops the relay.
 
 The portable version brings its own copy of Node.js, so you don't need to install anything else.

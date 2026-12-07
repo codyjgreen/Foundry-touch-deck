@@ -38,6 +38,17 @@ If you need a different port, change `"port"` in `config.json` in your settings 
 
 Your desktop needs tray support. On GNOME, install the AppIndicator extension. Until then, run the AppImage again to bring the window back.
 
+### The Linux AppImage won't start
+
+- **"AppImages require FUSE to run":** install FUSE 2. On Ubuntu 24.04 and later run `sudo apt install libfuse2t64`, on Ubuntu 22.04 or Debian `sudo apt install libfuse2`, on Fedora `sudo dnf install fuse fuse-libs`.
+- **"The SUID sandbox helper binary was found, but is not configured correctly":** start it with `--no-sandbox`, or use the portable ZIP.
+
+More in [Installing on Linux](Installing-on-Linux.md#if-the-appimage-wont-start).
+
+### The tablet can't reach a Linux computer
+
+If the firewall is on, allow port 30500 from your home network. See [Installing on Linux](Installing-on-Linux.md#let-your-tablet-in-firewall).
+
 ## Connecting the tablet
 
 ### The header says "Relay offline" or "Connecting to the relay…"
