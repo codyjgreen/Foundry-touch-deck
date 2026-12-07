@@ -36,6 +36,15 @@ export function keyOnAnotherScene(button, page, state) {
   return /^(?:light\.|door\.|tile\.|region\.|token\.|scene\.darkness$|audio\.ambient)/.test(button.action);
 }
 
+/**
+ * A page linked only to scenes this world doesn't have. It came from another world (a layout two worlds
+ * shared before each had its own), so its keys can't be expected to work here. Needs the scene list.
+ */
+export function pageFromAnotherWorld(page, state) {
+  if (!page?.scenes?.length || !Array.isArray(state?.scenes) || !state.scenes.length) return false;
+  return !page.scenes.some((id) => state.scenes.some((x) => x.id === id));
+}
+
 /** Every key with a problem, page by page: [{ where, label, reason }]. liveOf(button) gives its live status. */
 export function keyProblems(doc, s, liveOf) {
   const out = [];
@@ -45,7 +54,7 @@ export function keyProblems(doc, s, liveOf) {
     const reason = missingReason(b, s, live);
     if (reason) out.push({ where, label: b.label || b.action, reason, id: b.id });
   };
-  for (const p of doc?.pages ?? []) for (const b of p.buttons ?? []) {
+  for (const p of doc?.pages ?? []) if (!pageFromAnotherWorld(p, s)) for (const b of p.buttons ?? []) {
     if (!keyOnAnotherScene(b, p, s)) check(p.name, b);
   }
   for (const b of doc?.hotbar ?? []) check("Bottom bar", b);
