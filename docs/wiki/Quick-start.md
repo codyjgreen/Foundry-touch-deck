@@ -46,6 +46,8 @@ A **setup wizard** opens on its own. Tick who's in your party and which pages yo
 
 **Tip:** on an iPad, tap **Share**, then **Add to Home Screen**. The deck then opens like an app.
 
+<img src="images/deck-phone.png" width="320" alt="The deck on a phone, with big keys and the turn controls at the bottom">
+
 ---
 
 ## What next?

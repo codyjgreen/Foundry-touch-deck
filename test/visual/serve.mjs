@@ -17,7 +17,7 @@ for (const name of fs.readdirSync(os.tmpdir())) {
 const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "ftd-visual-"));
 const dataDir = (name) => {
   const dir = path.join(tmp, name);
-  fs.cpSync(path.join(HERE, "fixture"), dir, { recursive: true });
+  fs.cpSync(process.env.FTD_VISUAL_FIXTURE ?? path.join(HERE, "fixture"), dir, { recursive: true });
   const file = path.join(dir, "config.json");
   fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, "utf8")), port: PORT }, null, 2));
   return dir;
@@ -58,4 +58,4 @@ run("relay/src/server.js", dataDir("relay"));
 for (let i = 0; i < 100 && !(await up()); i++) await new Promise((r) => setTimeout(r, 200));
 if (!(await up())) { console.error(`The relay did not start on port ${PORT}.`); stop(1); }
 // The bridge reads the port and secret from its own copy of the fixture.
-run("scripts/demo-bridge.mjs", `${dataDir("bridge").split(path.sep).join("/")}/`);
+run(process.env.FTD_VISUAL_BRIDGE ?? "scripts/demo-bridge.mjs", `${dataDir("bridge").split(path.sep).join("/")}/`);

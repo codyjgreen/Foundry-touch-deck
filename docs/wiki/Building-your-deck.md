@@ -4,6 +4,8 @@ The Deck tab is yours to fill with **pages of keys** for the things you do every
 
 Start small. Add keys as you notice yourself reaching for Foundry during a session.
 
+![Edit deck on an iPad: the page tabs and Add pages menu at the top, and each key ready to move, change or delete](images/edit-tablet.png)
+
 ## The fastest start: suggested pages
 
 1. Open the **Deck** tab.

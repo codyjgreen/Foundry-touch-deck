@@ -15,6 +15,8 @@ On the deck, tap **Scene**, then **Sketch**.
 
 You see the scene you're viewing in Foundry, with its map and tokens. If it says **No scene on the canvas**, open a scene in Foundry first.
 
+![Touch Sketch on an iPad: the drawing tools above the map, and a red route drawn from the entrance to a circled room](images/sketch-tablet.png)
+
 ## Move around the map
 
 - **One finger:** draws with the tool you picked.

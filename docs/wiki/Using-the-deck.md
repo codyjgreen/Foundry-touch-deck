@@ -2,7 +2,7 @@
 
 A tour of the deck, tab by tab. Most of it works in an empty world with no setup. For building your own pages of keys, see [Building your deck](Building-your-deck.md).
 
-<!-- screenshot: the whole deck on an iPad, with the header, tabs and pinned hotbar labelled -->
+![The whole deck on an iPad: the header with roll mode and visibility at the top, the six tabs under it, a page of keys, and the pinned hotbar with Prev, Next Turn, Snuff all and Lights on at the bottom](images/deck-tablet.png)
 
 ## The short version
 
@@ -58,6 +58,8 @@ Tap **Edit deck** to change things. See [Building your deck](Building-your-deck.
 
 The token you select in Foundry.
 
+![The Token tab on an iPad: a goblin's portrait, HP, AC and conditions, damage and heal buttons, its rolls and attacks, and the combat tracker beside it](images/token-tablet.png)
+
 - **Nothing selected?** A **token picker** lists the PCs, hostiles and others on the scene, with search. Repeated monsters are numbered, like "Skum #3". Tap one to select it.
 - **Something selected:** the portrait, HP bar, AC, defenses, resources and conditions, plus damage and heal buttons.
 - **Rolls:** saves, ability checks, skills, initiative and attacks (Hit, Dmg, Crit). On PF2e each multiple-attack-penalty step has its own button.
@@ -79,6 +81,8 @@ With some optional modules, the Token tab also has Token FX, loot piles and more
 
 Your GM screen.
 
+<img src="images/party-phone.png" width="320" alt="The Party tab on a phone: four characters, each with HP, AC, passive scores and whether their player is online">
+
 - **Party:** every player character with HP, AC, passive Perception, Insight and Investigation, spell DC, conditions, concentration, inspiration, and whether their player is online.
 - **Tap a character** for a damage and heal keypad (it works even when they aren't on the scene), select and pan to them, or open their sheet. Each HP change has **Undo**.
 - **Party roll:** roll a check or save for the whole party at once and see the results on the deck, with an optional DC for pass or fail. Who sees it follows the header unless you change it. Pick Blind for a secret roll. A **Secret party roll** key on the Deck tab shows the same results in a panel.
@@ -96,6 +100,8 @@ If the Party tab is empty or wrong, assign each player their character in Foundr
 
 Every roll made in Foundry, newest first.
 
+<img src="images/rolls-phone.png" width="320" alt="The Rolls tab on a phone: recent rolls with totals and formulas, and damage buttons to apply them">
+
 - Each roll shows who rolled, what for, the total and formula, crits, damage types, and Blind or whisper badges.
 - Damage and healing rolls get **−N**, **½**, **×2** and heal buttons. They apply to your targets (or the selected token), and each has **Undo**.
 - **Saves…** rolls every target's save at once, using the spell's DC when Foundry knows it. A table shows pass or fail for each creature and the HP each will lose after resistances. Adjust any row with ½, ×2 or a typed amount, then tap **Apply all**. **Undo** is there too. Tick **Players roll their own saves** (D&D 5e) to ask each online player in Foundry instead. The deck still rolls for monsters and anyone offline, and **Apply all** waits until everyone has answered. Tap **Pass/Fail** or re-roll on a row to decide for that player and close their prompt.
@@ -105,6 +111,8 @@ Every roll made in Foundry, newest first.
 ## Scene
 
 Everything on the scene you're **viewing** in Foundry (which may not be the scene your players are on). The Scene tab has sections along the top:
+
+<img src="images/scene-doors-phone.png" width="320" alt="The Scene tab on a phone, on its Doors section: each door on the map with a button to open, close or lock it">
 
 - **Moods:** capture the scene's darkness, lights, ambient sounds, music and weather (plus an optional effect and handout) with **Capture current mood**, and bring it all back with one tap. An **Active** tag shows which mood matches right now. **Make key** puts a mood on the deck. To add an effect to a mood, edit it, set **Effect**, and pick from **Mood ideas** (fog, fire, darkness…) or the drop-downs. No effect names to remember; **Preview on the map** shows it first.
 - **Sketch:** draw on the map with a finger or pencil and it shows on the map in Foundry. Pen, marker, a fading laser, eraser, ping, and **Walls** (a line becomes walls, a door or a secret door). Pinch with two fingers to zoom. See [Touch Sketch](Touch-Sketch.md).
@@ -120,6 +128,8 @@ Every door and light shows up even if you never named them. Map notes and light 
 
 ## Journals
 
+![The Journals tab on an iPad: the journal list with search on the left, and a page open in the reader with a map and a Show players button](images/journal-tablet.png)
+
 - **On this scene** lists the map's room notes by their linked page title. Tap one to read it, or the target button to pan your Foundry view there.
 - **Search** looks through journal titles and page text.
 - Pages are shown with clean formatting, with a page picker for long chapters. Links between journals work, and inline rolls roll in Foundry.
@@ -127,6 +137,8 @@ Every door and light shows up even if you never named them. Map notes and light 
 - **Maps and handouts:** tap or click a picture to open it full size. Zoom with a pinch, the mouse wheel or the + and − buttons, drag to move around, and double-tap or double-click to swap between the whole picture and 100%. On a keyboard: + and −, 0 to fit, 1 for 100%, the arrow keys to move, Esc to close.
 
 ## The status page
+
+![The Status page: the relay, Foundry module and deck versions, the connected screens, and the activity log](images/status-tablet.png)
 
 Tap the connection dot in the header. Anything that needs you comes first, under **Needs attention**: version mismatches, taps waiting to send, recent failures and keys that can't find their target. Then the **Status** page shows:
 

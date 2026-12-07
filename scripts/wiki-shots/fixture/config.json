@@ -1,0 +1,12 @@
+{
+  "port": 39217,
+  "host": "127.0.0.1",
+  "pin": "424242",
+  "bridgeSecret": "visual-test-only-bridge-secret",
+  "allowRemoteBridge": false,
+  "lanOnly": true,
+  "sessionDays": 30,
+  "allowedHosts": [],
+  "pairing": false,
+  "requestTimeoutMs": 8000
+}

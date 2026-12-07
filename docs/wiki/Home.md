@@ -11,6 +11,8 @@ You get a touch screen laid out like a GM screen:
 
 It runs on your own computer and Wi-Fi. No account, nothing in the cloud, and your players install nothing.
 
+![The deck on an iPad: a page of big colour-coded keys for combat, music, lights and macros, with the turn controls pinned along the bottom](images/deck-tablet.png)
+
 ## Start here
 
 **[Quick start](Quick-start.md)**: set it up in about 10 minutes.

@@ -12,7 +12,7 @@ It runs on your own computer and Wi-Fi. There's no account, nothing in the cloud
 
 **New here? Start with the [Quick start](docs/wiki/Quick-start.md). It takes about 10 minutes.**
 
-<!-- screenshot: the Deck tab on an iPad in landscape, dark theme -->
+![The deck on an iPad: a page of big colour-coded keys for combat, music, lights and macros, with the turn controls pinned along the bottom](docs/wiki/images/deck-tablet.png)
 
 ## What you can do
 

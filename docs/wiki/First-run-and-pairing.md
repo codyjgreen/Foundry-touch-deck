@@ -16,6 +16,8 @@ You only pair once per GM browser. After that, the deck connects by itself.
 2. Point the tablet's camera at the QR code in the relay window and tap the link that appears. Or type the deck address into the browser, for example `http://192.168.1.50:30500`.
 3. The deck asks you to **Enter the PIN shown in the relay window**. Type the PIN and tap the arrow.
 
+<img src="images/pairing-phone.png" width="320" alt="The deck's sign-in screen on a phone: a number pad and the PIN being typed">
+
 You stay signed in on that device for 30 days.
 
 Any browser works: an iPad, an Android tablet, a phone, a second laptop, or another tab on the GM computer. Every device you sign in with shows the same deck layout.
