@@ -153,8 +153,15 @@ export class Dnd5eAdapter extends BaseAdapter {
       case "concentration": return actor.rollConcentration(config, dialog, message);
       case "initiative": {
         // A request for a fight that has since ended must not roll into whatever fight is up now.
-        const target = combatId ? game.combats?.get?.(combatId) : deckCombat();
+        let target = combatId ? game.combats?.get?.(combatId) : deckCombat();
         if (combatId && !target) throw new ActionError("NO_COMBAT", "That fight has ended.");
+        // No fight on the viewed scene yet: start one there, rather than letting dnd5e roll into whatever the
+        // tracker happens to show.
+        if (!target && typeof Combat?.create === "function") {
+          const scene = canvas?.scene;
+          if (!scene) throw new ActionError("NO_SCENE", "Open a scene in Foundry first.");
+          target = await Combat.create({ scene: scene.id, active: true });
+        }
         return withCombat(target, async () => {
         // dnd5e adds and rolls into game.combat; withCombat points that at the deck's fight, not the tracker's.
         const combatantOf = () => game.combat?.combatants?.find?.((c) => (token?.id && c.tokenId === token.id) || (!token && c.actor?.id === actor.id)) ?? null;
@@ -205,7 +212,11 @@ export class Dnd5eAdapter extends BaseAdapter {
         // Only the pools this activity actually spends (a free second activity on a charged item still works).
         // No consumption info (older dnd5e): assume both, as before.
         const targets = activity.consumption?.targets;
-        const spends = (type) => !Array.isArray(targets) || targets.some((x) => x?.type === type && (type !== "itemUses" || !x.target || x.target === item.id));
+        // A target counts when it costs something (not "0") and applies now (combat-only targets outside a fight don't).
+        const inFight = !!deckCombat()?.started;
+        const costs = (x) => { const v = Number(x?.value ?? 1); return !Number.isFinite(v) || v > 0; };
+        const spends = (type) => !Array.isArray(targets) || targets.some((x) => x?.type === type && costs(x) && (!x.combatOnly || inFight)
+          && (type !== "itemUses" || !x.target || x.target === item.id));
         if ((spends("itemUses") && left(item.system.uses) <= 0) || (spends("activityUses") && left(activity.uses) <= 0)) {
           const recharge = item.system.uses?.recovery?.find?.((r) => r.period === "recharge");
           if (recharge) throw new ActionError("RECHARGING", `${item.name} hasn't recharged (${recharge.formula}–6).`);

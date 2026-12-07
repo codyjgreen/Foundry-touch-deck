@@ -43,7 +43,7 @@ export function pickDriver(candidates, onlineGmIds) {
   return live[0] ?? null;
 }
 
-const isUnhealthy = () => !!unhealthyAt && Date.now() - unhealthyAt < UNHEALTHY_RETRY_MS;
+const isUnhealthy = () => !!unhealthyAt;
 const myRank = () => (game.user?.isGM ? rankOf({ enabled: setting("enabled"), secret: setting("secret"), unhealthy: isUnhealthy() }) : null);
 const onlineGmIds = () => new Set((game.users?.contents ?? [...(game.users ?? [])]).filter((u) => u.isGM && u.active).map((u) => u.id));
 
@@ -90,14 +90,25 @@ function changed() {
  * browser that can't get online for a while (wrong secret, relay URL only reachable from another computer)
  * gives way to another GM's browser that can.
  */
+let healthTimer = null;
+function demote() {
+  clearTimeout(healthTimer); healthTimer = null;
+  if (unhealthyAt) return;
+  unhealthyAt = Date.now();
+  announce(); changed();
+}
 export function noteBridgeStatus(status) {
-  if (status === "online") { trying = 0; if (unhealthyAt) { unhealthyAt = 0; announce(); changed(); } return; }
-  if (status === "idle") { trying = 0; return; }
-  if (status === "pairing") { trying = 0; return; } // waiting on a person, not failing
+  if (status === "online" || status === "idle" || status === "pairing") { // pairing: waiting on a person, not failing
+    trying = 0; clearTimeout(healthTimer); healthTimer = null;
+    if (status === "online" && unhealthyAt) { unhealthyAt = 0; announce(); changed(); }
+    return;
+  }
+  if (status === "error") return demote();
+  // Still trying: a real timer, since a socket stuck connecting may not report again for a long time.
   if (!trying) trying = Date.now();
-  if (!unhealthyAt && (status === "error" || Date.now() - trying > UNHEALTHY_MS)) {
-    unhealthyAt = Date.now();
-    announce(); changed();
+  if (!healthTimer && !unhealthyAt) {
+    healthTimer = setTimeout(() => { healthTimer = null; if (trying) demote(); }, UNHEALTHY_MS);
+    healthTimer.unref?.();
   }
 }
 
@@ -132,14 +143,17 @@ export function registerDriver(onChange) {
     const before = peers.size;
     candidates();
     if (peers.size !== before) changed();
-    // A browser that gave way retries after a while: the relay may be reachable again.
-    if (unhealthyAt && !isUnhealthy()) { unhealthyAt = 0; trying = 0; announce(); changed(); }
+    // A browser that gave way retries after a while (the relay may be reachable again), but never by pushing
+    // aside a browser that is driving fine: only when no healthy paired one is around.
+    if (unhealthyAt && Date.now() - unhealthyAt >= UNHEALTHY_RETRY_MS) {
+      if ([...peers.values()].some((p) => p.rank === 0)) unhealthyAt = Date.now();
+      else { unhealthyAt = 0; trying = 0; announce(); changed(); }
+    }
   }, HELLO_MS);
   hello.unref?.(); // Node (tests): don't keep the process alive
   timers.push(hello);
-  // Alone (the usual case): decide now. Otherwise give the other GM browsers a moment to answer.
-  const others = [...onlineGmIds()].some((id) => id !== game.user?.id);
-  if (!others || typeof game.socket?.emit !== "function") { settled = true; changed(); }
+  // Give the other GM browsers (another GM, or another tab of this one) a moment to answer before deciding.
+  if (typeof game.socket?.emit !== "function") { settled = true; changed(); }
   else setTimeout(() => { settled = true; changed(); }, SETTLE_MS);
 }
 
@@ -153,6 +167,7 @@ export function driverSettingsChanged() {
 /** Tests only. */
 export function _resetDriver() {
   peers.clear(); settled = false; lastDriver = undefined; onChangeFn = () => {}; unhealthyAt = 0; trying = 0;
+  clearTimeout(healthTimer); healthTimer = null;
   for (const t of timers) clearInterval(t);
   timers = [];
 }

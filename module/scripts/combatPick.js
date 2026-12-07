@@ -45,6 +45,10 @@ let combatQueue = Promise.resolve();
 export function withCombat(combat, fn) {
   if (!combat) return fn();
   const run = async () => {
+    // Its turn in the queue came: the fight may have been ended meanwhile.
+    if (typeof game.combats?.get === "function" && combat.id && !game.combats.get(combat.id)) {
+      throw Object.assign(new Error("That fight has ended."), { code: "NO_COMBAT" });
+    }
     if (game.combat === combat) return fn();
     const own = Object.getOwnPropertyDescriptor(game, "combat"); // Foundry: none (a getter on Game); tests: a plain field
     Object.defineProperty(game, "combat", { get: () => combat, configurable: true });

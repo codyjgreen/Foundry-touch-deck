@@ -39,6 +39,7 @@ export class Bridge {
     const secret = setting("secret");
     this.pairing = !secret;
     this.setStatus(this.pairing ? "pairing" : "connecting");
+    if (this.stopped) return; // the status change just handed the deck to another browser (driver.js)
     let ws;
     try { ws = new WebSocket(url); } catch (e) { warn("Invalid relay URL", url, e); this.setStatus("error"); return; }
     this.ws = ws;
@@ -101,6 +102,7 @@ export class Bridge {
       if (msg.kind === "evt" && msg.topic === "bridge.replaced") {
         warn("Another GM browser took over the Touch Deck bridge.");
         this.stopped = true;
+        this.replaced = true; // not a failure of this browser's link: don't count it against its health
         bridgeReplaced(); // re-elect: if this browser should still drive, it reconnects then
       }
     };
@@ -109,6 +111,7 @@ export class Bridge {
       const wasOnline = this.status === "online";
       this.ws = null;
       if (wasOnline) { ui.notifications.warn(game.i18n.localize("FTD.Disconnected")); this.lostAt = Date.now(); }
+      if (this.replaced) { this.replaced = false; this.setStatus("idle"); return; }
       if (this.stopped || ev.code === 4003) { this.setStatus("error"); return; }
       // A pairing request that timed out shouldn't spam notifications; retry quietly.
       this.setStatus("connecting");
