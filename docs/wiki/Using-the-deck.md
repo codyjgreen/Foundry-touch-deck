@@ -81,7 +81,7 @@ Every roll made in Foundry, newest first.
 
 - Each roll shows who rolled, what for, the total and formula, crits, damage types, and Blind or whisper badges.
 - Damage and healing rolls get **−N**, **½**, **×2** and heal buttons. They apply to your targets (or the selected token), and each has **Undo**.
-- **Saves…** rolls every target's save at once, using the spell's DC when Foundry knows it. A table shows pass or fail for each creature and the HP each will lose after resistances. Adjust any row with ½, ×2 or a typed amount, then tap **Apply all**. **Undo** is there too.
+- **Saves…** rolls every target's save at once, using the spell's DC when Foundry knows it. A table shows pass or fail for each creature and the HP each will lose after resistances. Adjust any row with ½, ×2 or a typed amount, then tap **Apply all**. **Undo** is there too. Tick **Players roll their own saves** (D&D 5e) to ask each online player in Foundry instead. The deck still rolls for monsters and anyone offline, and **Apply all** waits until everyone has answered. Tap **Pass/Fail** or re-roll on a row to decide for that player and close their prompt.
 - **Dice tray:** build a roll by tapping dice. Adv./Disadv. from the header applies to a single d20.
 - A one-line strip under the header always shows the latest roll, and the tab shows an unread badge.
 
