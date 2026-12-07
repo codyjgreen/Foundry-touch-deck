@@ -88,3 +88,65 @@ test("page ids are unique and every key is an object", () => {
   const sameIdTwoPages = base(); sameIdTwoPages.pages = [{ id: "a", name: "A", buttons: [{ id: "k" }] }, { id: "b", name: "B", buttons: [{ id: "k" }] }];
   assert.equal(validDecks(sameIdTwoPages), true, "the same key id on different pages is fine");
 });
+
+// ---- One layout per world ----
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { createDeckStore } from "../src/decks.js";
+
+const tmpStore = () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ftd-decks-"));
+  return { dir, store: createDeckStore(dir) };
+};
+const withKey = (doc, label) => ({ ...doc, pages: [{ id: "p", name: label, buttons: [{ id: "k", label, action: "macro.run", params: {} }] }] });
+
+test("each world keeps its own layout; a new world starts from the starter layout", () => {
+  const { store } = tmpStore();
+  const a = store.load("academics", { title: "Academics" });
+  assert.equal(a.world, "academics");
+  store.save(withKey(a, "Academics key"), a.rev, "academics", "Academics");
+  const k = store.load("kingmaker", { title: "Kingmaker" });
+  assert.deepEqual(k.pages, DEFAULT_DECKS.pages, "nothing from Academics");
+  assert.equal(k.setup, undefined, "so the deck offers to set it up");
+  assert.equal(store.load("academics").pages[0].name, "Academics key");
+  assert.deepEqual(store.list().map((w) => [w.world, w.title, w.keys]), [["academics", "Academics", 1]], "only saved worlds are listed");
+  assert.equal(store.peek("academics").pages[0].name, "Academics key");
+});
+
+test("the old single layout becomes the layout of the world it was first set up in, and is kept as a backup", () => {
+  const { dir, store } = tmpStore();
+  fs.writeFileSync(path.join(dir, "decks.json"), JSON.stringify({ ...withKey(base(), "Old"), setup: { done: true, worlds: ["academics", "kingmaker"] } }));
+  assert.equal(store.load(null).pages[0].name, "Old", "before Foundry connects, the old layout shows");
+  assert.deepEqual(store.load("kingmaker", { title: "Kingmaker" }).pages, DEFAULT_DECKS.pages, "another world starts fresh");
+  assert.ok(!fs.existsSync(path.join(dir, "decks.json")) && fs.existsSync(path.join(dir, "decks.before-worlds.json")));
+  assert.deepEqual(store.list().map((w) => w.world), ["academics"], "and can copy it");
+  assert.equal(store.load("academics", { title: "Academics" }).pages[0].name, "Old");
+  assert.deepEqual(store.list().map((w) => w.title), ["Academics"], "its title is saved once the world connects");
+});
+
+test("an old layout that was never set up goes to the first world that connects", () => {
+  const { dir, store } = tmpStore();
+  fs.writeFileSync(path.join(dir, "decks.json"), JSON.stringify(withKey(base(), "Old")));
+  assert.equal(store.load("kingmaker").pages[0].name, "Old");
+  assert.deepEqual(store.load("academics").pages, DEFAULT_DECKS.pages);
+});
+
+test("a layout saved under the world's title (older module) moves to the world id", () => {
+  const { store } = tmpStore();
+  const t = store.load("My World!");
+  store.save(withKey(t, "Mine"), t.rev, "My World!");
+  assert.equal(store.load("my-world", { title: "My World!", aliases: ["My World!"] }).pages[0].name, "Mine");
+  assert.equal(store.load("My World!").pages[0].name, "Main", "moved, not copied");
+});
+
+test("the current world is remembered; odd world names can't escape the folder", () => {
+  const { dir, store } = tmpStore();
+  assert.equal(store.current(), null);
+  store.setCurrent("kingmaker", "Kingmaker");
+  assert.deepEqual(store.current(), { world: "kingmaker", title: "Kingmaker" });
+  const d = store.load("../../evil");
+  store.save(d, d.rev, "../../evil");
+  assert.ok(fs.readdirSync(path.join(dir, "worlds")).some((n) => n.startsWith("______evil-")));
+  assert.equal(validDecks({ ...base(), world: 5 }), false);
+});

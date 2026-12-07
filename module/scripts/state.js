@@ -228,12 +228,24 @@ const BUILDERS = {
     };
   },
 
-  scenes: () => ({
-    scenes: game.scenes.contents
-      .filter((s) => s.navigation || s.active || s.id === canvas?.scene?.id)
-      .sort((a, b) => (a.navOrder ?? a.sort ?? 0) - (b.navOrder ?? b.sort ?? 0))
-      .map((s) => ({ id: s.id, name: s.navName || s.name, active: s.active, viewed: s.id === canvas?.scene?.id, thumb: absUrl(s.thumb) })),
-  }),
+  // Every scene in the world (big campaigns keep most of theirs in folders, out of the navigation bar):
+  // the navigation bar's first, in its order, then the rest by folder and name. nav and folder let the deck group them.
+  scenes: () => {
+    const viewed = canvas?.scene?.id;
+    const inNav = (s) => !!(s.navigation || s.active || s.id === viewed);
+    const byName = (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true });
+    // "Chapter 2 / 1st Level": a sub-folder's name alone often says little.
+    const folderPath = (f) => (f ? [...(f.ancestors ?? [])].reverse().map((x) => x.name).concat(f.name).join(" / ") : null);
+    const nav = game.scenes.contents.filter(inNav).sort((a, b) => (a.navOrder ?? a.sort ?? 0) - (b.navOrder ?? b.sort ?? 0));
+    const rest = game.scenes.contents.filter((s) => !inNav(s))
+      .sort((a, b) => (folderPath(a.folder) ?? "").localeCompare(folderPath(b.folder) ?? "", undefined, { numeric: true }) || byName(a, b));
+    return {
+      scenes: [...nav, ...rest].slice(0, 600).map((s) => ({
+        id: s.id, name: s.navName || s.name, active: s.active, viewed: s.id === viewed, thumb: absUrl(s.thumb),
+        nav: inNav(s), folder: folderPath(s.folder),
+      })),
+    };
+  },
 
   tokens: () => {
     const placeables = canvas?.tokens?.placeables ?? [];

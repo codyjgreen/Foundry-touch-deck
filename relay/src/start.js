@@ -10,7 +10,7 @@ import { loadConfig, ROOT, DATA_DIR } from "./config.js";
 import { createAuth } from "./auth.js";
 import { createHub } from "./hub.js";
 import { isLoopback, isPrivate, lanAddresses, isAllowedHost } from "./net.js";
-import { loadDecks, saveDecks } from "./decks.js";
+import { createDeckStore } from "./decks.js";
 import { mountModuleDist } from "./module-dist.js";
 import { mountThumbs } from "./thumbs.js";
 
@@ -25,7 +25,7 @@ export async function startRelay() {
   const deckAddrOk = (ip) => !cfg.lanOnly || isPrivate(ip);
   const hub = createHub({
     auth,
-    decks: { load: loadDecks, save: saveDecks },
+    decks: createDeckStore(),
     requestTimeoutMs: cfg.requestTimeoutMs,
     isBridgeAddrOk: (ip) => cfg.allowRemoteBridge || isLoopback(ip),
     isDeckAddrOk: deckAddrOk,

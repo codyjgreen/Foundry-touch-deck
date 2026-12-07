@@ -218,7 +218,11 @@ export function start() {
     }
     state.value = next;
   });
-  on("deck.updated", (d) => { deck.value = d; });
+  on("deck.updated", (d) => {
+    // Foundry connected from another world: every world has its own deck.
+    if (deck.value && d?.world !== deck.value.world && d?.worldTitle) toast(`Showing the deck for ${d.worldTitle}`, "info", 3000);
+    deck.value = d;
+  });
   on("pair.updated", (list) => { pairs.value = list; });
   // A notice can offer one follow-up from a short allowlist (e.g. "Bless ends on Hans" → Remove).
   on("notify", (n) => {

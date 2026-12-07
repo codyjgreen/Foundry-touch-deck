@@ -326,3 +326,63 @@ test("the 'no delay' baseline re-learns after a clock jump instead of aging ever
   for (let i = 0; i < 10; i++) noteLag(client, later());
   assert.ok(tapAge(client, { sentAt: later(), ttl: 10_000 }) < 500);
 });
+
+test("each Foundry world has its own deck layout: switching worlds swaps it on every screen", async () => {
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { createDeckStore } = await import("../src/decks.js");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ftd-hubworlds-"));
+  const hub3 = createHub({ auth, decks: createDeckStore(dir), requestTimeoutMs: 5000, isBridgeAddrOk: () => true, isDeckAddrOk: () => true, log: {} });
+  const srv = http.createServer();
+  new WebSocketServer({ server: srv, path: "/ws" }).on("connection", hub3.onConnection);
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const url3 = `ws://127.0.0.1:${srv.address().port}/ws`;
+  const open = () => { const prev = url; url = url3; const p = connect(); url = prev; return p; };
+  const deck = await open();
+  deck.send({ kind: "auth", role: "deck", session: auth.login("424242", "1.2.3.10", "iPad").session });
+  assert.equal((await deck.next((m) => m.kind === "auth")).ok, true);
+  const join = async (worldId, world) => {
+    const b = await open();
+    b.send({ kind: "auth", role: "bridge", secret: "s3cret", info: { user: "GM", world, worldId, system: "pf2e" } });
+    assert.equal((await b.next((m) => m.kind === "auth")).ok, true);
+    return b;
+  };
+  let id = 900;
+  const req = async (action, params) => { const n = ++id; deck.send({ kind: "req", id: n, action, params }); return deck.next((m) => m.id === n); };
+
+  const a = await join("academics", "Academics");
+  const docA = (await deck.next((m) => m.topic === "deck.updated")).data;
+  assert.equal(docA.world, "academics");
+  const savedA = (await req("deck.save", { doc: { ...docA, pages: [{ id: "a", name: "Academics page", buttons: [] }] } })).data;
+  a.ws.close();
+
+  // Another world: its own (starter) layout, and the old world's layout can't be saved over it.
+  const k = await join("kingmaker", "Kingmaker");
+  const docK = (await deck.next((m) => m.topic === "deck.updated")).data;
+  assert.equal(docK.world, "kingmaker");
+  assert.equal(docK.worldTitle, "Kingmaker");
+  assert.ok(!docK.pages.some((p) => p.name === "Academics page"));
+  const stale = await req("deck.save", { doc: { ...savedA, rev: docK.rev } });
+  assert.equal(stale.error.code, "WORLD_CHANGED");
+  assert.equal((await req("deck.get")).data.world, "kingmaker");
+  const worlds = (await req("deck.worlds")).data;
+  assert.deepEqual(worlds.worlds.map((w) => [w.world, w.title, w.pages]), [["academics", "Academics", 1]]);
+  assert.equal((await req("deck.peek", { world: "academics" })).data.pages[0].name, "Academics page");
+  assert.equal((await req("deck.peek", { world: "nope" })).error.code, "NOT_FOUND");
+  k.ws.close();
+
+  // Back to the first world: its layout returns as it was.
+  const a2 = await join("academics", "Academics");
+  assert.equal((await deck.next((m) => m.topic === "deck.updated")).data.pages[0].name, "Academics page");
+  // The same world reconnecting doesn't resend the layout.
+  a2.ws.close();
+  const a3 = await join("academics", "Academics");
+  await deck.next((m) => m.topic === "bridge.status" && m.data.online);
+  assert.equal((await req("deck.get")).data.world, "academics");
+  // A restarted relay shows the last world's layout before Foundry is back.
+  assert.equal(createDeckStore(dir).current().world, "academics");
+  a3.ws.close();
+  deck.ws.close();
+  srv.close();
+});

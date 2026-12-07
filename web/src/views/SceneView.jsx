@@ -362,34 +362,48 @@ function Scenes() {
   const s = state.value;
   const [card, setCard] = useState(null);
   const [q, setQ] = useState("");
-  const list = s.scenes.filter((sc) => !q || sc.name.toLowerCase().includes(q.toLowerCase()));
-  return (
-    <Section title="Scenes" note={`${s.scenes.length}`} right={<input class="inp !w-56 !py-1 !text-sm" type="search" placeholder="Search scenes" aria-label="Search scenes" value={q} onInput={(e) => setQ(e.currentTarget.value)} />}>
-      <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
-        {list.map((sc) => (
-          <div key={sc.id} class={`rounded overflow-hidden border ${sc.active ? "border-brass ring-2 ring-brass" : sc.viewed ? "border-ink" : "border-rule"} bg-leaf-2`}>
-            <div class="relative">
-              <Img src={sc.thumb} size={320} class="w-full aspect-video" />
-              {(sc.active || sc.viewed) && (
-                <span class="absolute top-1.5 left-1.5 flex gap-1">
-                  {sc.active && <span class="cap text-xs bg-brass text-brass-ink rounded-[3px] px-1.5 py-0.5">Players here</span>}
-                  {sc.viewed && <span class="cap text-xs bg-ink text-leaf rounded-[3px] px-1.5 py-0.5">You're viewing</span>}
-                </span>
-              )}
-            </div>
-            <div class="p-2">
-              <div class="font-semibold truncate">{sc.name}</div>
-              <div class="flex gap-1.5 mt-2">
-                <Btn size="sm" class="flex-1" disabled={opening === sc.id} aria-busy={opening === sc.id} onClick={() => view(sc)}>
-                  {opening === sc.id ? <><RefreshCw size={16} class="animate-spin motion-reduce:animate-none" aria-hidden="true" />Opening…</> : <><Eye size={16} aria-hidden="true" />View</>}
-                </Btn>
-                {!sc.active && <HoldButton class="flex-1" onConfirm={() => act("scene.activate", { sceneId: sc.id }, { success: `Activated ${sc.name}` })}>Hold: activate</HoldButton>}
-              </div>
-              {s.capabilities?.transitions && <Btn size="sm" class="w-full mt-1.5" onClick={() => setCard(sc)}>Title card…</Btn>}
-            </div>
-          </div>
-        ))}
+  const list = s.scenes.filter((sc) => !q || sc.name.toLowerCase().includes(q.toLowerCase()) || sc.folder?.toLowerCase().includes(q.toLowerCase()));
+  // The navigation bar's scenes first, then every other scene by folder (the module sends them in that order).
+  const byLabel = new Map();
+  for (const sc of list) {
+    const label = sc.nav !== false ? "In the navigation bar" : sc.folder ?? "Not in a folder";
+    if (!byLabel.has(label)) byLabel.set(label, []);
+    byLabel.get(label).push(sc);
+  }
+  const groups = [...byLabel].map(([label, items]) => ({ label, items }));
+  const sceneCard = (sc) => (
+    <div key={sc.id} class={`rounded overflow-hidden border ${sc.active ? "border-brass ring-2 ring-brass" : sc.viewed ? "border-ink" : "border-rule"} bg-leaf-2`}>
+      <div class="relative">
+        <Img src={sc.thumb} size={320} class="w-full aspect-video" />
+        {(sc.active || sc.viewed) && (
+          <span class="absolute top-1.5 left-1.5 flex gap-1">
+            {sc.active && <span class="cap text-xs bg-brass text-brass-ink rounded-[3px] px-1.5 py-0.5">Players here</span>}
+            {sc.viewed && <span class="cap text-xs bg-ink text-leaf rounded-[3px] px-1.5 py-0.5">You're viewing</span>}
+          </span>
+        )}
       </div>
+      <div class="p-2">
+        <div class="font-semibold truncate">{sc.name}</div>
+        <div class="flex gap-1.5 mt-2">
+          <Btn size="sm" class="flex-1" disabled={opening === sc.id} aria-busy={opening === sc.id} onClick={() => view(sc)}>
+            {opening === sc.id ? <><RefreshCw size={16} class="animate-spin motion-reduce:animate-none" aria-hidden="true" />Opening…</> : <><Eye size={16} aria-hidden="true" />View</>}
+          </Btn>
+          {!sc.active && <HoldButton class="flex-1" onConfirm={() => act("scene.activate", { sceneId: sc.id }, { success: `Activated ${sc.name}` })}>Hold: activate</HoldButton>}
+        </div>
+        {s.capabilities?.transitions && <Btn size="sm" class="w-full mt-1.5" onClick={() => setCard(sc)}>Title card…</Btn>}
+      </div>
+    </div>
+  );
+  return (
+    <Section title="Scenes" note={`${s.scenes.length}`} right={<input class="inp !w-56 !py-1 !text-sm" type="search" placeholder="Search scenes or folders" aria-label="Search scenes" value={q} onInput={(e) => setQ(e.currentTarget.value)} />}>
+      {groups.map((g) => (
+        <section key={g.label} class="mb-4 last:mb-0" aria-label={g.label}>
+          {groups.length > 1 && <h3 class="cap text-sm text-ink-2 mb-2">{g.label} <span class="text-ink-3">{g.items.length}</span></h3>}
+          <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3">
+            {g.items.map(sceneCard)}
+          </div>
+        </section>
+      ))}
       {!list.length && <Empty>No scene matches “{q}”.</Empty>}
       {card && <TitleCard scene={card} onClose={() => setCard(null)} />}
     </Section>

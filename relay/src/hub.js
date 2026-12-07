@@ -5,7 +5,7 @@
 //   relay  -> bridge: req{id: "<clientId>:<reqId>", action, params, from}
 //   bridge -> relay : res{id, ok, data|error} | evt{topic, data}
 //   relay  -> deck  : res{id: "<reqId>", ...} | evt{topic, data}
-// Actions handled by the relay itself (never forwarded): "deck.get", "deck.save", "relay.info", "relay.log",
+// Actions handled by the relay itself (never forwarded): "deck.get", "deck.save", "deck.worlds", "deck.peek", "relay.info", "relay.log",
 // and the named-connection ones ("relay.clients", "relay.clientState", "relay.clientSet", "relay.clientIdentify", "relay.clientSignOut").
 import crypto from "node:crypto";
 import fs from "node:fs";
@@ -30,6 +30,7 @@ export const GM_ONLY_ACTIONS = new Set(["effect.remove", "encounter.place", "ses
 /** Friendly text for deck.save failures (the code stays machine-readable). */
 const DECK_SAVE_MESSAGES = {
   CONFLICT: "Deck was changed on another device — reloaded.",
+  WORLD_CHANGED: "Foundry switched worlds, so this deck now shows that world's layout. Your change wasn't saved.",
   TOO_LARGE: "This layout is too big to save, so remove some image keys or pages.",
   INVALID_DECKS: "That layout isn't valid, so it wasn't saved.",
   SAVE_FAILED: "The relay couldn't write the deck to disk. Check there's free space, then try again.",
@@ -81,7 +82,9 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
   const decksClients = new Map(); // clientId -> { id, ws, device, name, ip, since, view }
   const pending = new Map(); // relayReqId -> { clientId, reqId, timer }
   const pairRequests = new Map(); // pairId -> { ws, info, ip }
-  let deckDoc = decks.load();
+  // One layout per Foundry world (decks.js): the one Foundry last connected from, until it connects again.
+  let deckWorld = decks.current?.()?.world ?? null;
+  let deckDoc = decks.load(deckWorld, { title: decks.current?.()?.title });
   // Recent relay events for the deck's debug report (relay.log): connections, pairing, timeouts. No secrets.
   const events = [];
   const note = (text) => { events.push({ at: now(), text: String(text).slice(0, 240) }); if (events.length > 200) events.splice(0, events.length - 200); };
@@ -230,9 +233,19 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
       }
       case "deck.get":
         return send(client.ws, { kind: "res", id, ok: true, data: deckDoc });
+      case "deck.worlds":
+        // Other worlds' layouts, to start this one from a copy.
+        return send(client.ws, { kind: "res", id, ok: true, data: { current: deckWorld, worlds: (decks.list?.() ?? []).filter((w) => w.world !== deckWorld) } });
+      case "deck.peek": {
+        const doc = typeof params.world === "string" && params.world !== deckWorld ? decks.peek?.(params.world) : null;
+        if (!doc) return replyError(client.ws, id, "NOT_FOUND", "That world has no saved layout.");
+        return send(client.ws, { kind: "res", id, ok: true, data: doc });
+      }
       case "deck.save":
         try {
-          deckDoc = decks.save(params.doc, deckDoc.rev);
+          // A screen still showing the previous world's layout must never save it over this world's.
+          if ((params.doc?.world ?? null) !== (deckDoc.world ?? null)) throw new Error("WORLD_CHANGED");
+          deckDoc = decks.save(params.doc, deckDoc.rev, deckWorld, deckDoc.worldTitle ?? null);
           send(client.ws, { kind: "res", id, ok: true, data: deckDoc });
           for (const [cid, c] of decksClients) if (cid !== client.id && live(c)) send(c.ws, { kind: "evt", topic: "deck.updated", data: deckDoc });
         } catch (e) {
@@ -300,9 +313,27 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
       bridge.ws.close(4000, "replaced");
     }
     bridge = { ws, info };
+    useWorld(info);
     log.info?.(`[hub] bridge online: ${info.user} @ ${info.world} (${info.system})`);
     note(`Foundry connected: ${info.user ?? "?"} @ ${info.world ?? "?"} (${info.system ?? "?"}, Foundry ${info.foundry ?? "?"}, module ${info.module ?? "?"}, from ${info.origin ?? "?"})`);
     broadcast({ kind: "evt", topic: "bridge.status", data: bridgeStatus() });
+  }
+
+  /** Foundry connected from a world: show that world's layout on every screen (each world has its own). */
+  function useWorld(info) {
+    const title = str(info?.world);
+    const key = str(info?.worldId) ?? title; // older modules only send the title
+    if (!key || key === deckWorld) return;
+    try {
+      deckDoc = decks.load(key, { title, aliases: [title] });
+      deckWorld = key;
+      decks.setCurrent?.(key, title);
+      note(`Deck layout switched to ${title ?? key}`);
+      broadcast({ kind: "evt", topic: "deck.updated", data: deckDoc });
+    } catch (e) {
+      log.warn?.(`[hub] couldn't load the layout for ${key}: ${e.message}`);
+      note("couldn't load this world's deck layout (details in the relay console)");
+    }
   }
 
   function detachBridge(ws) {

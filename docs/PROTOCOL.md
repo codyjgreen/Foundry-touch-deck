@@ -15,12 +15,13 @@ Close codes: `4001` means auth is missing or invalid, `4003` means the credentia
 ## Requests and responses
 Deck → relay: `{kind:"req", id, action, params}`.
 
-- The relay handles `deck.get`, `deck.save {doc}` (optimistic `rev` check; a mismatch returns `CONFLICT`; a malformed layout returns `INVALID_DECKS`; over 512 KB returns `TOO_LARGE`) and `relay.info` itself.
+- The relay handles `deck.get`, `deck.save {doc}` (optimistic `rev` check; a mismatch returns `CONFLICT`; a malformed layout returns `INVALID_DECKS`; over 512 KB returns `TOO_LARGE`; a layout from another world returns `WORLD_CHANGED`), `deck.worlds` (→ `{current, worlds: [{world, title, pages, keys, moods, at}]}`, the other worlds' layouts), `deck.peek {world}` (another world's layout, to copy) and `relay.info` itself.
+- **One layout per world.** The bridge's auth `info` carries `world` (title) and `worldId`. When a bridge connects from another world, the relay loads that world's layout (`<data>/worlds/<worldId>.json`, or the starter layout) and sends `deck.updated` to every screen. Layouts carry `world` and `worldTitle`. A pre-0.14.2 `decks.json` becomes the layout of the first world in its `setup.worlds` (or of the first world to connect) and is kept as `decks.before-worlds.json`. Layouts saved under a world's title by older modules move to its id.
 - It forwards every other action to the bridge with a prefixed id and replies `BRIDGE_OFFLINE` if no bridge is connected, or `TIMEOUT` after 8 s.
 - Long actions get a longer budget (`LONG_ACTIONS` in `relay/src/hub.js`): `sequence.run` 70 s, `damage.prepare` 30 s, `party.rest` 30 s, `setup.inspect` 15 s. The web app waits 2 s longer than the relay for each, so the relay's `TIMEOUT` arrives first.
 
 ## Deck layout (`deck.get` / `deck.save`)
-`{rev, hotbar: [button], pages: [{id, name, columns, buttons: [button], source?: {kind, …}, scenes?: [sceneId], sceneNames?: [name], hideOffScene?: boolean}], moods?: [mood], setup?: {done, at?}}`. Scene following and page hiding are done by the deck (`web/src/lib/sceneFollow.js`); the follow mode is per device (`localStorage["ftd.follow"]`: `viewed|active|off`).
+`{rev, world?, worldTitle?, hotbar: [button], pages: [{id, name, columns, buttons: [button], source?: {kind, …}, scenes?: [sceneId], sceneNames?: [name], hideOffScene?: boolean}], moods?: [mood], setup?: {done, at?}}`. Scene following and page hiding are done by the deck (`web/src/lib/sceneFollow.js`); the follow mode is per device (`localStorage["ftd.follow"]`: `viewed|active|off`).
 A button is `{id, label, icon, color, action, params, hold?}`. The relay checks the shape: `pages[].scenes` and `sceneNames` must be string lists, and `moods` a list of objects with a unique string `id` and a `name`.
 
 A mood (the module never sees these; the deck compiles them, see `mood.apply` below):
@@ -42,6 +43,7 @@ Response: `{kind:"res", id, ok:true, data}` or `{kind:"res", id, ok:false, error
 | `notify` | `{text, kind}` toast |
 
 State keys: `world, system, foundry, capabilities, scene, scenes, tokens, selected, selPos, targets, statuses, hotbar, combat, doors, lights, lightGroups, sounds, playlists, tiles, regions, macros, party, gm`.
+`scenes` lists every scene in the world (up to 600): `[{id, name, active, viewed, thumb, nav, folder}]`, the navigation bar's first (`nav: true`, in its order), then the rest by folder path (`"Chapter 2 / 1st Level"`, or `null`) and name.
 
 `selPos` holds the selected tokens' centers; the deck computes door/light distances from it, so token movement doesn't rebuild heavy lists. `tokens[].hp` and `party[].hp` are compact `[value, max(, temp)]` arrays. `gm` = `{paused, onBreak, tables: [{id, name, img, folder}]}` (`onBreak` from Monk's Break Time). `selected[].pile` is `null`, or `{closed, locked}` when the token is an Item Piles pile. `capabilities` also reports `fxmaster`, `itempiles` and `breaktime`.
 

@@ -42,6 +42,7 @@ If you also have macros on your Foundry hotbar, a **Macros** button sits at the 
 
 Your own pages of keys. Page tabs run along the top. Each key has an icon, a colour and an action: start combat, set darkness, play a playlist, roll a table, run a macro, and many more.
 
+- **Each world has its own deck.** Open another world in Foundry and the tablet switches to that world's pages by itself. The first time, it offers to set up the deck for that world or copy another world's deck.
 - A new deck shows a **Set up your deck** box. Tap **Set up the deck** and the deck looks at your world and offers ready-made pages (combat, music, macros, this scene, party checks, weather, effects, tables, moods). You tick the ones you want and rename them. You can run it again later from **Edit deck > Add pages ▾ > Suggested pages**.
 - Many keys are **live**: a music key lights up while it plays, a Next turn key shows whose turn is next, a Pause key shows PAUSED.
 - Keys that are easy to regret (End combat, Stop all audio, activating a scene) need a **press and hold**. A quick tap only says "Keep holding to confirm".
@@ -113,7 +114,7 @@ Everything on the scene you're **viewing** in Foundry (which may not be the scen
 - **Triggers:** Monk's Active Tiles and Region behaviors you can turn on and off.
 - **Weather** (needs FXMaster): every weather and atmosphere preset as a toggle, several at once, plus clear all.
 - **Effects** (needs Sequencer): search the JB2A or psfx effects database in any word order and tap to play on the selected or targeted tokens. An **On:** line shows who it plays on, with a token chooser. Sounds play for everyone, and your recent picks are kept. **Key** adds an effect key to a deck page.
-- **Scenes:** **View** a scene (only your view changes), or press and hold to activate it (moves the players).
+- **Scenes:** every scene in the world, not only the ones in Foundry's navigation bar: those come first, then the rest grouped by folder. Search by scene or folder name. **View** a scene (only your view changes), or press and hold to activate it (moves the players).
 
 Every door and light shows up even if you never named them. Map notes and light groups make the lists much easier to use. See [Set up your scenes](https://github.com/codyjgreen/Foundry-touch-deck/blob/main/docs/BUILD-YOUR-DECK.md#7-set-up-your-scenes-so-the-scene-tab-is-useful).
 

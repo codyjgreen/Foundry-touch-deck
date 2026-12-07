@@ -17,6 +17,7 @@ import { keyOnAnotherScene } from "../lib/status.js";
 import { sceneButtons, hotbarButtons, isStarterLayout } from "../lib/pageBuilders.js";
 import { currentSceneId, sceneName, visiblePages, isLinked } from "../lib/sceneFollow.js";
 import { SetupWizard } from "../components/SetupWizard.jsx";
+import { CopyWorldDeck } from "../components/CopyWorldDeck.jsx";
 import { ICON_NAMES } from "../lib/icons.js";
 import { needsHold } from "../lib/live.js";
 import { uid, history, mutate, undo, moveItem, save, toastUndo } from "../lib/deckEdit.js";
@@ -53,10 +54,12 @@ function DeckLayout({ doc }) {
   const s = state.value;
   // Brand-new deck: open the wizard by itself once per session, as soon as Foundry is there.
   useEffect(() => {
-    if (!bridge.value.online || !isStarterLayout(doc) || doc.setup?.done || sessionStorage.getItem("ftd.autoWizard")) return;
-    sessionStorage.setItem("ftd.autoWizard", "1");
+    // Once per world per session (each world has its own deck).
+    const seen = `ftd.autoWizard:${doc.world ?? ""}`;
+    if (!bridge.value.online || !isStarterLayout(doc) || doc.setup?.done || sessionStorage.getItem(seen)) return;
+    sessionStorage.setItem(seen, "1");
     openWizard(true);
-  }, [bridge.value.online, doc.rev]);
+  }, [bridge.value.online, doc.rev, doc.world]);
   const mode = follow.value;
   // Hiding uses the followed scene (the viewed one when following is off); editing shows every page.
   const pageSceneId = currentSceneId(s, mode === "off" ? "viewed" : mode);
@@ -90,9 +93,9 @@ function DeckLayout({ doc }) {
       .then((ok) => { if (!ok) return; selectPage(id); toastUndo(`Copied ${plural(buttons.length, "macro")}`); });
   };
   const exportLayout = () => {
-    const { rev, ...layout } = doc;
+    const { rev, world, worldTitle, ...layout } = doc;
     const blob = new Blob([JSON.stringify({ format: "foundry-touch-deck/layout", version: 1, ...layout }, null, 2)], { type: "application/json" });
-    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "touch-deck-layout.json" });
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `touch-deck-${(worldTitle ?? "layout").replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "").toLowerCase() || "layout"}.json` });
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
@@ -343,12 +346,13 @@ function DeckLayout({ doc }) {
 
       {showSetupBanner && (
         <div class="leaf mb-3" role="region" aria-label="Set up your deck">
-          <div class="bar">Set up your deck</div>
+          <div class="bar">Set up your deck{doc.worldTitle ? ` for ${doc.worldTitle}` : ""}</div>
           <div class="p-3 flex flex-wrap items-center gap-3">
-            <p class="flex-1 min-w-60">The deck can look at your world and suggest pages: combat, music, macros, this scene, party checks and more. You pick which ones, and nothing you have is replaced.</p>
+            <p class="flex-1 min-w-60">Each world has its own deck. The deck can look at this world and suggest pages: combat, music, macros, scenes, party checks and more. You pick which ones.</p>
             <Btn tone="red" onClick={() => openWizard(true)}><WandSparkles size={16} aria-hidden="true" />Set up the deck</Btn>
             <Btn onClick={dismissSetup}><X size={16} aria-hidden="true" />Dismiss</Btn>
           </div>
+          <CopyWorldDeck />
         </div>
       )}
       {newWorld && (

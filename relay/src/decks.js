@@ -1,9 +1,9 @@
-// Persisted deck layouts shared by every connected iPad.
+// Persisted deck layouts, one per Foundry world, shared by every connected screen.
 import fs from "node:fs";
 import path from "node:path";
+import crypto from "node:crypto";
 import { DATA_DIR } from "./config.js";
 
-const FILE = path.join(DATA_DIR, "decks.json");
 const MAX_BYTES = 512 * 1024;
 
 export const DEFAULT_DECKS = {
@@ -31,14 +31,6 @@ export const DEFAULT_DECKS = {
     },
   ],
 };
-
-export function loadDecks() {
-  try {
-    const d = JSON.parse(fs.readFileSync(FILE, "utf8"));
-    if (d && Array.isArray(d.pages)) return d;
-  } catch { /* fall through */ }
-  return structuredClone(DEFAULT_DECKS);
-}
 
 const isObj = (x) => !!x && typeof x === "object" && !Array.isArray(x);
 const isStrList = (v) => Array.isArray(v) && v.every((x) => typeof x === "string");
@@ -81,6 +73,9 @@ export function validDecks(doc) {
     || (doc.theme.accent != null && !/^#[0-9a-f]{6}$/i.test(String(doc.theme.accent))))) return false;
   if (doc.setup != null && (!isObj(doc.setup) || typeof doc.setup.done !== "boolean" || (doc.setup.at != null && typeof doc.setup.at !== "number")
     || (doc.setup.worlds != null && (!isStrList(doc.setup.worlds) || doc.setup.worlds.length > 50)))) return false;
+  // Which world the layout belongs to (stamped by the relay; checked on save so worlds never overwrite each other).
+  if (doc.world != null && (typeof doc.world !== "string" || doc.world.length > 80)) return false;
+  if (doc.worldTitle != null && (typeof doc.worldTitle !== "string" || doc.worldTitle.length > 200)) return false;
   if (doc.moods != null) {
     if (!Array.isArray(doc.moods)) return false;
     const ids = new Set();
@@ -92,15 +87,115 @@ export function validDecks(doc) {
   return true;
 }
 
-/** Validate + persist. Returns the saved document or throws. */
-export function saveDecks(doc, currentRev) {
+/** Validate + persist one layout to `file`. Returns the saved document or throws. */
+function writeDeck(file, doc, currentRev, stamp = {}) {
   if (!validDecks(doc)) throw new Error("INVALID_DECKS");
   // The revision is required: a save that doesn't say which version it edits could overwrite another screen's work.
   if (doc.rev !== currentRev) throw new Error("CONFLICT");
-  const next = { ...doc, hotbar: doc.hotbar ?? [], rev: currentRev + 1 };
+  const next = { ...doc, ...stamp, hotbar: doc.hotbar ?? [], rev: currentRev + 1 };
   const json = JSON.stringify(next, null, 2);
   if (Buffer.byteLength(json) > MAX_BYTES) throw new Error("TOO_LARGE");
-  fs.writeFileSync(FILE + ".tmp", json);
-  fs.renameSync(FILE + ".tmp", FILE);
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  fs.writeFileSync(file + ".tmp", json);
+  fs.renameSync(file + ".tmp", file);
   return next;
+}
+
+const readJson = (file) => { try { return JSON.parse(fs.readFileSync(file, "utf8")); } catch { return null; } };
+
+/**
+ * Layouts kept per Foundry world: worlds/<world>.json in the data folder, so a deck signed into another
+ * world never shows (or saves over) the first world's keys, moods and scene pages.
+ *
+ * The world in use is the one Foundry last connected from (remembered in worlds/current.json, so the
+ * deck shows the right layout before Foundry is back). A layout from before per-world decks (decks.json)
+ * becomes the layout of the world it was first set up in, and is kept as decks.before-worlds.json.
+ * Every saved layout carries `world` (the key) and `worldTitle`.
+ */
+export function createDeckStore(dir = DATA_DIR) {
+  const worldsDir = path.join(dir, "worlds");
+  const legacyFile = path.join(dir, "decks.json");
+  const currentFile = path.join(worldsDir, "current.json");
+  // Foundry world ids are already safe slugs; anything else is cleaned and given a short hash so two never collide.
+  const fileFor = (key) => {
+    const k = String(key);
+    const clean = k.replace(/[^a-z0-9_-]/gi, "_").slice(0, 60);
+    const name = clean === k && k !== "current" ? k : `${clean}-${crypto.createHash("sha1").update(k).digest("hex").slice(0, 8)}`;
+    return path.join(worldsDir, `${name}.json`);
+  };
+  const valid = (d) => d && Array.isArray(d.pages);
+  const fresh = (key, title) => ({ ...structuredClone(DEFAULT_DECKS), world: key, worldTitle: title ?? null });
+
+  function current() {
+    const c = readJson(currentFile);
+    return c && typeof c.world === "string" ? { world: c.world, title: c.title ?? null } : null;
+  }
+
+  /** The layout for a world; `aliases` are older keys it may be saved under (its title, from older modules). */
+  function load(key, { title, aliases = [] } = {}) {
+    if (key == null) {
+      // No world has connected yet: the old single layout (or the starter one) until one does.
+      const legacy = readJson(legacyFile);
+      return valid(legacy) ? { ...legacy, world: null } : fresh(null, null);
+    }
+    const own = readJson(fileFor(key));
+    if (valid(own)) {
+      const doc = { ...own, world: key, worldTitle: title ?? own.worldTitle ?? null };
+      // Keep the title current on disk too (the list other worlds copy from shows it).
+      if (title && own.worldTitle !== title) try { fs.writeFileSync(fileFor(key), JSON.stringify(doc, null, 2)); } catch { /* shown from memory anyway */ }
+      return doc;
+    }
+    for (const a of aliases) {
+      if (a == null || a === key) continue;
+      const old = readJson(fileFor(a));
+      if (!valid(old)) continue;
+      // Same world, saved under its title by an older module: move it to the id.
+      fs.mkdirSync(worldsDir, { recursive: true });
+      fs.renameSync(fileFor(a), fileFor(key));
+      return { ...old, world: key, worldTitle: title ?? old.worldTitle ?? null };
+    }
+    // The layout from before per-world decks belongs to the world it was first set up in (or, if it never
+    // was, to the first world that connects). Other worlds start fresh and can copy it from the list.
+    const legacy = readJson(legacyFile);
+    if (valid(legacy)) {
+      const first = legacy.setup?.worlds?.[0];
+      const owner = first == null || first === key || aliases.includes(first) ? key : first;
+      const doc = { ...legacy, world: owner, worldTitle: owner === key ? title ?? null : legacy.worldTitle ?? first };
+      fs.mkdirSync(worldsDir, { recursive: true });
+      if (!fs.existsSync(fileFor(owner))) fs.writeFileSync(fileFor(owner), JSON.stringify(doc, null, 2));
+      fs.renameSync(legacyFile, path.join(dir, "decks.before-worlds.json"));
+      if (owner === key) return doc;
+    }
+    return fresh(key, title);
+  }
+
+  function save(doc, currentRev, key = doc?.world ?? null, title = null) {
+    // Before any world has connected, edits go to the old single file (handed to the first world later).
+    if (key == null) return writeDeck(legacyFile, { ...doc }, currentRev, { world: null });
+    return writeDeck(fileFor(key), doc, currentRev, { world: key, worldTitle: title ?? doc.worldTitle ?? null });
+  }
+
+  function setCurrent(key, title) {
+    fs.mkdirSync(worldsDir, { recursive: true });
+    fs.writeFileSync(currentFile, JSON.stringify({ world: key, title: title ?? null }));
+  }
+
+  /** Every world with a saved layout: [{ world, title, pages, keys, moods, at }]. */
+  function list() {
+    let names = [];
+    try { names = fs.readdirSync(worldsDir).filter((n) => n.endsWith(".json") && n !== "current.json"); } catch { return []; }
+    return names.flatMap((n) => {
+      const file = path.join(worldsDir, n);
+      const d = readJson(file);
+      if (!valid(d) || typeof d.world !== "string") return [];
+      let at = null;
+      try { at = fs.statSync(file).mtimeMs; } catch { /* gone */ }
+      return [{ world: d.world, title: d.worldTitle ?? d.world, pages: d.pages.length, keys: d.pages.reduce((n2, p) => n2 + (p.buttons?.length ?? 0), 0), moods: d.moods?.length ?? 0, at }];
+    }).sort((a, b) => (b.at ?? 0) - (a.at ?? 0));
+  }
+
+  /** A world's saved layout (to copy from), or null. */
+  const peek = (key) => { const d = readJson(fileFor(key)); return valid(d) ? d : null; };
+
+  return { load, save, current, setCurrent, list, peek };
 }

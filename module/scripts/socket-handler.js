@@ -48,7 +48,7 @@ export class Bridge {
       ws.send(JSON.stringify({
         v: PROTOCOL_VERSION, kind: "auth", role: "bridge", secret, pair: this.pairing || undefined,
         info: {
-          user: game.user.name, world: game.world.title, system: `${game.system.id} ${game.system.version}`,
+          user: game.user.name, world: game.world.title, worldId: game.world.id, system: `${game.system.id} ${game.system.version}`,
           foundry: game.version, module: MODULE_VERSION, origin: window.location.origin,
         },
       }));

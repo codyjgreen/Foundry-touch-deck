@@ -412,6 +412,11 @@ test("Sequencer effect browser: search any word order, sounds flagged, play", as
   } finally { fake.mods.sequencer.active = false; }
 });
 
+test("every scene is listed, not only the navigation bar's (big worlds keep theirs in folders)", async () => {
+  const s = await call("state.get");
+  assert.deepEqual(s.scenes.map((x) => [x.id, x.nav, x.folder]), [["scene1", true, null], ["scene2", false, null]]);
+});
+
 test("Sequencer effect drop-downs: one level at a time, mood ideas at the top", async () => {
   fake.mods.sequencer.active = true;
   try {

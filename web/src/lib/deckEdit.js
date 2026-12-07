@@ -1,5 +1,5 @@
 // Saving the deck layout, with undo. Shared by the Deck tab and anything that adds keys (Effects "Make key").
-import { signal } from "@preact/signals";
+import { signal, effect } from "@preact/signals";
 import { deck, toast } from "../store.js";
 import { request } from "../net/socket.js";
 import { moveItem, uid } from "./listops.js";
@@ -7,6 +7,13 @@ import { moveItem, uid } from "./listops.js";
 // Undo steps, newest last: { doc: the deck before this screen's edit, rev: the revision that edit produced }.
 export const history = signal([]);
 const HISTORY_MAX = 25;
+// Undo belongs to one world's deck: a switch to another world's layout clears it.
+let undoWorld;
+effect(() => {
+  const w = deck.value?.world ?? null;
+  if (undoWorld !== undefined && w !== undoWorld) history.value = [];
+  undoWorld = w;
+});
 
 /** Human text for a failed save (the relay sends codes like TOO_LARGE). */
 export function saveErrorText(e) {
@@ -32,7 +39,7 @@ export async function save(next) {
   try { deck.value = await request("deck.save", { doc: fixKeyIds(next) }); return true; }
   catch (e) {
     toast(saveErrorText(e), "error", 5000);
-    if (e.code === "CONFLICT") deck.value = await request("deck.get");
+    if (e.code === "CONFLICT" || e.code === "WORLD_CHANGED") deck.value = await request("deck.get");
     return false;
   }
 }
