@@ -96,6 +96,7 @@ State keys: `world, system, foundry, capabilities, scene, scenes, tokens, select
 | `journal.show` | `{uuid \| name, force?}` |
 | `macro.execute` | `{id \| name, args?}`: `args` keys are also spread into the macro scope |
 | `fx.play` | `{file \| preset \| sound, sound?, at: selected\|target\|point\|center, x?, y?, scale?, name?, persist?, duration?}` (Sequencer). `center` = the middle of the scene's map area. A database sound (or `sound` alone) just plays, no token needed; `sound` with an effect plays alongside it |
+| `fx.browse` | `{prefix? = "", suggest?}` → `{prefix, children: [{name, path, count, leaf, sound}], suggestions?: [{label, families: [{path, name, count}]}]}`: one level of the Sequencer database for drop-downs; `suggest` adds mood-friendly families (fog, darkness, fire, magic circles…) |
 | `fx.search` | `{query, limit? = 60, under?}` → `{total, results: [{path, sound}], roots}`: Sequencer database (JB2A, psfx…) paths matching every word, shortest first |
 | `weather.list` | → `{presets: [{name, label}], active: [names]}` (FXMaster) |
 | `weather.toggle` | `{name}` → same as `weather.list` |

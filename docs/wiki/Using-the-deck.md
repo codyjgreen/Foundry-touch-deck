@@ -105,7 +105,7 @@ Every roll made in Foundry, newest first.
 
 Everything on the scene you're **viewing** in Foundry (which may not be the scene your players are on). The Scene tab has sections along the top:
 
-- **Moods:** capture the scene's darkness, lights, ambient sounds, music and weather (plus an optional effect and handout) with **Capture current mood**, and bring it all back with one tap. An **Active** tag shows which mood matches right now. **Make key** puts a mood on the deck.
+- **Moods:** capture the scene's darkness, lights, ambient sounds, music and weather (plus an optional effect and handout) with **Capture current mood**, and bring it all back with one tap. An **Active** tag shows which mood matches right now. **Make key** puts a mood on the deck. To add an effect to a mood, edit it, set **Effect**, and pick from **Mood ideas** (fog, fire, darkness…) or the drop-downs. No effect names to remember; **Preview on the map** shows it first.
 - **Sketch:** draw on the map with a finger or pencil and it shows on the map in Foundry. Pen, marker, a fading laser, eraser, ping, and **Walls** (a line becomes walls, a door or a secret door). Pinch with two fingers to zoom. See [Touch Sketch](Touch-Sketch.md).
 - **Doors:** the doors nearest the selected token first, with **Open**, **Closed** and **Locked**, secret-door reveal, and close or lock all.
 - **Lights:** a darkness slider and presets, light groups, automatic **Areas** (the lights near each map note switch together, for example "J13. Coral Maze"), and **Every light** sorted by distance from the selected token, with search.

@@ -21,7 +21,7 @@ import { REQUEST_ACTIONS, announcePartyRoll } from "./requests.js";
 import { LOOT_ACTIONS } from "./loot.js";
 import { EXTRA_ACTIONS } from "./extras.js";
 import { SKETCH_ACTIONS } from "./sketch.js";
-import { docsWithTag, triggerTile, playEffect, stopEffects, requestGroupRoll, hasDfreds, convenientEffectApplied, setConvenientEffect, searchEffects, effectRoots, weatherState, toggleWeather, stopWeather, PILE_OPS, makePiles, assignXP, convertToLootable, setBreak } from "./integrations.js";
+import { docsWithTag, triggerTile, playEffect, stopEffects, requestGroupRoll, hasDfreds, convenientEffectApplied, setConvenientEffect, searchEffects, effectRoots, browseEffects, weatherState, toggleWeather, stopWeather, PILE_OPS, makePiles, assignXP, convertToLootable, setBreak } from "./integrations.js";
 
 const STATE_TO_DS = { closed: 0, open: 1, locked: 2 };
 
@@ -570,6 +570,7 @@ const CORE_ACTIONS = {
   "fx.stop": (p) => stopEffects(p),
   "tokenbar.request": (p) => requestGroupRoll(p),
   "fx.search": (p) => ({ ...searchEffects(p), roots: effectRoots() }),
+  "fx.browse": (p) => browseEffects(p),
 
   // ---- FXMaster weather ---------------------------------------------------------
   "weather.list": () => weatherState(),

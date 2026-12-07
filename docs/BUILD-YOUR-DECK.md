@@ -354,7 +354,7 @@ A mood is a saved look and sound for a scene: darkness, which lights are on, amb
 | Ambient sounds | Tap **Record ambient sounds now**. |
 | Music | Whole playlists or single tracks, and **Stop everything else**. Tracks already playing keep playing. |
 | Weather | FXMaster presets. Only shown with FXMaster. |
-| Effect | A Sequencer effect path, in the middle of the map or on the selected token, kept running if you like. The mood's previous effect stops first. Only shown with Sequencer. |
+| Effect | A Sequencer effect, in the middle of the map or on the selected token, kept running if you like. No need to know its name: pick a **Mood idea** (fog, darkness, fire, magic circles, weather…) or walk the drop-downs (pack, effect, then its variants), and tap **Preview on the map** to see it first. You can still type a path. The mood's previous effect stops first. Only shown with Sequencer. |
 | Journal | A journal or page to show the players. |
 
 **Try it** applies the mood without saving. **Hold: delete mood** deletes it; its keys then show **Missing**.

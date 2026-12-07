@@ -412,6 +412,25 @@ test("Sequencer effect browser: search any word order, sounds flagged, play", as
   } finally { fake.mods.sequencer.active = false; }
 });
 
+test("Sequencer effect drop-downs: one level at a time, mood ideas at the top", async () => {
+  fake.mods.sequencer.active = true;
+  try {
+    const top = await call("fx.browse", { suggest: true });
+    assert.deepEqual(top.children, [
+      { name: "jb2a", path: "jb2a", count: 3, leaf: false, sound: false },
+      { name: "psfx", path: "psfx", count: 2, leaf: false, sound: false },
+    ]);
+    assert.deepEqual(top.suggestions, [{ label: "Fire and embers", families: [
+      { path: "psfx.impacts.fire", count: 1, name: "fire" },
+      { path: "jb2a.fire_bolt", count: 1, name: "fire bolt" },
+    ] }], "sounds are not mood ideas");
+    assert.deepEqual((await call("fx.browse", { prefix: "jb2a" })).children.map((c) => c.name), ["explosion", "fire_bolt", "healing_generic"]);
+    assert.deepEqual((await call("fx.browse", { prefix: "jb2a.fire_bolt" })).children, [{ name: "orange", path: "jb2a.fire_bolt.orange", count: 1, leaf: true, sound: false }]);
+    assert.deepEqual((await call("fx.browse", { prefix: "psfx.sounds.fire" })).children[0].sound, true);
+    assert.equal((await call("fx.browse", { prefix: "jb2a" })).suggestions, undefined, "ideas only when asked");
+  } finally { fake.mods.sequencer.active = false; }
+});
+
 test("Item Piles: make a pile, open/lock/show it, status on the token panel, revert", async () => {
   fake.mods.itemPiles.active = true;
   fake.modCalls.length = 0;

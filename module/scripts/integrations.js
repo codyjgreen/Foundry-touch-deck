@@ -59,6 +59,70 @@ export function searchEffects({ query = "", limit = 60, under } = {}) {
   hits.sort((a, b) => a.length - b.length || a.localeCompare(b)); // shorter = more general first
   return { total: hits.length, results: hits.slice(0, Math.min(200, Number(limit) || 60)).map((path) => ({ path, sound: isSoundPath(path) })) };
 }
+// Effects that suit a mood (a scene's feel, not a spell hit), found by name so they work with JB2A free,
+// JB2A Patreon or any other pack. Each match is a "family" to browse into: jb2a.fog_cloud, jb2a.magic_circle…
+export const MOOD_FX_GROUPS = [
+  { label: "Fog, mist and smoke", words: ["fog", "mist", "smoke"] },
+  { label: "Darkness and shadow", words: ["darkness", "shadow"] },
+  { label: "Fire and embers", words: ["fire", "flame", "ember", "torch", "bonfire", "campfire"] },
+  { label: "Magic circles and runes", words: ["magic_circle", "circle", "glyph", "rune", "sigil"] },
+  { label: "Auras and energy", words: ["aura", "energy", "field", "orb"] },
+  { label: "Weather", words: ["rain", "snow", "storm", "lightning", "wind", "cloud"] },
+  { label: "Portals and spirits", words: ["portal", "spirit", "ghost", "fairy", "spiritual"] },
+];
+
+/**
+ * One level of the effects database, for drop-downs: what comes after `prefix` (["jb2a"] → fog_cloud,
+ * magic_circle…). Pure. → { prefix, children: [{ name, path, count, leaf, sound }] }, sorted by name
+ * (numbers in order). A child that is a complete effect has leaf: true.
+ */
+export function effectChildren(paths, prefix = []) {
+  const depth = prefix.length;
+  const head = prefix.length ? `${prefix.join(".")}.` : "";
+  const kids = new Map();
+  for (const p of paths) {
+    if (head && !p.startsWith(head)) continue;
+    const parts = p.split(".");
+    if (parts.length <= depth) continue;
+    const name = parts[depth];
+    const k = kids.get(name) ?? { name, path: [...prefix, name].join("."), count: 0, leaf: false, sound: false };
+    k.count++;
+    if (parts.length === depth + 1) { k.leaf = true; k.sound = isSoundPath(p); }
+    kids.set(name, k);
+  }
+  return [...kids.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+}
+
+/** Families of effects for each mood group (with the number of effects in each). Pure. */
+export function moodEffectGroups(paths, groups = MOOD_FX_GROUPS, perGroup = 12) {
+  return groups.map((g) => {
+    const fam = new Map();
+    for (const p of paths) {
+      if (isSoundPath(p)) continue;
+      const parts = p.split(".");
+      // The family is the path up to the first part that names the thing (fog_cloud, magic_circle…).
+      const i = parts.findIndex((x, n) => n > 0 && g.words.some((w) => x.toLowerCase().includes(w)));
+      if (i < 0) continue;
+      const path = parts.slice(0, i + 1).join(".");
+      fam.set(path, (fam.get(path) ?? 0) + 1);
+    }
+    const families = [...fam].map(([path, count]) => ({ path, count, name: path.split(".").at(-1).replace(/_/g, " ") }))
+      .sort((a, b) => b.count - a.count || a.path.localeCompare(b.path)).slice(0, perGroup)
+      .sort((a, b) => a.name.localeCompare(b.name));
+    return { label: g.label, families };
+  }).filter((g) => g.families.length);
+}
+
+/** fx.browse: the drop-downs' next level, and (at the top) the mood suggestions. */
+export function browseEffects({ prefix = "", suggest = false } = {}) {
+  if (!hasSequencer()) throw new Error("Sequencer is not active");
+  const all = Sequencer.Database.publicFlattenedSimpleEntries ?? [];
+  const parts = String(prefix ?? "").split(".").filter(Boolean);
+  const out = { prefix: parts.join("."), children: effectChildren(all, parts) };
+  if (suggest) out.suggestions = moodEffectGroups(all);
+  return out;
+}
+
 /** Top-level database packs, e.g. ["jb2a", "psfx"], for the browser's filter. */
 export function effectRoots() {
   if (!hasSequencer()) return [];

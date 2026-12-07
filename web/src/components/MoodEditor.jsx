@@ -5,6 +5,7 @@ import { state, act, toast } from "../store.js";
 import { request } from "../net/socket.js";
 import { Btn, Drawer, Segmented, Slider, IconGrid, ColorRow } from "./ui.jsx";
 import { HoldButton } from "./DeckButton.jsx";
+import { EffectPicker } from "./EffectPicker.jsx";
 import { moodSequence, moodSummary, playingTracks } from "../lib/mood.js";
 import { sequenceToast } from "../lib/sequence.js";
 import { ICON_NAMES } from "../lib/icons.js";
@@ -190,11 +191,12 @@ export function MoodEditor({ mood, isNew, onSave, onDelete, onClose }) {
 
         {caps.sequencer && (
           <Part title="Effect" set={m.fx != null} onSet={(v) => set({ fx: v ? { file: "", at: "center", scale: 1, persist: true } : null })}
-            note="A Sequencer effect. The mood's previous effect is stopped first. Find paths on the Scene tab under Effects.">
+            note="A Sequencer effect. Start from a mood idea or browse the library; the mood's previous effect is stopped first.">
             <div class="grid sm:grid-cols-2 gap-3">
-              <label class="flex flex-col gap-1.5 sm:col-span-2"><span class="text-sm text-ink-2">Effect path</span>
-                <input class="inp" placeholder="jb2a.fog_cloud.01.white" value={m.fx?.file ?? ""} onInput={(e) => set({ fx: { ...m.fx, file: e.currentTarget.value.trim() } })} />
-              </label>
+              <div class="sm:col-span-2">
+                <EffectPicker file={m.fx?.file ?? ""} at={m.fx?.at === "selected" ? "selected" : "center"} scale={m.fx?.scale ?? 1}
+                  onPick={(file) => setM((cur) => ({ ...cur, fx: { ...cur.fx, file } }))} />
+              </div>
               <div class="flex flex-col gap-1.5"><span class="text-sm text-ink-2">Play at</span>
                 <Segmented label="Play at" value={m.fx?.at === "selected" ? "selected" : "center"} onChange={(at) => set({ fx: { ...m.fx, at } })}
                   options={[{ value: "center", label: "Middle of the map" }, { value: "selected", label: "Selected token" }]} />
