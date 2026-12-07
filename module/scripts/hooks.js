@@ -7,7 +7,7 @@ import { build, ALL_KEYS, partyActors } from "./state.js";
 import { watchedIds } from "./watch.js";
 import { bumpSketch, isSketch } from "./sketch.js";
 
-const DIFF_KEYS = new Set(["party", "lights", "doors", "tokens", "tiles", "regions", "macros", "scenes", "sounds"]);
+const DIFF_KEYS = new Set(["party", "lights", "doors", "tokens", "tiles", "regions", "macros", "scenes", "sounds", "playlists"]);
 
 const BATCH_MS = 80;
 

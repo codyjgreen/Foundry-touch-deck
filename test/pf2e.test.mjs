@@ -64,3 +64,13 @@ test("damage goes through actor.applyDamage; Rest for the Night for long rests, 
     assert.deepEqual(pf.restPreview(pc, "long"), ["HP 10 → 25", "2 focus points", "Fatigued ends", "Drained −1"]);
   } finally { delete globalThis.game.pf2e; }
 });
+
+test("party: a condition's value isn't shown twice (PF2e names already carry it), and martials get their class DC", () => {
+  const actor = { conditions: { active: [{ id: "c1", name: "Drained 1", value: 1 }, { id: "c2", name: "Frightened", value: 2 }, { id: "c3", name: "Prone", value: null }] } };
+  assert.deepEqual(pf.conditions(actor).map((c) => c.label), ["Drained 1", "Frightened 2", "Prone"]);
+  const fighter = { system: { attributes: {} }, perception: { mod: 14 }, saves: { will: { mod: 12 } }, classDC: { dc: { value: 26 } }, spellcasting: { contents: [] } };
+  assert.equal(pf.partyInfo(fighter).dc, 26);
+  const cleric = { ...fighter, spellcasting: { contents: [{ statistic: { dc: { value: 27 } } }, { statistic: { dc: { value: 24 } } }, { statistic: null }] } };
+  assert.equal(pf.partyInfo(cleric).dc, 27, "the best spell DC when there is one");
+  assert.equal(pf.partyInfo({ ...fighter, classDC: null }).dc, null);
+});

@@ -412,6 +412,16 @@ test("Sequencer effect browser: search any word order, sounds flagged, play", as
   } finally { fake.mods.sequencer.active = false; }
 });
 
+test("playlists keep their order when one starts (so a big world sends one changed playlist, not the whole list)", async () => {
+  const before = (await call("state.get")).playlists.map((p) => p.id);
+  await call("audio.playlist", { playlistId: "pl2", play: true });
+  const after = await call("state.get");
+  assert.deepEqual(after.playlists.map((p) => p.id), before);
+  assert.deepEqual(before, ["pl1", "pl2"], "by name");
+  assert.equal(after.playlists.find((p) => p.id === "pl2").playing, true);
+  await call("audio.playlist", { playlistId: "pl2", play: false });
+});
+
 test("every scene is listed, not only the navigation bar's (big worlds keep theirs in folders)", async () => {
   const s = await call("state.get");
   assert.deepEqual(s.scenes.map((x) => [x.id, x.nav, x.folder]), [["scene1", true, null], ["scene2", false, null]]);
@@ -427,8 +437,7 @@ test("Sequencer effect drop-downs: one level at a time, mood ideas at the top", 
     ]);
     assert.deepEqual(top.suggestions, [{ label: "Fire and embers", families: [
       { path: "psfx.impacts.fire", count: 1, name: "fire" },
-      { path: "jb2a.fire_bolt", count: 1, name: "fire bolt" },
-    ] }], "sounds are not mood ideas");
+    ] }], "sounds and spell hits (fire bolt) are not mood ideas");
     assert.deepEqual((await call("fx.browse", { prefix: "jb2a" })).children.map((c) => c.name), ["explosion", "fire_bolt", "healing_generic"]);
     assert.deepEqual((await call("fx.browse", { prefix: "jb2a.fire_bolt" })).children, [{ name: "orange", path: "jb2a.fire_bolt.orange", count: 1, leaf: true, sound: false }]);
     assert.deepEqual((await call("fx.browse", { prefix: "psfx.sounds.fire" })).children[0].sound, true);

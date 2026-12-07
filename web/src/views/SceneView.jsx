@@ -206,15 +206,23 @@ function LightList() {
 function Audio() {
   const s = state.value;
   const [openId, setOpenId] = useState(null);
+  const [q, setQ] = useState("");
   const playing = s.playlists.filter((p) => p.playing).length;
+  // Big worlds have hundreds of playlists: search names and track names; playing ones first.
+  const needle = q.trim().toLowerCase();
+  const hit = (p) => !needle || p.name.toLowerCase().includes(needle) || p.sounds.some((t) => t.name.toLowerCase().includes(needle));
+  const shown = s.playlists.filter(hit).sort((a, b) => b.playing - a.playing);
   return (
     <div class="grid gap-3">
     <div class="grid gap-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)] items-start">
         <Section title="Playlists" note={playing ? `${playing} playing` : "Silent"} pad={false}
           right={<HoldButton tone="slate" onConfirm={() => actNow("audio.stopAll")}><span class="inline-flex items-center gap-1.5"><Square size={14} aria-hidden="true" />Hold: stop all</span></HoldButton>}>
-          {s.playlists.length === 0 ? <Empty icon={Music}>This world has no playlists.</Empty> : (
+          {s.playlists.length > 12 && (
+            <div class="px-3 pt-3"><input class="inp" type="search" placeholder="Search playlists and tracks" aria-label="Search playlists and tracks" value={q} onInput={(e) => setQ(e.currentTarget.value)} /></div>
+          )}
+          {s.playlists.length === 0 ? <Empty icon={Music}>This world has no playlists.</Empty> : !shown.length ? <Empty>No playlist or track matches “{q}”.</Empty> : (
             <div class="ruled">
-              {s.playlists.map((p) => (
+              {shown.map((p) => (
                 <div key={p.id} class={p.playing ? "bg-brass-soft" : ""}>
                   <div class="flex items-center gap-2 px-3 py-2 min-h-14">
                     <Btn size="sm" tone={p.playing ? "amber" : "slate"} aria-label={p.playing ? `Stop ${p.name}` : `Play ${p.name}`} onClick={() => actNow("audio.playlist", { playlistId: p.id, play: !p.playing })}>

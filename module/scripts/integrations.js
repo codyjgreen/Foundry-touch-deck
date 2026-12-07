@@ -62,14 +62,17 @@ export function searchEffects({ query = "", limit = 60, under } = {}) {
 // Effects that suit a mood (a scene's feel, not a spell hit), found by name so they work with JB2A free,
 // JB2A Patreon or any other pack. Each match is a "family" to browse into: jb2a.fog_cloud, jb2a.magic_circle…
 export const MOOD_FX_GROUPS = [
-  { label: "Fog, mist and smoke", words: ["fog", "mist", "smoke"] },
-  { label: "Darkness and shadow", words: ["darkness", "shadow"] },
-  { label: "Fire and embers", words: ["fire", "flame", "ember", "torch", "bonfire", "campfire"] },
-  { label: "Magic circles and runes", words: ["magic_circle", "circle", "glyph", "rune", "sigil"] },
-  { label: "Auras and energy", words: ["aura", "energy", "field", "orb"] },
-  { label: "Weather", words: ["rain", "snow", "storm", "lightning", "wind", "cloud"] },
-  { label: "Portals and spirits", words: ["portal", "spirit", "ghost", "fairy", "spiritual"] },
+  { label: "Fog, mist and smoke", words: ["fog", "mist", "smoke", "haze", "steam"] },
+  { label: "Darkness and shadow", words: ["darkness", "shadow", "shadows", "gloom"] },
+  { label: "Fire and embers", words: ["fire", "flame", "flames", "ember", "embers", "torch", "bonfire", "campfire", "brazier", "candle"] },
+  { label: "Magic circles and runes", words: ["circle", "glyph", "rune", "runes", "sigil", "ward"] },
+  { label: "Auras and energy", words: ["aura", "energy", "field", "orb", "glow"] },
+  { label: "Weather", words: ["rain", "raindrops", "snow", "snowflake", "storm", "lightning", "wind", "whirlwind", "sleet", "hail", "cloud", "clouds"] },
+  { label: "Portals and spirits", words: ["portal", "portals", "spirit", "spirits", "ghost", "fairy", "wisp"] },
 ];
+// A part with one of these words is a spell hit, an attack or a placement marker, not a mood.
+const NOT_MOOD = new Set(["template", "templates", "attack", "bolt", "ball", "weapon", "daggers", "dagger", "step", "strike", "chain", "drop", "firework", "fireball",
+  "ray", "beam", "projectile", "missile", "arrow", "breath", "cone", "line", "slash", "impact", "explosion", "guardians", "marker", "ui", "cast", "shield", "token", "tmfx", "zoning"]);
 
 /**
  * One level of the effects database, for drop-downs: what comes after `prefix` (["jb2a"] → fog_cloud,
@@ -93,22 +96,38 @@ export function effectChildren(paths, prefix = []) {
   return [...kids.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
 }
 
-/** Families of effects for each mood group (with the number of effects in each). Pure. */
+/**
+ * Families of effects for each mood group (with the number of effects in each). Words are matched whole
+ * ("misty step" isn't mist), each path is read once, and sounds are checked once per family, so a library
+ * the size of JB2A Patreon stays fast.
+ */
 export function moodEffectGroups(paths, groups = MOOD_FX_GROUPS, perGroup = 12) {
-  return groups.map((g) => {
-    const fam = new Map();
-    for (const p of paths) {
-      if (isSoundPath(p)) continue;
-      const parts = p.split(".");
-      // The family is the path up to the first part that names the thing (fog_cloud, magic_circle…).
-      const i = parts.findIndex((x, n) => n > 0 && g.words.some((w) => x.toLowerCase().includes(w)));
-      if (i < 0) continue;
-      const path = parts.slice(0, i + 1).join(".");
-      fam.set(path, (fam.get(path) ?? 0) + 1);
+  const byWord = new Map();
+  groups.forEach((g, gi) => { for (const w of g.words) if (!byWord.has(w)) byWord.set(w, gi); });
+  const fams = groups.map(() => new Map()); // per group: family path → { count, first }
+  for (const p of paths) {
+    const parts = p.split(".");
+    for (let n = 1; n < parts.length; n++) {
+      const words = parts[n].toLowerCase().split(/[_\s-]+/);
+      const gi = words.map((w) => byWord.get(w)).find((x) => x != null);
+      if (gi == null) continue;
+      // The family is the path up to the part that names the thing; spell hits and markers are left out.
+      if (words.some((w) => NOT_MOOD.has(w)) || parts.slice(1, n).some((x) => x.toLowerCase().split(/[_\s-]+/).some((w) => NOT_MOOD.has(w)))) break;
+      const path = parts.slice(0, n + 1).join(".");
+      const f = fams[gi].get(path) ?? { count: 0, first: p };
+      f.count++;
+      fams[gi].set(path, f);
+      break;
     }
-    const families = [...fam].map(([path, count]) => ({ path, count, name: path.split(".").at(-1).replace(/_/g, " ") }))
-      .sort((a, b) => b.count - a.count || a.path.localeCompare(b.path)).slice(0, perGroup)
-      .sort((a, b) => a.name.localeCompare(b.name));
+  }
+  return groups.map((g, gi) => {
+    const families = [...fams[gi]].filter(([, f]) => !isSoundPath(f.first))
+      .map(([path, f]) => ({ path, count: f.count, name: path.split(".").at(-1).replace(/_/g, " ") }))
+      .sort((a, b) => b.count - a.count || a.path.localeCompare(b.path)).slice(0, perGroup);
+    // Same name from different places (jb2a.smoke, jb2a.particles.smoke): say where each is from.
+    const dup = new Set(families.filter((f, i) => families.findIndex((x) => x.name === f.name) !== i).map((f) => f.name));
+    for (const f of families) if (dup.has(f.name)) f.name = `${f.name} (${f.path.split(".").slice(1, -1).join(" ").replace(/_/g, " ") || f.path.split(".")[0]})`;
+    families.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
     return { label: g.label, families };
   }).filter((g) => g.families.length);
 }

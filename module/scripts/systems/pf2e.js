@@ -16,6 +16,11 @@ export class Pf2eAdapter extends BaseAdapter {
       passives: [["Perc DC", actor.perception], ["Will DC", actor.saves?.will]].filter(([, x]) => x).map(([label, x]) => ({ label, value: dc(x) })),
       speed: num(actor.system.attributes?.speed?.value ?? actor.system.attributes?.speed?.total),
       level: num(actor.level ?? actor.system.details?.level?.value),
+      // The party's "DC" column: the best spell DC, or the class DC (fighters, rogues…).
+      dc: (() => {
+        const spell = (actor.spellcasting?.contents ?? []).map((e) => num(e?.statistic?.dc?.value)).filter((x) => x != null);
+        return spell.length ? Math.max(...spell) : num(actor.classDC?.dc?.value);
+      })(),
     };
   }
   subtitle(actor) {
@@ -41,7 +46,9 @@ export class Pf2eAdapter extends BaseAdapter {
   }
   conditions(actor) {
     const list = actor.conditions?.active ?? actor.itemTypes?.condition ?? [];
-    return list.map((c) => ({ id: c.id, label: c.value ? `${c.name} ${c.value}` : c.name }));
+    // PF2e already names valued conditions with their value ("Drained 1"); add it only when it isn't there.
+    const withValue = (c) => (c.value && !String(c.name).endsWith(` ${c.value}`) ? `${c.name} ${c.value}` : c.name);
+    return list.map((c) => ({ id: c.id, label: withValue(c) }));
   }
   checks(actor) {
     return {

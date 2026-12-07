@@ -381,7 +381,9 @@ const BUILDERS = {
 
   playlists: () => ({
     playlists: game.playlists.contents
-      .sort((a, b) => (b.playing - a.playing) || a.name.localeCompare(b.name))
+      // By name only: playing-first order is the deck's job, so starting a track changes one item (a small
+      // state.diff), not the order of the whole list (big worlds have hundreds of playlists).
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }))
       .map((p) => ({ id: p.id, name: p.name, playing: p.playing, sounds: p.sounds.contents.map((t) => ({ id: t.id, name: t.name, playing: t.playing, volume: typeof t.volume === "number" ? Math.round(t.volume * 100) / 100 : null })) })),
   }),
 
