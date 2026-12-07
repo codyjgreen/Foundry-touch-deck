@@ -2,7 +2,7 @@
   "name": "foundry-touch-deck",
   "productName": "Foundry Touch Deck",
   "private": true,
-  "version": "0.15.2",
+  "version": "0.15.3",
   "description": "Foundry Touch Deck relay with a tray icon and automatic updates",
   "author": "Foundry Touch Deck",
   "license": "MIT",
