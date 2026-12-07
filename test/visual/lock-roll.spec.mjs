@@ -88,7 +88,7 @@ test("Party roll the players make: waiting, rolled, nobody online, not rolled", 
   relay.push("party.rollResult", { requestId: "req-1", actorId: "pc4", name: "Pip", total: 17 });
   relay.push("party.rollResult", { requestId: "req-1", actorId: "pc5", name: "Old Tom", declined: true });
   await expect(results).toContainText("waiting for 2");
-  await expect(results.getByRole("button", { name: /Roll for/ })).toHaveCount(2);
+  await expect(results.getByRole("button", { name: /Roll for/ })).toHaveCount(4); // the two still waiting, the one nobody answered for (offline) and the one not rolled
   // Rows are the same height whatever they say, so nothing below shifts as answers arrive.
   expect(await height(), "the list changed height when answers arrived").toBe(before);
   await results.scrollIntoViewIfNeeded();
