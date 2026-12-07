@@ -61,6 +61,21 @@ export function withCombat(combat, fn) {
   return p;
 }
 
+/**
+ * The viewed scene's fight, starting one if there is none. Two taps at once (two decks rolling initiative as a
+ * fight begins) share the one being created instead of making two encounters.
+ */
+const creating = new Map(); // sceneId -> Promise<Combat>
+export function sceneCombat(scene) {
+  const have = deckCombat();
+  if (have) return Promise.resolve(have);
+  if (!creating.has(scene.id)) {
+    const p = Promise.resolve(Combat.create({ scene: scene.id, active: true })).finally(() => creating.delete(scene.id));
+    creating.set(scene.id, p);
+  }
+  return creating.get(scene.id);
+}
+
 /** Add token documents to a combat, skipping ones already in it. Returns how many were added. */
 export async function addCombatants(combat, scene, tokens) {
   const existing = new Set(combat.combatants.map((c) => c.tokenId));

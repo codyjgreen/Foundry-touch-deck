@@ -1,5 +1,5 @@
 // D&D 5e (system 6.x on Foundry v14). Uses the (config, dialog, message) roll API.
-import { deckCombat, withCombat } from "../combatPick.js";
+import { deckCombat, withCombat, sceneCombat } from "../combatPick.js";
 import { BaseAdapter, num, signed, loc, traitText, d20Mode } from "./base.js";
 import { absUrl, enrich, systemRollMode, isActive, messageOptions } from "../compat.js";
 import { MODULE_ID, warn } from "../constants.js";
@@ -160,7 +160,7 @@ export class Dnd5eAdapter extends BaseAdapter {
         if (!target && typeof Combat?.create === "function") {
           const scene = canvas?.scene;
           if (!scene) throw new ActionError("NO_SCENE", "Open a scene in Foundry first.");
-          target = await Combat.create({ scene: scene.id, active: true });
+          target = await sceneCombat(scene);
         }
         return withCombat(target, async () => {
         // dnd5e adds and rolls into game.combat; withCombat points that at the deck's fight, not the tracker's.

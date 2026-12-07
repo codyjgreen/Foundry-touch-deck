@@ -8,7 +8,7 @@ import { MODULE_ID } from "./constants.js";
 import { ActionError, need } from "./errors.js";
 import { getAdapter } from "./systems/index.js";
 import { partyActors, isDown } from "./state.js";
-import { deckCombat, addCombatants } from "./combatPick.js";
+import { deckCombat, addCombatants, sceneCombat } from "./combatPick.js";
 
 const SOCKET = `module.${MODULE_ID}`;
 const EXPIRE_MS = 10 * 60_000;
@@ -139,7 +139,7 @@ export const REQUEST_ACTIONS = {
     if (kind === "initiative") {
       const scene = canvas?.scene;
       if (!scene) throw new ActionError("NO_SCENE", "Open a scene in Foundry first.");
-      const combat = deckCombat() ?? await Combat.create({ scene: scene.id, active: true });
+      const combat = await sceneCombat(scene);
       const ids = new Set(actors.map((a) => a.id));
       await addCombatants(combat, scene, (canvas.tokens?.placeables ?? []).filter((t) => ids.has(t.actor?.id)).map((t) => t.document));
       combatId = combat.id;
@@ -167,7 +167,7 @@ export const REQUEST_ACTIONS = {
     const userId = forget(requestId, actorId);
     if (userId) game.socket.emit(SOCKET, { type: "rollCancel", requestId, actorId, to: userId, from: game.user.id });
     // Other decks showing this request stop waiting on that row too.
-    if (userId) try { bridgeRef?.emit("party.rollResult", { requestId, actorId, name: game.actors.get(actorId)?.name ?? "", total: null, error: "The GM decided" }); } catch { /* no deck */ }
+    if (userId) try { bridgeRef?.emit("party.rollResult", { requestId, actorId, name: game.actors.get(actorId)?.name ?? "", total: null, error: "The GM decided", gmDecided: true }); } catch { /* no deck */ }
     return { cancelled: !!userId };
   },
 };

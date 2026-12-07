@@ -60,3 +60,17 @@ test("withCombat: overlapping calls each see their own fight and leave Foundry's
     assert.equal(game.combat, original);
   } finally { globalThis.game = saved; }
 });
+
+test("sceneCombat: two taps at the start of a fight share one new encounter", async () => {
+  const { sceneCombat } = await import("../module/scripts/combatPick.js");
+  const saved = { game: globalThis.game, canvas: globalThis.canvas, Combat: globalThis.Combat };
+  let made = 0;
+  globalThis.game = { combats: { contents: [] } };
+  globalThis.canvas = { scene: { id: "A" } };
+  globalThis.Combat = { create: async () => { made++; await new Promise((r) => setTimeout(r, 5)); return { id: `c${made}` }; } };
+  try {
+    const [a, b] = await Promise.all([sceneCombat({ id: "A" }), sceneCombat({ id: "A" })]);
+    assert.equal(made, 1);
+    assert.equal(a, b);
+  } finally { Object.assign(globalThis, saved); }
+});

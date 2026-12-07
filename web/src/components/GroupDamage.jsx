@@ -46,7 +46,8 @@ function GroupDamageDrawer({ g }) {
   const cancelAsk = (row) => cancelOne(ask.current.id, row.actorId);
   const cancelAll = () => { const { id } = ask.current; for (const r of rowsRef.current) if (r.ask) cancelOne(id, r.actorId); };
   useEffect(() => on("party.rollResult", (r) => {
-    if (!r?.requestId) return;
+    // The GM's own take-back (this deck or another) isn't a save: the GM records the outcome here.
+    if (!r?.requestId || r.gmDecided) return;
     const a = ask.current;
     if (r.requestId === a.id) { setRows((rs) => applyPlayerSave(rs, r, a.dc, a.onSave)); return; }
     // Maybe ours, before party.request has answered: keep it for a moment.
@@ -102,10 +103,15 @@ function GroupDamageDrawer({ g }) {
   /** Pass/Fail by hand. For someone still asked: take their prompt back first, unless their answer just came in. */
   const decide = async (row) => {
     if (row.ask) {
+      const batch = ask.current.id;
       const res = await cancelAsk(row);
       if (!res.ok) promptMayBeOpen(row);
+      if (ask.current.id !== batch) return; // started over meanwhile: this row is gone
       const now = rowsRef.current.find((x) => x.key === row.key);
-      if (now && !now.ask) return; // their roll arrived meanwhile: keep it (tap again to change it)
+      if (now?.save?.byPlayer) return; // their roll arrived meanwhile: keep it (tap again to change it)
+      // Taking it back for a GM decision: the first tap records Pass.
+      set(row.key, (x) => ({ ...toggleOutcome({ ...x, outcome: "failure" }, onSave), ask: false, error: null }));
+      return;
     }
     set(row.key, (x) => ({ ...toggleOutcome(x, onSave), ask: false }));
   };

@@ -3,7 +3,7 @@
 import { getAdapter } from "./systems/index.js";
 import { ActionError, need, sceneOrThrow } from "./errors.js";
 import { partyActors, isPlayerCharacter } from "./state.js";
-import { deckCombat, addCombatants } from "./combatPick.js";
+import { deckCombat, addCombatants, sceneCombat } from "./combatPick.js";
 import { worldTime } from "./time.js";
 import { hasTokenMagic, hasTransitions } from "./integrations.js";
 
@@ -99,8 +99,7 @@ export const TABLE_ACTIONS = {
     const out = { revealed: hidden.length, added: 0, rolled: 0, started: false, names: docs.map((d) => d.name) };
     if (!addToCombat) return out;
     // The fight on this scene (an old one elsewhere is left alone), else a new one.
-    let combat = deckCombat();
-    if (!combat) combat = await Combat.create({ scene: scene.id, active: true });
+    const combat = await sceneCombat(scene);
     out.added = await addCombatants(combat, scene, docs);
     // The party joins too, so round 1 starts in the right order instead of PCs landing above the current turn.
     if (withParty) {

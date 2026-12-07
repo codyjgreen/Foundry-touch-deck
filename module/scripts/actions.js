@@ -6,7 +6,7 @@ import { absUrl, enrich, showJournal, stripHtml, messageOptions, systemRollMode,
 import { ActionError, need, sceneOrThrow, toggle } from "./errors.js";
 import { DAMAGE_ACTIONS, rememberHpChange } from "./damage.js";
 import { MODULE_VERSION } from "./constants.js";
-import { deckCombat, addCombatants } from "./combatPick.js";
+import { deckCombat, addCombatants, sceneCombat } from "./combatPick.js";
 export { addCombatants }; // used to live here
 import { checkExpect, currentContext } from "./expect.js";
 import { SEQUENCE_ACTIONS } from "./sequence.js";
@@ -313,7 +313,7 @@ const CORE_ACTIONS = {
     let combat = deckCombat();
     if (!combat) {
       const scene = sceneOrThrow();
-      combat = await Combat.create({ scene: scene.id, active: true });
+      combat = await sceneCombat(scene);
       await addCombatants(combat, scene, canvas.tokens.controlled.map((t) => t.document));
     }
     if (!combat.active && combat.activate) await combat.activate();
@@ -327,7 +327,7 @@ const CORE_ACTIONS = {
       ? tokenIds.map((id) => canvas.tokens.get(id)?.document).filter(Boolean)
       : canvas.tokens.controlled.map((t) => t.document);
     if (!tokens.length) throw new ActionError("NO_TOKEN", "Select a token first");
-    const combat = deckCombat() ?? await Combat.create({ scene: scene.id, active: true });
+    const combat = await sceneCombat(scene);
     return { id: combat.id, added: await addCombatants(combat, scene, tokens) };
   },
   "combat.remove": async ({ combatantId }) => {
