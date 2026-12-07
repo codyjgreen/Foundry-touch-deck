@@ -62,7 +62,7 @@ On the relay, in your settings folder (see [Installing](Installing.md#where-your
 
 Yes. Each Foundry world has its own pages, keys, moods and hotbar. When you open another world in Foundry, the tablet switches to that world's deck by itself, so you never see keys for another world's macros, music or scenes. The first time you open a world, the deck offers to set itself up for it, or to **start from another world's deck** as a copy. Going back to a world brings its deck back as you left it.
 
-If you used the deck before version 0.14.2, your layout stays with the world you first set it up in. Your other worlds start fresh and can copy it.
+If you used the deck before version 0.15.1, your layout stays with the world you first set it up in. Your other worlds start fresh and can copy it.
 
 ## How do I change the PIN?
 
