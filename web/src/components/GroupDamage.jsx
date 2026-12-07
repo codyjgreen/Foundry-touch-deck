@@ -3,8 +3,7 @@
 import { useEffect, useState } from "preact/hooks";
 import { Dices, Undo2, RotateCcw, ShieldCheck, ShieldX, Check } from "lucide-preact";
 import { state, toast, consumeRollPrefs } from "../store.js";
-import { partyRoll } from "../lib/rollRequest.js";
-import { request } from "../net/socket.js";
+import { request, on } from "../net/socket.js";
 import { Btn, Drawer, Segmented, Img } from "./ui.jsx";
 import {
   groupDamage, lastDamageUndo, ON_SAVE, ON_SAVE_PF2E, OUTCOME_LABEL, passed, rowsFromPrep, rowAmount, toggleOutcome, toggleMultiplier, isImmune, sumRows,
@@ -35,7 +34,8 @@ function GroupDamageDrawer({ g }) {
   const [playerSaves, setPlayerSavesState] = useState(() => localStorage.getItem("ftd.playerSaves") === "1");
   const setPlayerSaves = (v) => { setPlayerSavesState(v); localStorage.setItem("ftd.playerSaves", v ? "1" : "0"); };
   const [askId, setAskId] = useState(null); // the party.request these rows wait on
-  const close = () => { groupDamage.value = null; };
+  // Closing with players still asked: take the prompts back so nobody rolls for damage that was never applied.
+  const close = () => { for (const r of rows) if (r.ask) cancelAsk(r); groupDamage.value = null; };
   const onSave = prep?.save?.onSave ?? save?.onSave ?? "half";
   const hasSave = !!prep?.save;
   const total = Math.abs(src.total);
@@ -52,6 +52,7 @@ function GroupDamageDrawer({ g }) {
   const start = async (roll) => {
     setBusy("roll"); setErr(null);
     try {
+      setAskId(null);
       const p = await prepare({ roll });
       setPrep(p); setRows(rowsFromPrep(p)); setResult(null);
       const ask = (p.rows ?? []).filter((r) => r.ask && r.actorId);
@@ -66,12 +67,18 @@ function GroupDamageDrawer({ g }) {
     } catch (e) { setErr(e.message); }
     setBusy(null);
   };
-  // Players' answers arrive as party roll results.
-  const pr = partyRoll.value;
+  // Players' answers arrive as party roll results. Listen for this request's own answers: the Party tab's
+  // "latest roll" can be replaced by another deck's roll while these players are still rolling.
   useEffect(() => {
-    if (!askId || pr?.requestId !== askId) return;
-    setRows((rs) => pr.results.reduce((acc, x) => (x.waiting ? acc : applyPlayerSave(acc, x, prep?.save?.dc ?? null, onSave)), rs));
-  }, [pr, askId]);
+    if (!askId) return undefined;
+    return on("party.rollResult", (r) => {
+      if (r?.requestId !== askId) return;
+      setRows((rs) => applyPlayerSave(rs, r, prep?.save?.dc ?? null, onSave));
+    });
+  }, [askId, prep]);
+  const waitingOn = rows.filter((r) => r.ask).length;
+  // The GM decides for someone who was asked (rolls here, or sets Pass/Fail): close their prompt in Foundry first.
+  const cancelAsk = (row) => (askId && row.actorId ? request("party.requestCancel", { requestId: askId, actorId: row.actorId }).catch(() => {}) : Promise.resolve());
   // Healing and "no save" go straight to the table; with a known save the GM taps Roll saves.
   useEffect(() => { if (src.heal || !save) start(false); }, []);
 
@@ -79,7 +86,7 @@ function GroupDamageDrawer({ g }) {
     setBusy(row.key);
     try {
       // Rolling here for someone who was asked: close their prompt in Foundry so they don't roll too.
-      if (row.ask && askId && row.actorId) request("party.requestCancel", { requestId: askId, actorId: row.actorId }).catch(() => {});
+      if (row.ask) await cancelAsk(row);
       const p = await prepare({ roll: true, only: row });
       const [fresh] = rowsFromPrep(p);
       if (fresh) setRows((rs) => rs.map((r) => (r.key === row.key ? fresh : r)));
@@ -189,7 +196,7 @@ function GroupDamageDrawer({ g }) {
                         : r.save ? <span class="num text-2xl w-9 text-right" aria-label={`Save ${r.save.total}`}>{r.save.total}</span>
                         : <span class="text-sm text-ink-3 w-9 text-right">—</span>}
                       <button type="button" aria-pressed={pass} aria-label={`${r.name}: ${OUTCOME_LABEL[r.outcome] ?? "no result"}. Tap to change`}
-                        onClick={() => set(r.key, (x) => toggleOutcome(x, onSave))}
+                        onClick={() => { if (r.ask) cancelAsk(r); set(r.key, (x) => ({ ...toggleOutcome(x, onSave), ask: false })); }}
                         class={`press cap text-sm rounded-[3px] px-2 min-h-11 min-w-16 inline-flex items-center justify-center gap-1 border ${pass ? "bg-ok-fill text-white border-transparent" : fail ? "bg-bad-fill text-white border-transparent" : "border-rule-strong text-ink-2"}`}>
                         {pass ? <ShieldCheck size={15} aria-hidden="true" /> : fail ? <ShieldX size={15} aria-hidden="true" /> : null}
                         {OUTCOME_LABEL[r.outcome] ?? "Set"}
@@ -212,10 +219,10 @@ function GroupDamageDrawer({ g }) {
             })}
           </div>
           <div class="flex flex-wrap items-center gap-2 border-t border-rule pt-3">
-            <Btn tone={src.heal ? "emerald" : "red"} size="lg" disabled={!!busy || !rows.length} onClick={apply}>
+            <Btn tone={src.heal ? "emerald" : "red"} size="lg" disabled={!!busy || !rows.length || waitingOn > 0} onClick={apply}>
               <Check size={18} aria-hidden="true" />{src.heal ? "Heal" : "Apply"} all · <span class="num">{sumRows(rows, total)}</span> total
             </Btn>
-            <span class="text-sm text-ink-2">{src.heal ? "" : "Undo stays available after applying. It puts HP back, not concentration or death saves."}</span>
+            <span class="text-sm text-ink-2">{waitingOn ? `Waiting for ${waitingOn} ${waitingOn === 1 ? "player" : "players"} to roll. Tap Pass/Fail or re-roll to decide for them.` : src.heal ? "" : "Undo stays available after applying. It puts HP back, not concentration or death saves."}</span>
           </div>
         </>
       )}

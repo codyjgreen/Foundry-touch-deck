@@ -41,11 +41,25 @@ const now = () => Date.now();
  * performance.now()), which shares no zero with ours, so we keep the smallest (relay time - deck time) seen on
  * this connection as "no delay" and measure each message against it. Pure apart from client.minLag.
  */
-export const lagSample = (t) => (typeof t === "number" && Number.isFinite(t) ? now() - t : Infinity);
+// Our side uses a monotonic clock too, so a wall-clock change on this computer can't age every tap at once.
+// "No delay" is the smallest offset over the deck's last few pings (one every 3 s), not over the whole
+// connection: if either clock jumps (an iPad's paused while asleep), it re-learns within ~30 s, and at once when
+// the deck says it just woke up (ping with resume).
+const mono = () => performance.now();
+const LAG_WINDOW = 10;
+export const lagSample = (t) => (typeof t === "number" && Number.isFinite(t) ? mono() - t : Infinity);
+export function noteLag(client, t, reset = false) {
+  const sample = lagSample(t);
+  if (!Number.isFinite(sample)) return;
+  if (reset || !Array.isArray(client.lags)) client.lags = [];
+  client.lags.push(sample);
+  if (client.lags.length > LAG_WINDOW) client.lags.shift();
+  client.minLag = Math.min(...client.lags);
+}
 export function tapAge(client, msg) {
   if (typeof msg.sentAt !== "number" || !Number.isFinite(msg.sentAt) || typeof msg.ttl !== "number" || !(msg.ttl > 0)) return null;
-  const sample = now() - msg.sentAt;
-  if (!(sample >= client.minLag)) { client.minLag = sample; return 0; }
+  const sample = mono() - msg.sentAt;
+  if (!(sample >= client.minLag)) { noteLag(client, msg.sentAt); return 0; }
   return sample - client.minLag;
 }
 // Resource limits, so one busy or misbehaving screen can't hog the relay mid-session.
@@ -340,7 +354,10 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
       let msg;
       try { msg = JSON.parse(raw); } catch { return; }
       if (!msg || typeof msg !== "object") return;
-      if (msg.kind === "ping") return send(ws, { kind: "pong", id: msg.id });
+      if (msg.kind === "ping") {
+        if (client && typeof msg.t === "number") noteLag(client, msg.t, msg.resume === true);
+        return send(ws, { kind: "pong", id: msg.id });
+      }
 
       if (!role) {
         if (msg.kind !== "auth") return ws.close(4001, "auth required");
@@ -377,7 +394,8 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
           if (!s) { note(`deck refused: signed out or expired session (${ip})`); send(ws, { kind: "auth", ok: false, error: "BAD_SESSION" }); return ws.close(4003, "bad session"); }
           role = "deck";
           clearTimeout(authTimer);
-          client = { id: crypto.randomUUID().slice(0, 8), ws, device: s.device, session: s.id, exp: s.exp, key: typeof msg.info?.key === "string" ? msg.info.key.slice(0, 40) : null, ip, since: now(), name: cleanName(msg.info?.name), view: cleanView(msg.info?.view), minLag: lagSample(msg.t) };
+          client = { id: crypto.randomUUID().slice(0, 8), ws, device: s.device, session: s.id, exp: s.exp, key: typeof msg.info?.key === "string" ? msg.info.key.slice(0, 40) : null, ip, since: now(), name: cleanName(msg.info?.name), view: cleanView(msg.info?.view), minLag: Infinity };
+          noteLag(client, msg.t);
           decksClients.set(client.id, client);
           note(`deck connected: ${client.name ?? s.device ?? "device"} (${decksClients.size} open)`);
           send(ws, { kind: "auth", ok: true, role, protocol: PROTOCOL_VERSION, bridge: bridgeStatus(), deck: deckDoc, pairs: pairList(), clientId: client.id, clients: clientList() });

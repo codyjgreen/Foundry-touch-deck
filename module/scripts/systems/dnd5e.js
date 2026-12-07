@@ -151,7 +151,11 @@ export class Dnd5eAdapter extends BaseAdapter {
       case "ability": return actor.rollAbilityCheck({ ...config, ability: key }, dialog, message);
       case "death": return actor.rollDeathSave(config, dialog, message);
       case "concentration": return actor.rollConcentration(config, dialog, message);
-      case "initiative": return withCombat(game.combats?.get?.(combatId) ?? deckCombat(), async () => {
+      case "initiative": {
+        // A request for a fight that has since ended must not roll into whatever fight is up now.
+        const target = combatId ? game.combats?.get?.(combatId) : deckCombat();
+        if (combatId && !target) throw new ActionError("NO_COMBAT", "That fight has ended.");
+        return withCombat(target, async () => {
         // dnd5e adds and rolls into game.combat; withCombat points that at the deck's fight, not the tracker's.
         const combatantOf = () => game.combat?.combatants?.find?.((c) => (token?.id && c.tokenId === token.id) || (!token && c.actor?.id === actor.id)) ?? null;
         const before = combatantOf();
@@ -160,14 +164,17 @@ export class Dnd5eAdapter extends BaseAdapter {
           throw new ActionError("ALREADY_ROLLED", `${before.name} already has initiative ${before.initiative}. Roll again to replace it.`);
         }
         const advantageMode = mode === "adv" ? 1 : mode === "dis" ? -1 : 0;
+        // v14: messageMode sits beside messageOptions (Combat#rollInitiative); before v14: messageOptions.rollMode.
+        const mo = messageOptions(rollMode);
         await actor.rollInitiative(
-          { createCombatants: true, rerollInitiative: true, initiativeOptions: { advantageMode, messageOptions: messageOptions(rollMode) } },
+          { createCombatants: true, rerollInitiative: true, initiativeOptions: { advantageMode, ...mo, messageOptions: mo.rollMode ? { rollMode: mo.rollMode } : {} } },
           { advantageMode },
         );
         // Foundry hands back the combat, not the roll: report the number the tracker now shows.
         const c = combatantOf();
         return { total: typeof c?.initiative === "number" ? c.initiative : null, formula: null };
-      });
+        });
+      }
       default: throw new Error(`Unknown check kind "${kind}"`);
     }
   }
@@ -195,7 +202,11 @@ export class Dnd5eAdapter extends BaseAdapter {
       default: {
         // Nothing left to spend (a breath weapon waiting for its recharge): dnd5e would quietly do nothing.
         const left = (u) => (u?.max ? Number(u.value ?? (u.max - (u.spent ?? 0))) : Infinity);
-        if (left(item.system.uses) <= 0 || left(activity.uses) <= 0) {
+        // Only the pools this activity actually spends (a free second activity on a charged item still works).
+        // No consumption info (older dnd5e): assume both, as before.
+        const targets = activity.consumption?.targets;
+        const spends = (type) => !Array.isArray(targets) || targets.some((x) => x?.type === type && (type !== "itemUses" || !x.target || x.target === item.id));
+        if ((spends("itemUses") && left(item.system.uses) <= 0) || (spends("activityUses") && left(activity.uses) <= 0)) {
           const recharge = item.system.uses?.recovery?.find?.((r) => r.period === "recharge");
           if (recharge) throw new ActionError("RECHARGING", `${item.name} hasn't recharged (${recharge.formula}–6).`);
           throw new ActionError("NO_USES", `${item.name} has no uses left.`);
@@ -204,6 +215,8 @@ export class Dnd5eAdapter extends BaseAdapter {
         // Skip placing it here: the chat card's "Place template" button still does it in Foundry.
         const area = !!activity.target?.template?.type;
         const r = await activity.use(area ? { create: { measuredTemplate: false } } : {}, dialog, message);
+        // dnd5e returns nothing when the use was refused (couldn't spend what it needs) or cancelled by a module.
+        if (r === false || r == null) throw new ActionError("NOT_USED", `${item.name} wasn't used: Foundry or a module stopped it. Check Foundry.`);
         if (area && r && typeof r === "object") try { r.ftdAreaSkipped = true; } catch { /* frozen */ }
         return r;
       }

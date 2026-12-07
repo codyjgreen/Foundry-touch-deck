@@ -25,3 +25,38 @@ test("on the scene: linked beats unlinked; active, then started, then newest", (
   assert.equal(pickCombat([c("a", "s"), c("z", "s")], "s").id, "z");
   assert.equal(pickCombat(list, null), null);
 });
+
+test("deckCombat: a new scene with no fight has no combat (never the old fight on the players' scene)", async () => {
+  const { deckCombat } = await import("../module/scripts/combatPick.js");
+  const old = { id: "krak", scene: { id: "B" }, active: true, started: true, combatants: [] };
+  const saved = { game: globalThis.game, canvas: globalThis.canvas };
+  globalThis.game = { combats: { contents: [old] }, scenes: { active: { id: "B" } } };
+  globalThis.canvas = { scene: { id: "A" } };
+  try {
+    assert.equal(deckCombat(), null, "viewing A");
+    globalThis.canvas = { scene: null };
+    assert.equal(deckCombat(), old, "no viewed scene: the active scene's fight");
+  } finally { globalThis.game = saved.game; globalThis.canvas = saved.canvas; }
+});
+
+test("withCombat: overlapping calls each see their own fight and leave Foundry's getter alone", async () => {
+  const { withCombat } = await import("../module/scripts/combatPick.js");
+  const saved = globalThis.game;
+  const original = { id: "tracker" };
+  const g = {};
+  Object.defineProperty(g, "combat", { value: original, writable: true, configurable: true });
+  globalThis.game = g;
+  try {
+    const A = { id: "A" }, B = { id: "B" };
+    let release;
+    const gate = new Promise((r) => { release = r; });
+    const seen = [];
+    const pa = withCombat(A, async () => { seen.push(game.combat.id); await gate; seen.push(game.combat.id); });
+    const pb = withCombat(B, async () => { seen.push(game.combat.id); });
+    await new Promise((r) => setTimeout(r, 10));
+    release();
+    await Promise.all([pa, pb]);
+    assert.deepEqual(seen, ["A", "A", "B"]);
+    assert.equal(game.combat, original);
+  } finally { globalThis.game = saved; }
+});

@@ -61,9 +61,19 @@ function startHeartbeat(sock) {
       try { sock.close(4000, "stalled"); } catch { /* gone */ }
       return;
     }
-    try { sock.send(JSON.stringify({ v: 1, kind: "ping", id: 0 })); } catch { /* closing */ }
+    try { sock.send(JSON.stringify({ v: 1, kind: "ping", id: 0, t: performance.now() })); } catch { /* closing */ }
   }, PING_EVERY);
 }
+
+// Back from the background (an iPad screen waking): timers may not have run while hidden, so the last answer
+// looks old. Give the link a fresh deadline and ping straight away, telling the relay to re-learn the clock
+// offset (a sleeping iPad's clock may have paused) before any tap is measured against it.
+function wakeProbe() {
+  if (!ws || ws.readyState !== 1) return;
+  lastPong = performance.now();
+  try { ws.send(JSON.stringify({ v: 1, kind: "ping", id: 0, t: performance.now(), resume: true })); } catch { /* closing */ }
+}
+if (typeof window !== "undefined") window.addEventListener("pageshow", wakeProbe);
 
 export function connect(onStatus) {
   if (onStatus) statusCb = onStatus;
@@ -144,5 +154,6 @@ function rawRequest(action, params = {}, { timeout = timeoutFor(action) } = {}) 
 
 // iPad Safari suspends sockets when the screen sleeps; reconnect immediately on wake.
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && (!ws || ws.readyState > 1)) { backoff = 500; connect(); }
+  if (document.visibilityState !== "visible") return;
+  if (!ws || ws.readyState > 1) { backoff = 500; connect(); } else wakeProbe();
 });

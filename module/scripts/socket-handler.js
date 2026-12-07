@@ -3,6 +3,7 @@ import { MODULE_ID, PROTOCOL_VERSION, log, warn, MODULE_VERSION } from "./consta
 import { dispatch } from "./actions.js";
 import { setting } from "./settings.js";
 import { stats } from "./state.js";
+import { noteBridgeStatus, bridgeReplaced } from "./driver.js";
 
 export class Bridge {
   ws = null;
@@ -29,6 +30,7 @@ export class Bridge {
   setStatus(s) {
     this.status = s;
     Hooks.callAll(`${MODULE_ID}.status`, s);
+    noteBridgeStatus(s); // a paired browser that can't get online gives way to another GM's (driver.js)
   }
 
   connect() {
@@ -99,6 +101,7 @@ export class Bridge {
       if (msg.kind === "evt" && msg.topic === "bridge.replaced") {
         warn("Another GM browser took over the Touch Deck bridge.");
         this.stopped = true;
+        bridgeReplaced(); // re-elect: if this browser should still drive, it reconnects then
       }
     };
 

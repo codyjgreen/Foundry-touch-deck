@@ -1349,6 +1349,13 @@ test("Use on an ability waiting for its recharge says so (and offers the roll) i
   item.system.uses = { max: 1, value: 0, spent: 1, recovery: [{ period: "recharge", formula: "5" }] };
   try {
     await assert.rejects(call("roll.attack", { tokenId: "tok1", attackId: "w1:a1", part: "use" }), (e) => e.code === "RECHARGING" && /recharged \(5–6\)/.test(e.message));
+    // An activity that doesn't spend the item's uses isn't blocked by them.
+    const act = item.system.activities.get("a1");
+    const had = { c: act.consumption, use: act.use };
+    act.consumption = { targets: [] };
+    act.use = async () => ({ message: { id: "m" } });
+    try { assert.equal((await call("roll.attack", { tokenId: "tok1", attackId: "w1:a1", part: "use" })).ok, true); }
+    finally { act.consumption = had.c; act.use = had.use; }
   } finally { item.system.uses = was; }
 });
 

@@ -303,9 +303,26 @@ test("once a GM screen is set, only it can delete effects, place monsters or res
 test("a tap that spent longer on the network than the deck waits for it is dropped, not done late", async () => {
   const { tapAge } = await import("../src/hub.js");
   const client = { minLag: Infinity };
-  const base = Date.now() - 50_000; // the deck's clock has its own zero
+  const base = performance.now() - 50_000; // the deck's clock has its own zero
   assert.equal(tapAge(client, { sentAt: base, ttl: 10_000 }), 0, "first message sets 'no delay'");
   assert.equal(tapAge(client, { action: "x" }), null, "old decks without stamps are never dropped");
   const late = tapAge(client, { sentAt: base + 1000 - 12_000, ttl: 10_000 }); // sent 12 s before it should have arrived
   assert.ok(late > 9_500, `late by ${late} ms`);
+});
+
+test("the 'no delay' baseline re-learns after a clock jump instead of aging every later tap", async () => {
+  const { tapAge, noteLag } = await import("../src/hub.js");
+  const client = { minLag: Infinity };
+  const deck = () => performance.now() - 50_000; // the deck's monotonic clock
+  noteLag(client, deck());
+  assert.ok(tapAge(client, { sentAt: deck(), ttl: 10_000 }) < 500);
+  // The deck's clock stood still for 20 s (iPad asleep): its stamps now look 20 s old.
+  const slept = () => deck() - 20_000;
+  assert.ok(tapAge(client, { sentAt: slept(), ttl: 10_000 }) > 19_000, "before the deck says it woke up");
+  noteLag(client, slept(), true); // the wake-up ping
+  assert.ok(tapAge(client, { sentAt: slept(), ttl: 10_000 }) < 500, "fresh taps pass again");
+  // Without a wake-up ping, ten ordinary pings (~30 s) re-learn it too.
+  const later = () => deck() - 40_000;
+  for (let i = 0; i < 10; i++) noteLag(client, later());
+  assert.ok(tapAge(client, { sentAt: later(), ttl: 10_000 }) < 500);
 });

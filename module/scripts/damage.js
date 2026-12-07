@@ -159,7 +159,11 @@ export const DAMAGE_ACTIONS = {
         estimate: { full: estimate(r, 1), half: estimate(r, 0.5), double: estimate(r, 2) },
       };
       // The players roll their characters' saves themselves (the deck asks them): leave those rows open.
-      const playerHasIt = pc && game.users.some((u) => !u.isGM && u.active && r.actor.testUserPermission?.(u, "OWNER"));
+      // Only the world's own character sheet (a linked token, not an unlinked copy whose saves may differ), and only
+      // where the deck's pass/fail maths is the whole story (dnd5e; PF2e's degrees of success are rolled here).
+      const linked = !r.actor.isToken && (r.token?.document?.actorLink ?? true);
+      const playerHasIt = pc && linked && game.system?.id === "dnd5e"
+        && game.users.some((u) => !u.isGM && u.active && r.actor.testUserPermission?.(u, "OWNER"));
       if (sv && roll && playerSaves && playerHasIt) { row.ask = true; return row; }
       if (sv && roll) {
         const rm = pc || ["blind", "self"].includes(rollMode) ? rollMode : "gm";

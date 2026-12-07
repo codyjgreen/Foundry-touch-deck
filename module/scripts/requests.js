@@ -166,6 +166,8 @@ export const REQUEST_ACTIONS = {
     need(requestId, "requestId"); need(actorId, "actorId");
     const userId = forget(requestId, actorId);
     if (userId) game.socket.emit(SOCKET, { type: "rollCancel", requestId, actorId, to: userId, from: game.user.id });
+    // Other decks showing this request stop waiting on that row too.
+    if (userId) try { bridgeRef?.emit("party.rollResult", { requestId, actorId, name: game.actors.get(actorId)?.name ?? "", total: null, error: "The GM decided" }); } catch { /* no deck */ }
     return { cancelled: !!userId };
   },
 };
