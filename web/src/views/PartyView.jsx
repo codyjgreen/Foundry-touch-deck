@@ -531,9 +531,9 @@ function GroupRoll() {
                     {pass != null && <span class={`cap text-sm rounded-[3px] px-1.5 ${pass ? "bg-ok-fill text-white" : "bg-leaf-3 text-ink-2"}`}>{pass ? "Pass" : "Fail"}</span>}
                     <span class="num text-2xl w-10 text-right">{r.total}</span>
                   </> : r.down ? <span class="text-sm text-ink-2">Down: can't roll</span>
-                    : r.waiting ? <span class="flex items-center gap-2 min-w-0"><span class="text-sm text-ink-2 truncate">Waiting for {r.player ?? "the player"}…</span><Btn size="sm" onClick={() => rollFor(r)}>Roll for them</Btn></span>
-                    : r.offline ? <span class="flex items-center gap-2"><span class="text-sm text-ink-2"><span class="sm:hidden">Offline</span><span class="max-sm:hidden">No player online</span></span><Btn size="sm" onClick={() => rollFor(r)}>Roll for them</Btn></span>
-                    : r.declined ? <span class="flex items-center gap-2"><span class="text-sm text-ink-2">Not rolled</span><Btn size="sm" onClick={() => rollFor(r)}>Roll for them</Btn></span>
+                    : r.waiting ? <span class="flex items-center gap-2 shrink-0"><span class="text-sm text-ink-2"><span class="sm:hidden">Waiting…</span><span class="max-sm:hidden truncate inline-block max-w-48 align-bottom">Waiting for {r.player ?? "the player"}…</span></span><Btn size="sm" class="whitespace-nowrap" onClick={() => rollFor(r)}>Roll for them</Btn></span>
+                    : r.offline ? <span class="flex items-center gap-2 shrink-0"><span class="text-sm text-ink-2"><span class="sm:hidden">Offline</span><span class="max-sm:hidden">No player online</span></span><Btn size="sm" class="whitespace-nowrap" onClick={() => rollFor(r)}>Roll for them</Btn></span>
+                    : r.declined ? <span class="flex items-center gap-2 shrink-0"><span class="text-sm text-ink-2">Not rolled</span><Btn size="sm" class="whitespace-nowrap" onClick={() => rollFor(r)}>Roll for them</Btn></span>
                     : <span class="text-sm text-bad truncate max-w-48">{r.error ?? "?"}</span>}
                 </div>
               );
