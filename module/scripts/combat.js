@@ -1,9 +1,12 @@
 // Combat helpers: concentration checks after damage, delaying a turn, reactions, legendary actions, lair reminders.
+import { deckCombat } from "./combatPick.js";
+import { isPlayerCharacter } from "./state.js";
 import { getAdapter } from "./systems/index.js";
 import { ActionError, need } from "./errors.js";
+import { isDriver } from "./driver.js";
 import { MODULE_ID } from "./constants.js";
 
-const combatOrThrow = () => game.combat ?? (() => { throw new ActionError("NO_COMBAT", "No active combat"); })();
+const combatOrThrow = () => deckCombat() ?? (() => { throw new ActionError("NO_COMBAT", "No combat on this scene"); })();
 function combatantOrThrow(combat, id) {
   const c = combat.combatants.get(need(id, "combatantId"));
   if (!c) throw new ActionError("NOT_FOUND", "Combatant not found");
@@ -55,18 +58,34 @@ export function bossInfo(actor) {
   return leg || res || lair ? { leg, res, lair } : null;
 }
 
+// Concentration cards are shown on every deck: when one deck settles a check, the others hear about it.
+let bridgeRef = null;
+const emit = (event, data) => { try { bridgeRef?.emit(event, data); } catch { /* deck not connected */ } };
+
 export const COMBAT_ACTIONS = {
   /** Roll a concentration save at a DC (dnd5e rollConcentration with a target). */
-  "concentration.roll": async ({ tokenId, actorId, dc, mode, rollMode }) => {
+  "concentration.roll": async ({ tokenId, actorId, dc, mode, rollMode, at }) => {
     const { actor } = actorFrom({ tokenId, actorId });
     const target = Number(dc);
     if (!Number.isFinite(target) || target < 1 || target > 40) throw new ActionError("BAD_PARAMS", "DC must be a number");
+    // A card left on another deck must not roll a second save for concentration that already ended.
+    if (!isConcentrating(actor)) {
+      emit("concentration.done", { actorId: actor.id, at: at ?? null });
+      throw new ActionError("NOT_CONCENTRATING", `${actor.name} isn't concentrating any more.`);
+    }
     if (typeof actor.rollConcentration !== "function") throw new ActionError("NOT_SUPPORTED", "Concentration checks aren't supported for this game system");
     const res = await actor.rollConcentration({ target, ...(mode === "adv" ? { advantage: true } : mode === "dis" ? { disadvantage: true } : {}) }, { configure: false }, { rollMode: rollMode ?? "gm", create: true });
     const roll = Array.isArray(res) ? res[0] : res?.rolls?.[0] ?? res;
     if (!roll || typeof roll.total !== "number") throw new ActionError("CANCELLED", "The check was cancelled");
     const success = typeof roll.isSuccess === "boolean" ? roll.isSuccess : roll.total >= target;
-    return { name: actor.name, total: roll.total, dc: target, outcome: success ? "success" : "failure", still: isConcentrating(actor) };
+    const out = { name: actor.name, total: roll.total, dc: target, outcome: success ? "success" : "failure", still: isConcentrating(actor) };
+    emit("concentration.result", { actorId: actor.id, at: at ?? null, result: out });
+    return out;
+  },
+  /** "Keep" / dismiss a concentration card: closes it on every deck. */
+  "concentration.dismiss": async ({ actorId, at }) => {
+    emit("concentration.done", { actorId: need(actorId, "actorId"), at: at ?? null });
+    return { ok: true };
   },
   /** Drop concentration (after a failed check). */
   "concentration.end": async ({ tokenId, actorId }) => {
@@ -74,6 +93,7 @@ export const COMBAT_ACTIONS = {
     if (typeof actor.endConcentration === "function") await actor.endConcentration();
     else if (typeof actor.toggleStatusEffect === "function") await actor.toggleStatusEffect("concentrating", { active: false });
     else throw new ActionError("NOT_SUPPORTED", "Can't end concentration in this game system");
+    emit("concentration.done", { actorId: actor.id, at: null });
     return { name: actor.name, still: isConcentrating(actor) };
   },
 
@@ -127,13 +147,20 @@ export const COMBAT_ACTIONS = {
  * legendary actions refreshed when a creature's turn starts, and a lair-action reminder at its initiative.
  */
 export function registerCombatHooks(bridge) {
+  bridgeRef = bridge;
+  // Concentration ended anywhere (the sheet, a spell running out, the deck): every deck drops its cards for it.
+  Hooks.on("deleteActiveEffect", (effect) => {
+    if (!effect.statuses?.has?.("concentrating")) return;
+    const actor = effect.parent;
+    if (actor?.documentName === "Actor" && !isConcentrating(actor)) emit("concentration.done", { actorId: actor.id, at: null });
+  });
   // Last known HP + temp per actor (token actors by uuid), so damage applied by a player's client is seen too:
   // preUpdateActor only runs on the client that makes the change.
   const pools = new Map();
   const keyOf = (actor) => actor.uuid ?? actor.id;
   const seed = () => {
     for (const t of canvas?.tokens?.placeables ?? []) if (t.actor) { const p = hpPool(t.actor); if (p != null) pools.set(keyOf(t.actor), p); }
-    for (const c of game.combat?.combatants ?? []) if (c.actor) { const p = hpPool(c.actor); if (p != null) pools.set(keyOf(c.actor), p); }
+    for (const c of deckCombat()?.combatants ?? []) if (c.actor) { const p = hpPool(c.actor); if (p != null) pools.set(keyOf(c.actor), p); }
   };
   Hooks.on("canvasReady", seed);
   Hooks.on("ready", seed);
@@ -149,6 +176,13 @@ export function registerCombatHooks(bridge) {
     if (after != null) pools.set(keyOf(actor), after);
     if (bridge.status !== "online" || before == null || after == null) return;
     const damage = before - after;
+    // A monster at 0 HP: offer "Mark defeated" (not automatic: some come back, regenerate or have a second form).
+    if (damage > 0 && after <= 0 && before > 0 && isDriver() && !isPlayerCharacter(actor)) {
+      const cb = deckCombat()?.combatants.find((c) => c.actor === actor || (c.actor?.uuid && c.actor.uuid === actor.uuid));
+      if (cb && !cb.isDefeated) {
+        bridge.emit("notify", { text: `${cb.name} is at 0 HP`, kind: "info", action: { label: "Mark defeated", action: "combat.defeated", params: { combatantId: cb.id, defeated: true } } });
+      }
+    }
     if (!(damage > 0) || !isConcentrating(actor)) return;
     const token = actor.token?.object ?? canvas.tokens?.placeables.find((t) => t.actor?.id === actor.id) ?? null;
     bridge.emit("concentration", {
@@ -158,7 +192,7 @@ export function registerCombatHooks(bridge) {
   });
 
   Hooks.on("combatTurnChange", async (combat, prior, current) => {
-    if (!game.user?.isGM || game.users.activeGM?.id !== game.user.id) return;
+    if (!isDriver()) return;
     const cb = combat.combatant;
     if (!cb) return;
     // Reactions and the "delayed" mark reset when the creature's own turn comes round.

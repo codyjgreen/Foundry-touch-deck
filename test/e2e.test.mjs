@@ -91,7 +91,7 @@ test("state.get returns a complete snapshot", async () => {
   assert.deepEqual(t.hp, { value: 21, max: 21, temp: 0, path: "system.attributes.hp" });
   assert.equal(t.ac, 17);
   assert.equal(t.subtitle, "CR 1 · Humanoid");
-  assert.deepEqual(t.conditions, [{ id: "prone", label: "Prone" }, { id: "bloodied", label: "Bloodied" }], "status names fall back to Title Case");
+  assert.deepEqual(t.conditions, [{ id: "prone", label: "Prone" }, { id: "bloodied", label: "Bloodied" }], "named by the effect that applies it");
   assert.equal(t.checks.skills.find((k) => k.key === "ste").mod, 6);
   assert.ok(t.img.startsWith("https://foundry.example.com/"), "asset paths are absolute");
   assert.equal(s.capabilities.matt, true);
@@ -694,7 +694,7 @@ test("setup.inspect: counts, scenes (viewed first), party check names, no weathe
   assert.deepEqual(r.system, { id: "dnd5e", version: "6.1.2", title: "dnd5e" });
   assert.equal(r.capabilities.matt, true);
   assert.deepEqual(r.combat, { active: true, started: true, combatants: globalThis.game.combat.combatants.size }, "earlier tests add and remove combatants");
-  assert.deepEqual(r.counts, { playlists: 2, playlistsWithTracks: 2, macros: 1, hotbar: 1, tables: 1, party: 1, journals: 1 }, "the hotbar slot pointing at a deleted macro doesn't count");
+  assert.deepEqual(r.counts, { playlists: 2, playlistsWithTracks: 2, scenes: 2, macros: 1, hotbar: 1, tables: 1, party: 1, journals: 1 }, "the hotbar slot pointing at a deleted macro doesn't count");
   assert.deepEqual(r.scenes, [
     { id: "scene1", name: "Goblin Cave", active: true, viewed: true, doors: 2, lights: 4, notes: 1, sounds: 1, tiles: 1 },
     { id: "scene2", name: "Tavern", active: false, viewed: false, doors: 0, lights: 0, notes: 0, sounds: 0, tiles: 0 },
@@ -789,6 +789,19 @@ test("damage.prepare: saves rolled for everyone, NPC saves GM-only, estimates af
     assert.equal(calls[0].message.rollMode, "blind", "a blind band hides NPC saves from players too");
     const noRoll = await call("damage.prepare", { tokenIds: ["tok1"], amount: 6, save: { key: "dex", dc: 15 }, roll: false });
     assert.equal(noRoll.rows[0].save, null);
+    calls.length = 0;
+    const ask = await call("damage.prepare", { tokenIds: ["tok1"], uuids: ["Actor.pc1"], amount: 6, save: { key: "dex", dc: 15 }, playerSaves: true });
+    const [g2, s2] = ask.rows;
+    assert.equal(g2.ask, undefined, "monsters are still rolled by the deck");
+    assert.equal(g2.save.total, 9);
+    assert.deepEqual([s2.ask, s2.actorId, s2.save], [true, "pc1", null], "an online player rolls their own");
+    assert.deepEqual(calls.map((c) => c.who), ["gob"]);
+    game.users.get("u1").active = false;
+    try {
+      const off = await call("damage.prepare", { uuids: ["Actor.pc1"], amount: 6, save: { key: "dex", dc: 15 }, playerSaves: true });
+      assert.equal(off.rows[0].ask, undefined, "player offline: the deck rolls for them");
+      assert.equal(off.rows[0].save.outcome, "success");
+    } finally { game.users.get("u1").active = true; }
     const heal = await call("damage.prepare", { tokenIds: ["tok1"], amount: 6, heal: true, save: { key: "dex" } });
     assert.equal(heal.save, null, "healing never asks for a save");
     await assert.rejects(call("damage.prepare", { tokenIds: ["tok1"], amount: 0 }), /Nothing to apply/);
@@ -902,8 +915,16 @@ test("encounter.reveal: unhides the hidden NPCs, adds them to combat and starts;
   try {
     const r = await call("encounter.reveal", {});
     assert.equal(doc.hidden, false);
-    assert.deepEqual(r, { revealed: 1, added: 0, rolled: 0, started: true, names: ["Goblin Boss"] }, "already in combat with initiative: not added or rolled again");
+    const { party, ...rest } = r;
+    // Two combatants still have no initiative (a PC and Skum): round 1 waits for them instead of starting mid-order.
+    assert.deepEqual(rest, { revealed: 1, added: 0, rolled: 0, started: false, waiting: ["Unowned PC", "Skum"], names: ["Goblin Boss"] }, "already in combat with initiative: not added or rolled again");
+    assert.equal(fake.combat.started, false);
     await assert.rejects(call("encounter.reveal", {}), /No hidden tokens/);
+    // Once everyone has a number, Reveal & fight starts the fight.
+    const unrolled = fake.combat.combatants.filter((c) => c.initiative == null);
+    for (const c of unrolled) c.initiative = 5;
+    doc.hidden = true;
+    try { assert.equal((await call("encounter.reveal", {})).started, true); } finally { for (const c of unrolled) c.initiative = null; }
   } finally { doc.hidden = false; fake.combat.started = was.started; delete fake.combat.startCombat; }
 });
 
@@ -1042,6 +1063,8 @@ test("concentration: losing HP while concentrating prompts the deck with the DC;
     gob.endConcentration = async () => { gob.statuses.delete("concentrating"); };
     assert.deepEqual(await call("concentration.end", { tokenId: "tok1" }), { name: "Goblin Boss", still: false });
     await assert.rejects(call("concentration.roll", { tokenId: "tok1", dc: "x" }), /DC must be a number/);
+    // A card still showing on another deck can't roll a second save once concentration has ended.
+    await assert.rejects(call("concentration.roll", { tokenId: "tok1", dc: 10 }), /isn't concentrating any more/);
   } finally {
     gob.statuses.delete("concentrating"); delete gob.concentration; delete gob.rollConcentration; delete gob.endConcentration;
     gob.system.attributes.hp.value = 21;
@@ -1318,4 +1341,29 @@ test("party.request asks each online owner to roll, and only that player's answe
   // Answered once: a repeat is ignored.
   deliver({ type: "rollResult", requestId: r.requestId, actorId: "pc1", userId: "u1", to: game.user.id, total: 20 });
   await assert.rejects(waitFor((m) => m.kind === "evt" && m.topic === "party.rollResult", 200));
+});
+
+test("Use on an ability waiting for its recharge says so (and offers the roll) instead of doing nothing", async () => {
+  const item = fake.tokenActor.items.get("w1");
+  const was = item.system.uses;
+  item.system.uses = { max: 1, value: 0, spent: 1, recovery: [{ period: "recharge", formula: "5" }] };
+  try {
+    await assert.rejects(call("roll.attack", { tokenId: "tok1", attackId: "w1:a1", part: "use" }), (e) => e.code === "RECHARGING" && /recharged \(5–6\)/.test(e.message));
+    // An activity that doesn't spend the item's uses isn't blocked by them.
+    const act = item.system.activities.get("a1");
+    const had = { c: act.consumption, use: act.use };
+    act.consumption = { targets: [] };
+    act.use = async () => ({ message: { id: "m" } });
+    try { assert.equal((await call("roll.attack", { tokenId: "tok1", attackId: "w1:a1", part: "use" })).ok, true); }
+    finally { act.consumption = had.c; act.use = had.use; }
+  } finally { item.system.uses = was; }
+});
+
+test("sense markers like vision-5e's 'magical' are not shown as conditions", async () => {
+  fake.tokenActor.statuses.add("magical");
+  try {
+    const s = await call("state.get");
+    const t = s.selected.find((x) => x.tokenId === "tok1") ?? s.selected[0];
+    assert.ok(!t.conditions.some((c) => c.id === "magical"));
+  } finally { fake.tokenActor.statuses.delete("magical"); }
 });

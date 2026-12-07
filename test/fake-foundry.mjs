@@ -94,7 +94,8 @@ export function install() {
     Hooks.callAll(on ? "createActiveEffect" : "deleteActiveEffect", { parent: tokenActor, statuses: new Set([id]) }, {});
     return on;
   };
-  tokenActor.appliedEffects = [];
+  // dnd5e marks Bloodied with a real effect; a status with neither an effect nor a status entry is only a sense marker.
+  tokenActor.appliedEffects = [{ id: "bloodiedfx", name: "Bloodied", statuses: new Set(["bloodied"]), disabled: false }];
 
   // A second, hidden scene: viewing it draws a "new canvas" a moment later (canvasReady), like Foundry.
   const scene2 = new Doc("Scene", { id: "scene2", name: "Tavern", navigation: false, active: false, environment: { darknessLevel: 0 } });
@@ -336,7 +337,7 @@ export function install() {
     { id: "c5", name: "Skum", initiative: null, actor: { id: "skum", type: "npc", hasPlayerOwner: false } },
   ];
   const combat = {
-    id: "cmb1", round: 2, turn: 0, started: true, turns: combatants, combatants: new Collection([...combatants, ...waiting]),
+    id: "cmb1", round: 2, turn: 0, started: true, active: true, scene, turns: combatants, combatants: new Collection([...combatants, ...waiting]),
     rolledIds: null,
     async rollInitiative(ids) { this.rolledIds = ids; },
     get combatant() { return this.turns[this.turn]; },
@@ -407,6 +408,7 @@ export function install() {
     },
     scenes: new Collection([scene, scene2]),
     combat,
+    get combats() { return new Collection(this.combat ? [this.combat] : []); },
     macros: new Collection([macro]),
     messages,
     playlists: Object.defineProperty(new Collection([playlist, tavern]), "playing", { get() { return this.filter((p) => p.playing); } }),

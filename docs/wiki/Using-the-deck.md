@@ -81,7 +81,7 @@ Every roll made in Foundry, newest first.
 
 - Each roll shows who rolled, what for, the total and formula, crits, damage types, and Blind or whisper badges.
 - Damage and healing rolls get **−N**, **½**, **×2** and heal buttons. They apply to your targets (or the selected token), and each has **Undo**.
-- **Saves…** rolls every target's save at once, using the spell's DC when Foundry knows it. A table shows pass or fail for each creature and the HP each will lose after resistances. Adjust any row with ½, ×2 or a typed amount, then tap **Apply all**. **Undo** is there too.
+- **Saves…** rolls every target's save at once, using the spell's DC when Foundry knows it. A table shows pass or fail for each creature and the HP each will lose after resistances. Adjust any row with ½, ×2 or a typed amount, then tap **Apply all**. **Undo** is there too. Tick **Players roll their own saves** (D&D 5e) to ask each online player in Foundry instead. The deck still rolls for monsters and anyone offline, and **Apply all** waits until everyone has answered. Tap **Pass/Fail** or re-roll on a row to decide for that player and close their prompt.
 - **Dice tray:** build a roll by tapping dice. Adv./Disadv. from the header applies to a single d20.
 - A one-line strip under the header always shows the latest roll, and the tab shows an unread badge.
 
@@ -131,7 +131,7 @@ Give each screen a name, such as "GM iPad", "Laptop" or "Player TV", so you can 
 
 Two tabs in one browser start with the same name, but each tab keeps its own name once you rename it.
 
-If the Wi-Fi drops for a moment, taps that change the game and never reached Foundry are held for up to 30 seconds and sent when Foundry is back. A tap that was sent but lost its answer is never resent: the deck asks you to check Foundry instead, so a hit can't land twice.
+If the Wi-Fi drops for a moment, taps that change the game and never reached Foundry are held for up to 90 seconds and sent when Foundry is back. A tap that was sent but lost its answer is never resent: the deck asks you to check Foundry instead, so a hit can't land twice.
 
 ## Help and keyboard shortcuts
 

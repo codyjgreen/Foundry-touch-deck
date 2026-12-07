@@ -105,3 +105,17 @@ export function hpAfter([value, max, temp = 0], amount, heal = false) {
   if (heal) return Math.min(max, value + amount);
   return Math.max(0, value - Math.max(0, amount - (temp ?? 0)));
 }
+
+/**
+ * A player's own save came back (Party roll request, "party.rollResult"): fill in that character's row. Pure.
+ * res: { actorId, total?, declined?, offline?, error? }. With a DC the row passes or fails by itself; without
+ * one it shows the total and the GM sets Pass/Fail. Declined / left: the row stops waiting (GM can roll it).
+ */
+export function applyPlayerSave(rows, res, dc, onSave = "half") {
+  return rows.map((r) => {
+    if (!r.ask || r.actorId !== res.actorId) return r;
+    if (typeof res.total !== "number") return { ...r, ask: false, error: res.offline ? "Player left: roll it here" : res.declined ? "Player didn't roll: roll it here" : res.error ?? "No answer" };
+    const outcome = dc == null ? null : res.total >= dc ? "success" : "failure";
+    return { ...r, ask: false, error: null, save: { total: res.total, outcome, byPlayer: true }, outcome, multiplier: multiplierFor(outcome, onSave), override: null };
+  });
+}

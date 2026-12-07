@@ -3,7 +3,7 @@
 // "damage" or "next turn" firing minutes later would be worse than losing it. Pure: no store import.
 
 export const QUEUE_MAX = 20;
-export const QUEUE_TTL_MS = 30_000;
+export const QUEUE_TTL_MS = 90_000; // longer than a GM reload on a big world (QA: 35–77 s)
 /** Errors that mean "never reached Foundry" (safe to hold and send later) rather than "Foundry said no". */
 export const OFFLINE_CODES = new Set(["DISCONNECTED", "BRIDGE_OFFLINE"]);
 /** Sent, but the connection dropped before the answer: it may have happened, so never resend these automatically. */

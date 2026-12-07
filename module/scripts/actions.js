@@ -1,11 +1,13 @@
 // Action registry: deck request `action` -> handler(params, ctx). Only these actions exist;
 // there is intentionally no "eval arbitrary code" action — use Macros for custom logic.
-import { build, ALL_KEYS, stats, partyActors, isPlayerCharacter, partySource } from "./state.js";
+import { build, ALL_KEYS, stats, partyActors, isPlayerCharacter, partySource, isDown } from "./state.js";
 import { getAdapter } from "./systems/index.js";
-import { absUrl, enrich, showJournal, stripHtml, messageOptions, systemRollMode, userSpeaker, hiddenAwareMode } from "./compat.js";
+import { absUrl, enrich, showJournal, stripHtml, messageOptions, systemRollMode, userSpeaker, hiddenAwareMode, normalizeMode } from "./compat.js";
 import { ActionError, need, sceneOrThrow, toggle } from "./errors.js";
 import { DAMAGE_ACTIONS, rememberHpChange } from "./damage.js";
 import { MODULE_VERSION } from "./constants.js";
+import { deckCombat, addCombatants, sceneCombat } from "./combatPick.js";
+export { addCombatants }; // used to live here
 import { checkExpect, currentContext } from "./expect.js";
 import { SEQUENCE_ACTIONS } from "./sequence.js";
 import { SETUP_ACTIONS } from "./setup.js";
@@ -15,7 +17,7 @@ import { TIMER_ACTIONS } from "./timers.js";
 import { RECAP_ACTIONS } from "./recap.js";
 import { ENCOUNTER_ACTIONS } from "./encounter.js";
 import { WATCH_ACTIONS } from "./watch.js";
-import { REQUEST_ACTIONS } from "./requests.js";
+import { REQUEST_ACTIONS, announcePartyRoll } from "./requests.js";
 import { LOOT_ACTIONS } from "./loot.js";
 import { EXTRA_ACTIONS } from "./extras.js";
 import { SKETCH_ACTIONS } from "./sketch.js";
@@ -66,20 +68,11 @@ function actorFrom(params) {
   return { actor: token.actor, token };
 }
 
-const combatOrThrow = () => game.combat ?? (() => { throw new ActionError("NO_COMBAT", "No active combat"); })();
+const combatOrThrow = () => deckCombat() ?? (() => { throw new ActionError("NO_COMBAT", "No combat on this scene"); })();
 function combatantOrThrow(combat, id) {
   const c = combat.combatants.get(need(id, "combatantId"));
   if (!c) throw new ActionError("NOT_FOUND", "Combatant not found");
   return c;
-}
-/** Add token documents to a combat, skipping ones already in it. Returns how many were added. */
-export async function addCombatants(combat, scene, tokens) {
-  const existing = new Set(combat.combatants.map((c) => c.tokenId));
-  const fresh = tokens.filter((t) => !existing.has(t.id));
-  if (!fresh.length) return 0;
-  if (TokenDocument.createCombatants) await TokenDocument.createCombatants(fresh, { combat });
-  else await combat.createEmbeddedDocuments("Combatant", fresh.map((t) => ({ tokenId: t.id, sceneId: scene.id, actorId: t.actorId })));
-  return fresh.length;
 }
 function setTargets(ids, mode) {
   if (canvas.tokens.setTargets) return canvas.tokens.setTargets(ids, { mode });
@@ -115,7 +108,8 @@ const CORE_ACTIONS = {
   "token.control": ({ tokenId, pan }) => {
     const t = canvas.tokens.get(need(tokenId, "tokenId"));
     if (!t) throw new ActionError("NOT_FOUND", "Token not on the viewed scene");
-    t.control({ releaseOthers: true });
+    // Foundry refuses while it waits for something on the map (placing a spell's area): say so instead of "ok".
+    if (t.control({ releaseOthers: true }) === false && !t.controlled) throw new ActionError("BUSY", "Foundry is waiting for you on the map (placing an area?). Right-click in Foundry to cancel it, then try again.");
     if (pan) canvas.animatePan({ x: t.center.x, y: t.center.y, duration: 400 });
     return { ok: true };
   },
@@ -126,9 +120,11 @@ const CORE_ACTIONS = {
     if (!t) throw new ActionError("NOT_FOUND", "Token not on the viewed scene");
     const next = toggle(game.user.targets.has(t), on);
     setTargets([t.id], next ? (releaseOthers ? "replace" : "acquire") : "release");
+    // Always send the targets afterwards: quick clear-then-target taps could leave a deck showing an older list.
+    Hooks.callAll("foundry-touch-deck.refresh", "targets");
     return { targeted: next };
   },
-  "token.untargetAll": () => { setTargets([], "replace"); return { ok: true }; },
+  "token.untargetAll": () => { setTargets([], "replace"); Hooks.callAll("foundry-touch-deck.refresh", "targets"); return { ok: true }; },
   "token.hide": async ({ tokenId, hidden }) => {
     const t = canvas.tokens.get(need(tokenId, "tokenId"));
     if (!t) throw new ActionError("NOT_FOUND", "Token not on the viewed scene");
@@ -210,26 +206,40 @@ const CORE_ACTIONS = {
   },
 
   /** Roll the same check for several actors at once (default: the whole party, blind). Returns totals to the deck. */
-  "party.roll": async ({ actorIds, kind, key, mode, rollMode = "blind" }) => {
+  "party.roll": async ({ actorIds, kind, key, mode, rollMode = "blind", label }) => {
     need(kind, "kind");
     const adapter = getAdapter();
     const ids = Array.isArray(actorIds) && actorIds.length ? actorIds : partyActors().map((a) => a.id);
     if (!ids.length) throw new ActionError("NO_PARTY", "Nobody is in the party yet. Choose the party in Deck > Edit deck > Add pages ▾ > Suggested pages > Choose the party…");
     const results = [];
+    // Secret (Blind / GM / Self): no chat card per character, which players would still see as "privately rolled
+    // some dice". One summary goes to the GMs only instead.
+    const secret = normalizeMode(rollMode) !== "public";
+    const explicit = Array.isArray(actorIds) && actorIds.length;
     for (const id of ids.slice(0, 16)) {
       const token = canvas.tokens.placeables.find((t) => t.actor?.id === id) ?? null;
       const actor = game.actors.get(id) ?? token?.actor ?? null; // an unlinked token's actor isn't in game.actors
       if (!actor) continue;
+      if (!explicit && kind !== "death" && isDown(actor)) { results.push({ actorId: id, name: actor.name, total: null, down: true }); continue; }
       try {
-        const r = await adapter.rollCheck(actor, { kind, key, mode, rollMode, token, reroll: true }); // a party roll is an explicit re-roll
+        const r = await adapter.rollCheck(actor, { kind, key, mode, rollMode, token, reroll: true, chat: !secret }); // a party roll is an explicit re-roll
         results.push({ actorId: id, name: actor.name, total: adapter.rollTotal(r) });
       } catch (e) {
         results.push({ actorId: id, name: actor.name, total: null, error: e.message });
       }
     }
+    if (secret && results.some((r) => r.total != null)) {
+      const rows = results.filter((r) => r.total != null).sort((a, b) => b.total - a.total)
+        .map((r) => `<li><strong>${stripHtml(r.name)}</strong>: ${r.total}</li>`).join("");
+      try {
+        await ChatMessage.create({ speaker: userSpeaker(), content: `<p>Secret party roll (${stripHtml(String(key ?? kind))})</p><ul>${rows}</ul>`,
+          whisper: game.users.filter((u) => u.isGM).map((u) => u.id) });
+      } catch (e) { console.warn("Touch Deck | secret roll summary", e); }
+    }
     if (!results.length) throw new ActionError("NOT_FOUND", "None of the party's characters could be found to roll. Check who's in the party (Edit deck > Add pages ▾ > Suggested pages > Choose the party…).");
-    if (results.every((r) => r.total == null)) throw new ActionError("ROLL_FAILED", `Nobody in the party could roll that: ${results[0].error ?? "unknown error"}`);
+    if (results.every((r) => r.total == null && !r.down)) throw new ActionError("ROLL_FAILED", `Nobody in the party could roll that: ${results[0].error ?? "unknown error"}`);
     results.sort((a, b) => (b.total ?? -999) - (a.total ?? -999));
+    if (!explicit) announcePartyRoll({ label: label ?? null, kind, key: key ?? null, results });
     return { results };
   },
 
@@ -280,7 +290,14 @@ const CORE_ACTIONS = {
     let summary = {};
     try { summary = adapter.rollSummary(result, part); } catch (e) { console.warn("Touch Deck | could not summarize roll", e); }
     if (summary.kind === "damage") { try { summary.save = adapter.attackSave(t.actor, p.attackId); } catch { summary.save = null; } }
+    if (result?.ftdAreaSkipped) summary.note = "Area not placed: use \"Place template\" on its chat card in Foundry.";
     return { ok: true, ...summary };
+  },
+  "item.recharge": async ({ tokenId, itemId }) => {
+    const t = tokenFrom({ tokenId });
+    const adapter = getAdapter();
+    if (!adapter.rollRecharge) throw new ActionError("NOT_SUPPORTED", "Recharge rolls aren't supported for this system");
+    return adapter.rollRecharge(t.actor, need(itemId, "itemId"));
   },
   "roll.formula": async ({ formula, flavor, tokenId, rollMode }) => {
     need(formula, "formula");
@@ -293,12 +310,14 @@ const CORE_ACTIONS = {
 
   // ---- combat ---------------------------------------------------------------
   "combat.start": async () => {
-    let combat = game.combat;
+    // The fight on the scene the GM is looking at; never an old one from another scene.
+    let combat = deckCombat();
     if (!combat) {
       const scene = sceneOrThrow();
-      combat = await Combat.create({ scene: scene.id, active: true });
+      combat = await sceneCombat(scene);
       await addCombatants(combat, scene, canvas.tokens.controlled.map((t) => t.document));
     }
+    if (!combat.active && combat.activate) await combat.activate();
     if (!combat.started && combat.combatants.size) await combat.startCombat();
     return { id: combat.id, started: combat.started };
   },
@@ -309,7 +328,7 @@ const CORE_ACTIONS = {
       ? tokenIds.map((id) => canvas.tokens.get(id)?.document).filter(Boolean)
       : canvas.tokens.controlled.map((t) => t.document);
     if (!tokens.length) throw new ActionError("NO_TOKEN", "Select a token first");
-    const combat = game.combat ?? await Combat.create({ scene: scene.id, active: true });
+    const combat = await sceneCombat(scene);
     return { id: combat.id, added: await addCombatants(combat, scene, tokens) };
   },
   "combat.remove": async ({ combatantId }) => {
@@ -358,7 +377,7 @@ const CORE_ACTIONS = {
     if (ids.length) await combat.rollInitiative(ids);
     return { rolled: ids.length };
   },
-  "combat.end": async () => { await game.combat?.delete(); return { ok: true }; }, // deck already confirmed
+  "combat.end": async () => { await deckCombat()?.delete(); return { ok: true }; }, // deck already confirmed
 
   // ---- doors ----------------------------------------------------------------
   "door.set": async ({ wallId, state }) => {
@@ -534,7 +553,8 @@ const CORE_ACTIONS = {
   "journal.show": async ({ uuid, name, force = true }) => {
     const doc = await getDoc(uuid, name, game.journal);
     if (!doc) throw new ActionError("NOT_FOUND", "Journal not found");
-    await showJournal(doc, { force });
+    const shown = await showJournal(doc, { force });
+    if (shown === null) throw new ActionError("NO_PLAYERS", "No players are online to show it to.");
     return { ok: true };
   },
 
@@ -610,7 +630,7 @@ const DEBUG_ACTIONS = {
       modules: [...game.modules.entries()].filter(([, m]) => m.active).map(([id, m]) => `${m.id ?? id}@${m.version ?? "?"}`).sort(),
       scene: sc ? { name: sc.name, active: !!sc.active, ...Object.fromEntries(["tokens", "lights", "sounds", "tiles", "regions", "notes"].map((k) => [k, sc[k]?.size ?? 0])),
         doors: (sc.walls?.filter?.((w) => w.door) ?? []).length } : null,
-      combat: game.combat ? { started: game.combat.started, round: game.combat.round, combatants: game.combat.combatants.size, scene: game.combat.scene?.name ?? null } : null,
+      combat: (() => { const c = deckCombat(); return c ? { started: c.started, round: c.round, combatants: c.combatants.size, scene: c.scene?.name ?? null, trackerViewing: game.combat && game.combat !== c ? game.combat.scene?.name ?? "(no scene)" : null } : null; })(),
       party: { names: party.map((a) => a.name), source: { chosen: "chosen by the GM", assigned: "characters assigned to players", owned: "player-owned characters", scene: "fallback: character tokens on the viewed scene" }[partySource()] },
       users: game.users.map((u) => `${u.name}${u.isGM ? " (GM)" : ""}${u.active ? " online" : ""}${u.character ? ` → ${u.character.name}` : ""}`),
       failures: recentFailures.slice(-30),
@@ -631,7 +651,7 @@ export async function dispatch(action, params, bridge) {
   try {
     // A held tap sent late says what it was meant for; refuse it if the game has moved on (see expect.js).
     const p = checkExpect(params ?? {}, currentContext({
-      sceneId: canvas?.scene?.id, combat: game.combat,
+      sceneId: canvas?.scene?.id, combat: deckCombat(),
       selectedIds: (canvas?.tokens?.controlled ?? []).map((t) => t.id), targetIds: [...(game.user?.targets ?? [])].map((t) => t.id),
     }));
     const data = await fn(p, bridge);

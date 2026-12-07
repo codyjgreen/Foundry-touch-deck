@@ -133,7 +133,7 @@ export const DAMAGE_ACTIONS = {
    * at full, half and double after resistances. Changes nothing except posting the save rolls.
    * PCs roll with the band's rollMode; NPC saves stay GM-only unless the band says blind or self.
    */
-  "damage.prepare": async ({ tokenIds, uuids, parts, amount, save, roll = true, mode, rollMode = "public", heal = false }) => {
+  "damage.prepare": async ({ tokenIds, uuids, parts, amount, save, roll = true, mode, rollMode = "public", heal = false, playerSaves = false }) => {
     const recipients = recipientsFor(tokenIds, uuids);
     const cleanParts = cleanDamageParts(parts);
     const total = cleanParts?.length ? cleanParts.reduce((n, x) => n + x.total, 0) : Number(amount);
@@ -154,10 +154,17 @@ export const DAMAGE_ACTIONS = {
     const rows = await Promise.all(recipients.map(async (r) => {
       const pc = isPlayerCharacter(r.actor);
       const row = {
-        key: rowKey(r), tokenId: r.tokenId, uuid: r.actor.uuid ?? null, name: r.name, img: r.token?.document?.texture?.src ?? r.actor.img ?? null,
+        key: rowKey(r), tokenId: r.tokenId, uuid: r.actor.uuid ?? null, actorId: r.actor.id ?? null, name: r.name, img: r.token?.document?.texture?.src ?? r.actor.img ?? null,
         pc, hp: hpTriple(adapter, r.actor, r.token), save: null,
         estimate: { full: estimate(r, 1), half: estimate(r, 0.5), double: estimate(r, 2) },
       };
+      // The players roll their characters' saves themselves (the deck asks them): leave those rows open.
+      // Only the world's own character sheet (a linked token, not an unlinked copy whose saves may differ), and only
+      // where the deck's pass/fail maths is the whole story (dnd5e; PF2e's degrees of success are rolled here).
+      const linked = !r.actor.isToken && (r.token?.document?.actorLink ?? true);
+      const playerHasIt = pc && linked && game.system?.id === "dnd5e"
+        && game.users.some((u) => !u.isGM && u.active && r.actor.testUserPermission?.(u, "OWNER"));
+      if (sv && roll && playerSaves && playerHasIt) { row.ask = true; return row; }
       if (sv && roll) {
         const rm = pc || ["blind", "self"].includes(rollMode) ? rollMode : "gm";
         try { row.save = await adapter.rollSave(r.actor, { key: sv.key, dc: sv.dc, mode, rollMode: rm }); }

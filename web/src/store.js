@@ -3,7 +3,7 @@ import { on, request, connect } from "./net/socket.js";
 import { createQueue, OFFLINE_CODES, UNKNOWN_CODES, tapContext, sameContext } from "./lib/offlineQueue.js";
 import { createActivity } from "./lib/activity.js";
 import { onRequestSettled } from "./net/socket.js";
-import { partyRoll, applyResult } from "./lib/rollRequest.js";
+import { partyRoll, applyResult, sortRows } from "./lib/rollRequest.js";
 
 /** Activity log (status page + debug report). activityTick changes whenever it does, for re-rendering. */
 export const activity = createActivity({ storage: typeof localStorage !== "undefined" ? localStorage : null });
@@ -90,6 +90,8 @@ export async function act(action, params = {}, { success } = {}) {
   try {
     const data = await request(action, params);
     if (success) toast(typeof success === "function" ? success(data) : success, "ok", 1400);
+    // Something the GM has to finish in Foundry (an area to place, a window to send): say it, whoever tapped.
+    if (data?.note) toast(data.note, "info", 6000);
     return data;
   } catch (e) {
     // Not reachable right now: hold game-changing taps for a few seconds instead of losing them.
@@ -98,17 +100,18 @@ export async function act(action, params = {}, { success } = {}) {
     if (OFFLINE_CODES.has(e.code) && tapQueue.add(action, params, tapContext(state.value, action))) {
       queued.value = tapQueue.size;
       activity.push("queue", `Held ${action} until Foundry is back (${tapQueue.size} waiting)`);
-      toast(`Not connected. ${tapQueue.size} tap${tapQueue.size === 1 ? "" : "s"} will be sent when Foundry is back (within 30 s).`, "info", 4000,
+      toast(`Not connected. ${tapQueue.size} tap${tapQueue.size === 1 ? "" : "s"} will be sent when Foundry is back (within 90 s).`, "info", 4000,
         { label: "Discard", run: () => { tapQueue.clear(); queued.value = 0; } });
       return undefined;
     }
     // Errors stay up longer, so a GM looking away doesn't miss them. Retry only when Foundry said no:
     // after a time-out it may have done it anyway, and a second try could hit twice.
     // Initiative already rolled: Foundry asks before replacing it, so offer the re-roll as a choice.
-    if (e.code === "ALREADY_ROLLED") toast(e.message, "info", 8000, { label: "Roll again", run: () => act(action, { ...params, reroll: true }, { success: (d) => `New initiative: ${d?.total ?? "rolled"}` }) });
+    if (e.code === "RECHARGING" && action === "roll.attack") toast(e.message, "info", 8000, { label: "Roll recharge", run: () => act("item.recharge", { tokenId: params.tokenId, itemId: String(params.attackId).split(":")[0] }, { success: (d) => (d?.recharged ? `Recharged (rolled ${d.total ?? "?"})` : `Not yet (rolled ${d?.total ?? "?"})`) }) });
+    else if (e.code === "ALREADY_ROLLED") toast(e.message, "info", 8000, { label: "Roll again", run: () => act(action, { ...params, reroll: true }, { success: (d) => `New initiative: ${d?.total ?? "rolled"}` }) });
     else if (e.code === "TIMEOUT") toast("Timed out. Check Foundry before trying again: it may have happened anyway.", "error", 12000);
     else if (UNKNOWN_CODES.has(e.code)) toast(e.message || "The connection dropped before Foundry answered. Check Foundry: it may have happened.", "error", 12000);
-    else toast(e.message || "Action failed", "error", 12000, { label: "Retry", run: () => act(action, params, { success }) });
+    else toast(e.message || "Action failed", "error", 8000, { label: "Retry", run: () => act(action, params, { success }) });
     navigator.vibrate?.(60);
     return undefined;
   }
@@ -117,11 +120,11 @@ export async function act(action, params = {}, { success } = {}) {
 /** Taps held while Foundry was unreachable (see lib/offlineQueue.js). */
 const tapQueue = createQueue();
 export const queued = signal(0);
-// Held taps expire after 30 s even if Foundry never comes back, so the header's "N waiting" doesn't go stale.
+// Held taps expire after 90 s even if Foundry never comes back, so the header's "N waiting" doesn't go stale.
 setInterval(() => {
   if (!tapQueue.size) return;
   const n = tapQueue.expire();
-  if (n) { queued.value = tapQueue.size; activity.push("queue", `Dropped ${n} held tap${n === 1 ? "" : "s"} older than 30 s`); }
+  if (n) { queued.value = tapQueue.size; activity.push("queue", `Dropped ${n} held tap${n === 1 ? "" : "s"} older than 90 s`); }
 }, 5000);
 let flushing = false;
 async function flushTaps() {
@@ -226,6 +229,21 @@ export function start() {
   // A player answered a roll request from the Party tab (module requests.js).
   on("party.rollResult", (r) => { partyRoll.value = applyResult(partyRoll.value, r); });
   // A concentrating creature lost HP: one prompt per creature (a newer hit replaces the older prompt).
+  // Another deck settled a card (or concentration ended in Foundry): show the result / drop it here too.
+  // at = null means every card for that creature.
+  const sameCard = (x, d) => x.actorId === d.actorId && (d.at == null || x.at === d.at);
+  // A party roll from any deck shows on every deck (the asking deck gets the same data back as its answer).
+  on("party.rollStarted", (d) => {
+    if (!d?.results) return;
+    const cur = partyRoll.value;
+    if (cur && d.requestId && cur.requestId === d.requestId) return; // this deck asked; it already shows it
+    partyRoll.value = { label: d.label ?? d.key ?? d.kind, kind: d.kind, key: d.key, requestId: d.requestId, results: sortRows(d.results), at: new Date() };
+  });
+  on("concentration.done", (d) => { concentrationChecks.value = concentrationChecks.value.filter((x) => !sameCard(x, d)); });
+  on("concentration.result", (d) => {
+    concentrationChecks.value = concentrationChecks.value.map((x) => (sameCard(x, d) && !x.result ? { ...x, result: d.result } : x));
+    if (d.result?.outcome === "success") setTimeout(() => { concentrationChecks.value = concentrationChecks.value.filter((x) => !sameCard(x, d)); }, 2500);
+  });
   on("concentration", (c) => {
     concentrationChecks.value = [...concentrationChecks.value.filter((x) => x.actorId !== c.actorId), { ...c, key: `${c.actorId}:${c.at}` }].slice(-6);
     navigator.vibrate?.([20, 40, 20]);

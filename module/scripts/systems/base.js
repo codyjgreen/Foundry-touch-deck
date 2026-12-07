@@ -65,6 +65,10 @@ export class BaseAdapter {
     for (const id of actor.statuses ?? []) {
       const fx = effects.find((e) => e.statuses?.has?.(id));
       const se = CONFIG.statusEffects.find((s) => s.id === id);
+      // Statuses no effect carries and Foundry doesn't list (vision-5e's "magical", "thinking", …) describe
+      // what senses can detect, not conditions: showing them as red chips on every creature was noise.
+      if (!fx && !se) continue;
+      if (se?.hud === false && !fx) continue;
       const raw = fx?.name || loc(se?.name ?? se?.label) || id;
       out.push({ id, label: raw === id ? id.replace(/(^|[-_ ])(\w)/g, (_, sp, c) => (sp ? " " : "") + c.toUpperCase()) : raw });
     }

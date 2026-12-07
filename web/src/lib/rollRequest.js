@@ -8,13 +8,14 @@ export const partyRoll = signal(null);
 
 /**
  * One player's answer into the open request. Pure. Rows: { actorId, name, total?, waiting?, player?, offline?,
- * declined?, error? }. Answers for another request (or after a newer one started) are ignored.
+ * declined?, down?, error? }. Answers for another request (or after a newer one started) are ignored, and so are
+ * answers for a row the GM already rolled for (byGm). offline: the player left before answering.
  */
 export function applyResult(res, r) {
   if (!res || !r || res.requestId !== r.requestId) return res;
-  const results = res.results.map((row) => (row.actorId !== r.actorId ? row : {
+  const results = res.results.map((row) => (row.actorId !== r.actorId || row.byGm ? row : {
     actorId: row.actorId, name: row.name || r.name, player: row.player,
-    total: r.total ?? null, declined: !!r.declined, error: r.error ?? null,
+    total: r.total ?? null, declined: !!r.declined, offline: !!r.offline, error: r.error ?? null,
   }));
   return { ...res, results: sortRows(results) };
 }

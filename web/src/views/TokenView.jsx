@@ -870,7 +870,7 @@ function CombatPanel() {
     <aside class="leaf min-w-0 lg:sticky lg:top-3 lg:max-xl:static overflow-hidden" aria-label="Initiative">
       <div class="bar">
         <h3 class="flex-1">Initiative</h3>
-        <span class="bar-note">{c ? (c.started ? `Round ${c.round}` : "Not started") : "No combat"}</span>
+        <span class="bar-note">{c ? (c.started && c.round > 0 ? `Round ${c.round}` : "Not started") : "No combat"}</span>
       </div>
       {c?.combatants?.length ? (
         <ol ref={listRef} class="ruled max-sm:max-h-[9.5rem] max-sm:overflow-y-auto sm:max-lg:flex sm:max-lg:overflow-x-auto sm:max-lg:no-scrollbar edge-fade">
@@ -892,7 +892,7 @@ function CombatPanel() {
       )}
       <div class="p-3 border-t border-rule bg-leaf-2 grid gap-2">
         {ambush.length > 0 && (
-          <HoldButton tone="slate" class="!min-h-14 !text-lg" onConfirm={() => act("encounter.reveal", revealIds ? { tokenIds: revealIds } : {}, { success: (d) => `Revealed ${d.names.join(", ")}${d.started ? ". Combat is on." : ""}` }).then((d) => { if (d && revealIds) placedBatch.value = null; })}>
+          <HoldButton tone="slate" class="!min-h-14 !text-lg" onConfirm={() => act("encounter.reveal", revealIds ? { tokenIds: revealIds } : {}, { success: (d) => `Revealed ${d.names.join(", ")}${d.started ? ". Combat is on." : d.waiting?.length ? `. Waiting for initiative: ${d.waiting.join(", ")}. Start the fight when everyone has rolled.` : ""}` }).then((d) => { if (d && revealIds) placedBatch.value = null; })}>
             <Eye size={18} aria-hidden="true" />Hold: reveal &amp; fight ({batchHidden.length ? `the ${ambush.length} just placed` : `${ambush.length} hidden`})
           </HoldButton>
         )}
@@ -1011,6 +1011,7 @@ function LegendaryChip({ x, now }) {
 
 function CombatantMenu({ x, close }) {
   const [init, setInit] = useState(x.initiative ?? "");
+  const [saving, setSaving] = useState(false);
   const id = x.id;
   const hp = state.value.tokens?.find((tk) => tk.id === x.tokenId)?.hp;
   return (
@@ -1025,7 +1026,15 @@ function CombatantMenu({ x, close }) {
       <Btn tone="red" onClick={() => { act("combat.roll", { combatantId: id }, { success: `${x.name}: initiative rolled` }); close(); }}><Dices {...I} />Roll initiative</Btn>
       <div class="flex gap-2 items-center">
         <input class="inp !w-24 text-center num !text-xl" inputMode="numeric" placeholder="—" aria-label="Initiative" value={init} onInput={(e) => setInit(e.currentTarget.value.replace(/[^\d.-]/g, ""))} />
-        <Btn class="flex-1" onClick={() => { act("combat.setInit", { combatantId: id, value: init === "" ? null : Number(init) }, { success: "Initiative set" }); close(); }}>Set initiative</Btn>
+        <Btn class="flex-1" disabled={saving} onClick={async () => {
+          const v = String(init).trim() === "" ? null : Number(init);
+          if (v !== null && !Number.isFinite(v)) return toast("Type a number for initiative.", "error");
+          // Wait for Foundry before closing, so a failure shows here instead of vanishing with the drawer.
+          setSaving(true);
+          const ok = await act("combat.setInit", { combatantId: id, value: v }, { success: `${x.name}: initiative ${v ?? "cleared"}` });
+          setSaving(false);
+          if (ok) close();
+        }}>Set initiative</Btn>
       </div>
       <div class="grid grid-cols-2 gap-2">
         <Btn onClick={() => { act("combat.delay", { combatantId: id }, { success: (d) => `${d.name} now acts after ${d.after}` }); close(); }} title="Act after the next creature in the order">

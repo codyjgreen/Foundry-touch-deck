@@ -1,5 +1,6 @@
 // Optional module integrations. Every function degrades gracefully when the module is absent.
 import { isActive, flagGroup } from "./compat.js";
+import { ActionError } from "./errors.js";
 
 // ---- Tagger ---------------------------------------------------------------
 export const hasTagger = () => isActive("tagger") && !!globalThis.Tagger;
@@ -110,7 +111,8 @@ export async function requestGroupRoll({ request, dc, silent = false, fastForwar
     request, dc: dc != null ? Number(dc) : undefined, showdc: dc != null, silent, fastForward, flavor,
     rollmode: { public: "roll", gm: "gmroll", blind: "blindroll", self: "selfroll" }[rollMode] ?? undefined,
   });
-  return { requested: request };
+  // Without fast-forward, TokenBar only opens its own "Request Roll" window on the GM's screen.
+  return { requested: request, note: silent || fastForward ? null : "Opened Monk's TokenBar's roll request in Foundry: send it from there." };
 }
 
 // ---- DFReds Convenient Effects --------------------------------------------
@@ -222,13 +224,39 @@ export const makePiles = (docs) => piles().turnTokensIntoItemPiles(docs);
 
 // ---- Monk's TokenBar extras and Monk's Break Time ---------------------------
 /** Give XP to the party tokens (TokenBar divides it as its settings say). */
+/**
+ * Give the party XP, split evenly between the characters (any odd remainder goes to the first). Done here rather
+ * than through Monk's TokenBar: its silent award broke in TokenBar 14.01 ("assignxp.assign is not a function").
+ */
+export function splitXp(total, n) {
+  if (!(n > 0)) return [];
+  const each = Math.floor(total / n);
+  return Array.from({ length: n }, (_, i) => each + (i < total - each * n ? 1 : 0));
+}
 export async function assignXP({ xp, reason, tokens }) {
-  if (!hasTokenBar()) throw new Error("Monk's TokenBar is not active");
-  await game.MonksTokenBar.assignXP(tokens, { xp, reason, silent: true, fastForward: true });
-  return { xp };
+  const actors = [...new Map(tokens.map((t) => t.actor).filter(Boolean).map((a) => [a.id, a])).values()];
+  if (!actors.length) throw new Error("No characters to give XP to");
+  const shares = splitXp(xp, actors.length);
+  const given = [];
+  for (const [i, a] of actors.entries()) {
+    const cur = Number(foundry.utils.getProperty(a, "system.details.xp.value"));
+    if (!Number.isFinite(cur)) continue; // this system/actor has no XP track
+    await a.update({ "system.details.xp.value": cur + shares[i] });
+    given.push({ name: a.name, xp: shares[i] });
+  }
+  if (!given.length) throw new Error("These characters don't track XP");
+  try {
+    const list = given.map((g) => `<li>${foundry.utils.escapeHTML?.(g.name) ?? g.name}: +${g.xp}</li>`).join("");
+    await ChatMessage.create({ content: `<p><strong>${xp} XP</strong>${reason ? ` for ${foundry.utils.escapeHTML?.(reason) ?? reason}` : ""}</p><ul>${list}</ul>` });
+  } catch (e) { console.warn("Touch Deck | XP chat card", e); }
+  return { xp, each: shares[0], characters: given.length };
 }
 export async function convertToLootable(tokens) {
   if (!hasTokenBar()) throw new Error("Monk's TokenBar is not active");
+  // With no loot sheet chosen, TokenBar does nothing at all (and reports nothing).
+  let sheet = null;
+  try { sheet = game.settings.get("monks-tokenbar", "loot-sheet"); } catch { sheet = null; }
+  if (sheet === "none" || sheet === "") throw new ActionError("NOT_CONFIGURED", "Monk's TokenBar has no loot sheet set. Pick one in Foundry: Configure Settings > Monk's TokenBar > Loot sheet (or use Item Piles).");
   await game.MonksTokenBar.convertToLootable(tokens, { silent: true });
   return { converted: tokens.length };
 }

@@ -1,13 +1,13 @@
 // Group damage with saves: pick the save, roll it for every target, adjust any row, apply all, undo.
 // Opened from a damage card (Rolls tab, Token tab result) or a typed amount (Token tab targets).
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { Dices, Undo2, RotateCcw, ShieldCheck, ShieldX, Check } from "lucide-preact";
 import { state, toast, consumeRollPrefs } from "../store.js";
-import { request } from "../net/socket.js";
+import { request, on } from "../net/socket.js";
 import { Btn, Drawer, Segmented, Img } from "./ui.jsx";
 import {
   groupDamage, lastDamageUndo, ON_SAVE, ON_SAVE_PF2E, OUTCOME_LABEL, passed, rowsFromPrep, rowAmount, toggleOutcome, toggleMultiplier, isImmune, sumRows,
-  applyPayload, initialSave, resultLine, hpAfter,
+  applyPayload, initialSave, resultLine, hpAfter, applyPlayerSave,
 } from "../lib/groupDamage.js";
 
 const LAST_SAVE_KEY = "ftd.lastSave";
@@ -30,7 +30,33 @@ function GroupDamageDrawer({ g }) {
   const [busy, setBusy] = useState(null); // "roll" | "apply" | "undo" | row key
   const [result, setResult] = useState(null); // damage.applyRows answer
   const [err, setErr] = useState(null);
-  const close = () => { groupDamage.value = null; };
+  // Players roll their characters' saves themselves (asked in Foundry, like Party › Players roll). Per device.
+  const [playerSaves, setPlayerSavesState] = useState(() => localStorage.getItem("ftd.playerSaves") === "1");
+  const setPlayerSaves = (v) => { setPlayerSavesState(v); localStorage.setItem("ftd.playerSaves", v ? "1" : "0"); };
+  // The party.request these rows wait on. A ref, read by a listener set up before asking: an answer (or a player
+  // leaving) can arrive between the request going out and its reply coming back.
+  const ask = useRef({ id: null, dc: null, onSave: "half", actorIds: [], early: new Map(), closed: false });
+  const rowsRef = useRef([]);
+  rowsRef.current = rows;
+  // The GM decides for someone who was asked (rolls here, sets Pass/Fail, closes, starts over): take back their
+  // prompt in Foundry. → { ok: reached Foundry, cancelled: the prompt was still open }.
+  const cancelOne = (requestId, actorId) => (requestId && actorId
+    ? request("party.requestCancel", { requestId, actorId }).then((r) => ({ ok: true, cancelled: !!r?.cancelled }), () => ({ ok: false, cancelled: false }))
+    : Promise.resolve({ ok: true, cancelled: false }));
+  const cancelAsk = (row) => cancelOne(ask.current.id, row.actorId);
+  const cancelAll = () => { const { id } = ask.current; for (const r of rowsRef.current) if (r.ask) cancelOne(id, r.actorId); };
+  useEffect(() => on("party.rollResult", (r) => {
+    // The GM's own take-back (this deck or another) isn't a save: the GM records the outcome here.
+    if (!r?.requestId || r.gmDecided) return;
+    const a = ask.current;
+    if (r.requestId === a.id) { setRows((rs) => applyPlayerSave(rs, r, a.dc, a.onSave)); return; }
+    // Maybe ours, before party.request has answered: keep it for a moment.
+    const list = a.early.get(r.requestId) ?? [];
+    a.early.set(r.requestId, [...list, r].slice(-16));
+    if (a.early.size > 8) a.early.delete(a.early.keys().next().value);
+  }), []);
+  // Closing with players still asked: take the prompts back so nobody rolls for damage that was never applied.
+  const close = () => { ask.current.closed = true; cancelAll(); groupDamage.value = null; };
   const onSave = prep?.save?.onSave ?? save?.onSave ?? "half";
   const hasSave = !!prep?.save;
   const total = Math.abs(src.total);
@@ -41,16 +67,53 @@ function GroupDamageDrawer({ g }) {
     const who = only ? { ids: only.tokenId ? [only.tokenId] : [], uuids: only.tokenId ? [] : [only.uuid] } : src.who;
     const sv = useSave && save?.key ? { key: save.key, dc: save.dc === "" ? null : save.dc, onSave: save.onSave } : null;
     if (sv) localStorage.setItem(LAST_SAVE_KEY, JSON.stringify({ key: sv.key, dc: sv.dc, onSave: sv.onSave }));
-    return request("damage.prepare", { tokenIds: who.ids, uuids: who.uuids, parts: src.parts, amount: src.total, heal: !!src.heal, save: sv, roll: !!roll && !!sv, mode: prefs.mode, rollMode: prefs.rollMode });
+    return request("damage.prepare", { tokenIds: who.ids, uuids: who.uuids, parts: src.parts, amount: src.total, heal: !!src.heal, save: sv, roll: !!roll && !!sv, mode: prefs.mode, rollMode: prefs.rollMode, playerSaves: !only && playerSaves });
   };
 
   const start = async (roll) => {
     setBusy("roll"); setErr(null);
     try {
+      cancelAll(); // starting over: the previous batch's prompts go away
+      ask.current = { ...ask.current, id: null, early: new Map() };
       const p = await prepare({ roll });
       setPrep(p); setRows(rowsFromPrep(p)); setResult(null);
+      const asked = (p.rows ?? []).filter((r) => r.ask && r.actorId);
+      if (asked.length && p.save) {
+        const label = `${(saveOptions.find((o) => o.key === p.save.key)?.label ?? p.save.key).toString()} save`;
+        const q = await request("party.request", { actorIds: asked.map((r) => r.actorId), kind: "save", key: p.save.key, label });
+        const a = ask.current;
+        const early = a.early.get(q.requestId) ?? [];
+        ask.current = { ...a, id: q.requestId, dc: p.save.dc, onSave: p.save.onSave, early: new Map() };
+        // Closed while asking: take the prompts straight back.
+        if (a.closed) { for (const r of asked) cancelOne(q.requestId, r.actorId); return; }
+        setRows((rs) => {
+          let out = rs;
+          // Anyone the module couldn't ask after all: stop waiting on them. Then any answer that beat the reply.
+          for (const r of q.results ?? []) if (!r.waiting) out = applyPlayerSave(out, { actorId: r.actorId, offline: !!r.offline, declined: !!r.down }, p.save.dc, p.save.onSave);
+          for (const r of early) out = applyPlayerSave(out, r, p.save.dc, p.save.onSave);
+          return out;
+        });
+        toast(`Asked ${asked.length} ${asked.length === 1 ? "player" : "players"} to roll`, "ok", 2000);
+      }
     } catch (e) { setErr(e.message); }
     setBusy(null);
+  };
+  const waitingOn = rows.filter((r) => r.ask).length;
+  const promptMayBeOpen = (row) => toast(`Couldn't reach Foundry: ${row.name}'s roll prompt may still be open.`, "info", 6000);
+  /** Pass/Fail by hand. For someone still asked: take their prompt back first, unless their answer just came in. */
+  const decide = async (row) => {
+    if (row.ask) {
+      const batch = ask.current.id;
+      const res = await cancelAsk(row);
+      if (!res.ok) promptMayBeOpen(row);
+      if (ask.current.id !== batch) return; // started over meanwhile: this row is gone
+      const now = rowsRef.current.find((x) => x.key === row.key);
+      if (now?.save?.byPlayer) return; // their roll arrived meanwhile: keep it (tap again to change it)
+      // Taking it back for a GM decision: the first tap records Pass.
+      set(row.key, (x) => ({ ...toggleOutcome({ ...x, outcome: "failure" }, onSave), ask: false, error: null }));
+      return;
+    }
+    set(row.key, (x) => ({ ...toggleOutcome(x, onSave), ask: false }));
   };
   // Healing and "no save" go straight to the table; with a known save the GM taps Roll saves.
   useEffect(() => { if (src.heal || !save) start(false); }, []);
@@ -58,6 +121,8 @@ function GroupDamageDrawer({ g }) {
   const reroll = async (row) => {
     setBusy(row.key);
     try {
+      // Rolling here for someone who was asked: close their prompt in Foundry so they don't roll too.
+      if (row.ask) { const res = await cancelAsk(row); if (!res.ok) promptMayBeOpen(row); }
       const p = await prepare({ roll: true, only: row });
       const [fresh] = rowsFromPrep(p);
       if (fresh) setRows((rs) => rs.map((r) => (r.key === row.key ? fresh : r)));
@@ -127,6 +192,10 @@ function GroupDamageDrawer({ g }) {
                 <Segmented label="Damage on a successful save" value={save.onSave} onChange={(v) => setSave({ ...save, onSave: v })} options={system === "pf2e" || save.onSave === "basic" ? ON_SAVE_PF2E : ON_SAVE} />
               </div>
               {save.dc == null && <p class="text-sm text-ink-2">No DC: you'll see each total and mark Pass or Fail yourself.</p>}
+              <label class="flex items-center gap-3 min-h-11 cursor-pointer">
+                <input type="checkbox" class="w-5 h-5 accent-[var(--ox)]" checked={playerSaves} onChange={(e) => setPlayerSaves(e.currentTarget.checked)} />
+                <span>Players roll their own saves <span class="text-sm text-ink-2">(asked in Foundry; you roll for monsters and anyone offline)</span></span>
+              </label>
             </>}
             <div class="flex flex-wrap gap-2">
               {useSave && save ? <>
@@ -158,11 +227,12 @@ function GroupDamageDrawer({ g }) {
                   </div>
                   {hasSave && (
                     <div class="flex items-center gap-2" role="cell">
-                      {r.error ? <span class="text-sm text-bad max-w-40">{r.error}</span>
+                      {r.ask ? <span class="text-sm text-ink-2 max-w-40">Waiting for the player…</span>
+                        : r.error ? <span class="text-sm text-bad max-w-40">{r.error}</span>
                         : r.save ? <span class="num text-2xl w-9 text-right" aria-label={`Save ${r.save.total}`}>{r.save.total}</span>
                         : <span class="text-sm text-ink-3 w-9 text-right">—</span>}
                       <button type="button" aria-pressed={pass} aria-label={`${r.name}: ${OUTCOME_LABEL[r.outcome] ?? "no result"}. Tap to change`}
-                        onClick={() => set(r.key, (x) => toggleOutcome(x, onSave))}
+                        onClick={() => decide(r)}
                         class={`press cap text-sm rounded-[3px] px-2 min-h-11 min-w-16 inline-flex items-center justify-center gap-1 border ${pass ? "bg-ok-fill text-white border-transparent" : fail ? "bg-bad-fill text-white border-transparent" : "border-rule-strong text-ink-2"}`}>
                         {pass ? <ShieldCheck size={15} aria-hidden="true" /> : fail ? <ShieldX size={15} aria-hidden="true" /> : null}
                         {OUTCOME_LABEL[r.outcome] ?? "Set"}
@@ -185,10 +255,10 @@ function GroupDamageDrawer({ g }) {
             })}
           </div>
           <div class="flex flex-wrap items-center gap-2 border-t border-rule pt-3">
-            <Btn tone={src.heal ? "emerald" : "red"} size="lg" disabled={!!busy || !rows.length} onClick={apply}>
+            <Btn tone={src.heal ? "emerald" : "red"} size="lg" disabled={!!busy || !rows.length || waitingOn > 0} onClick={apply}>
               <Check size={18} aria-hidden="true" />{src.heal ? "Heal" : "Apply"} all · <span class="num">{sumRows(rows, total)}</span> total
             </Btn>
-            <span class="text-sm text-ink-2">{src.heal ? "" : "Undo stays available after applying. It puts HP back, not concentration or death saves."}</span>
+            <span class="text-sm text-ink-2">{waitingOn ? `Waiting for ${waitingOn} ${waitingOn === 1 ? "player" : "players"} to roll. Tap Pass/Fail or re-roll to decide for them.` : src.heal ? "" : "Undo stays available after applying. It puts HP back, not concentration or death saves."}</span>
           </div>
         </>
       )}

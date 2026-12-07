@@ -1,6 +1,7 @@
 // D&D 5e (system 6.x on Foundry v14). Uses the (config, dialog, message) roll API.
+import { deckCombat, withCombat, sceneCombat } from "../combatPick.js";
 import { BaseAdapter, num, signed, loc, traitText, d20Mode } from "./base.js";
-import { absUrl, enrich, systemRollMode, isActive } from "../compat.js";
+import { absUrl, enrich, systemRollMode, isActive, messageOptions } from "../compat.js";
 import { MODULE_ID, warn } from "../constants.js";
 import { ActionError } from "../errors.js";
 
@@ -134,11 +135,11 @@ export class Dnd5eAdapter extends BaseAdapter {
     return out.sort((a, b) => a.sort - b.sort || a.label.localeCompare(b.label));
   }
 
-  async rollCheck(actor, { kind, key, mode, rollMode, token, reroll = false, configure = false }) {
+  async rollCheck(actor, { kind, key, mode, rollMode, token, reroll = false, configure = false, combatId = null, chat = true }) {
     const config = d20Mode(mode);
     // configure: show dnd5e's own roll dialog (advantage, bonus), for a player rolling their own dice.
     const dialog = { configure: !!configure };
-    const message = { rollMode: systemRollMode(rollMode), create: true };
+    const message = { rollMode: systemRollMode(rollMode), create: chat !== false };
     // An unknown key would otherwise roll a bare d20 with no bonus and look like a real result.
     const abilities = CONFIG.DND5E?.abilities ?? {};
     const skills = CONFIG.DND5E?.skills ?? {};
@@ -151,6 +152,18 @@ export class Dnd5eAdapter extends BaseAdapter {
       case "death": return actor.rollDeathSave(config, dialog, message);
       case "concentration": return actor.rollConcentration(config, dialog, message);
       case "initiative": {
+        // A request for a fight that has since ended must not roll into whatever fight is up now.
+        let target = combatId ? game.combats?.get?.(combatId) : deckCombat();
+        if (combatId && !target) throw new ActionError("NO_COMBAT", "That fight has ended.");
+        // No fight on the viewed scene yet: start one there, rather than letting dnd5e roll into whatever the
+        // tracker happens to show.
+        if (!target && typeof Combat?.create === "function") {
+          const scene = canvas?.scene;
+          if (!scene) throw new ActionError("NO_SCENE", "Open a scene in Foundry first.");
+          target = await sceneCombat(scene);
+        }
+        return withCombat(target, async () => {
+        // dnd5e adds and rolls into game.combat; withCombat points that at the deck's fight, not the tracker's.
         const combatantOf = () => game.combat?.combatants?.find?.((c) => (token?.id && c.tokenId === token.id) || (!token && c.actor?.id === actor.id)) ?? null;
         const before = combatantOf();
         // Re-rolling replaces a number the table already heard, so it has to be asked for.
@@ -158,13 +171,16 @@ export class Dnd5eAdapter extends BaseAdapter {
           throw new ActionError("ALREADY_ROLLED", `${before.name} already has initiative ${before.initiative}. Roll again to replace it.`);
         }
         const advantageMode = mode === "adv" ? 1 : mode === "dis" ? -1 : 0;
+        // v14: messageMode sits beside messageOptions (Combat#rollInitiative); before v14: messageOptions.rollMode.
+        const mo = messageOptions(rollMode);
         await actor.rollInitiative(
-          { createCombatants: true, rerollInitiative: true, initiativeOptions: { advantageMode, messageOptions: { rollMode: systemRollMode(rollMode) } } },
+          { createCombatants: true, rerollInitiative: true, initiativeOptions: { advantageMode, ...mo, messageOptions: mo.rollMode ? { rollMode: mo.rollMode } : {} } },
           { advantageMode },
         );
         // Foundry hands back the combat, not the roll: report the number the tracker now shows.
         const c = combatantOf();
         return { total: typeof c?.initiative === "number" ? c.initiative : null, formula: null };
+        });
       }
       default: throw new Error(`Unknown check kind "${kind}"`);
     }
@@ -190,8 +206,43 @@ export class Dnd5eAdapter extends BaseAdapter {
       case "attack": return activity.rollAttack(adv, dialog, message);
       case "damage": return activity.rollDamage({ isCritical: false }, dialog, message);
       case "crit": return activity.rollDamage({ isCritical: true }, dialog, message);
-      default: return activity.use({}, dialog, message);
+      default: {
+        // Nothing left to spend (a breath weapon waiting for its recharge): dnd5e would quietly do nothing.
+        const left = (u) => (u?.max ? Number(u.value ?? (u.max - (u.spent ?? 0))) : Infinity);
+        // Only the pools this activity actually spends (a free second activity on a charged item still works).
+        // No consumption info (older dnd5e): assume both, as before.
+        const targets = activity.consumption?.targets;
+        // A target counts when it costs something (not "0") and applies now (combat-only targets outside a fight don't).
+        const inFight = !!deckCombat()?.started;
+        const costs = (x) => { const v = Number(x?.value ?? 1); return !Number.isFinite(v) || v > 0; };
+        const spends = (type) => !Array.isArray(targets) || targets.some((x) => x?.type === type && costs(x) && (!x.combatOnly || inFight)
+          && (type !== "itemUses" || !x.target || x.target === item.id));
+        if ((spends("itemUses") && left(item.system.uses) <= 0) || (spends("activityUses") && left(activity.uses) <= 0)) {
+          const recharge = item.system.uses?.recovery?.find?.((r) => r.period === "recharge");
+          if (recharge) throw new ActionError("RECHARGING", `${item.name} hasn't recharged (${recharge.formula}–6).`);
+          throw new ActionError("NO_USES", `${item.name} has no uses left.`);
+        }
+        // An area (Fireball, a breath weapon) would wait for the GM to place it on the map, and the deck with it.
+        // Skip placing it here: the chat card's "Place template" button still does it in Foundry.
+        const area = !!activity.target?.template?.type;
+        const r = await activity.use(area ? { create: { measuredTemplate: false } } : {}, dialog, message);
+        // dnd5e returns nothing when the use was refused (couldn't spend what it needs) or cancelled by a module.
+        if (r === false || r == null) throw new ActionError("NOT_USED", `${item.name} wasn't used: Foundry or a module stopped it. Check Foundry.`);
+        if (area && r && typeof r === "object") try { r.ftdAreaSkipped = true; } catch { /* frozen */ }
+        return r;
+      }
     }
+  }
+
+  /** Roll a monster ability's recharge (5–6 and the like). → { total, recharged } */
+  async rollRecharge(actor, itemId) {
+    const item = actor.items.get(itemId);
+    if (!item) throw new ActionError("NOT_FOUND", "Item not found on this actor");
+    const uses = item.system.uses;
+    const roll = await (uses?.rollRecharge?.({ apply: true }) ?? item.rollRecharge?.());
+    if (roll === undefined && !uses?.rollRecharge && !item.rollRecharge) throw new ActionError("NOT_SUPPORTED", "This dnd5e version can't roll recharge from the deck");
+    const r = Array.isArray(roll) ? roll[0] : roll;
+    return { total: typeof r?.total === "number" ? r.total : null, recharged: Number(item.system.uses?.value) > 0 };
   }
 
   async adjustHp(actor, token, delta) {

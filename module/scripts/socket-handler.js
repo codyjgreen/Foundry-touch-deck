@@ -3,6 +3,7 @@ import { MODULE_ID, PROTOCOL_VERSION, log, warn, MODULE_VERSION } from "./consta
 import { dispatch } from "./actions.js";
 import { setting } from "./settings.js";
 import { stats } from "./state.js";
+import { noteBridgeStatus, bridgeReplaced } from "./driver.js";
 
 export class Bridge {
   ws = null;
@@ -29,6 +30,7 @@ export class Bridge {
   setStatus(s) {
     this.status = s;
     Hooks.callAll(`${MODULE_ID}.status`, s);
+    noteBridgeStatus(s); // a paired browser that can't get online gives way to another GM's (driver.js)
   }
 
   connect() {
@@ -37,6 +39,7 @@ export class Bridge {
     const secret = setting("secret");
     this.pairing = !secret;
     this.setStatus(this.pairing ? "pairing" : "connecting");
+    if (this.stopped) return; // the status change just handed the deck to another browser (driver.js)
     let ws;
     try { ws = new WebSocket(url); } catch (e) { warn("Invalid relay URL", url, e); this.setStatus("error"); return; }
     this.ws = ws;
@@ -99,18 +102,24 @@ export class Bridge {
       if (msg.kind === "evt" && msg.topic === "bridge.replaced") {
         warn("Another GM browser took over the Touch Deck bridge.");
         this.stopped = true;
+        this.replaced = true; // not a failure of this browser's link: don't count it against its health
+        bridgeReplaced(); // re-elect: if this browser should still drive, it reconnects then
       }
     };
 
     ws.onclose = (ev) => {
       const wasOnline = this.status === "online";
       this.ws = null;
-      if (wasOnline) ui.notifications.warn(game.i18n.localize("FTD.Disconnected"));
+      if (wasOnline) { ui.notifications.warn(game.i18n.localize("FTD.Disconnected")); this.lostAt = Date.now(); }
+      if (this.replaced) { this.replaced = false; this.setStatus("idle"); return; }
       if (this.stopped || ev.code === 4003) { this.setStatus("error"); return; }
       // A pairing request that timed out shouldn't spam notifications; retry quietly.
       this.setStatus("connecting");
       this.timer = setTimeout(() => this.connect(), this.backoff);
-      this.backoff = Math.min(this.backoff * 2, 15000);
+      // Just lost a working relay (restarted, laptop woke up): keep trying every few seconds for a minute, so
+      // the deck is back within ~3 s of the relay rather than up to 15 s. After that, back off.
+      const recent = this.lostAt && Date.now() - this.lostAt < 60_000;
+      this.backoff = Math.min(this.backoff * 2, recent ? 2000 : 15000);
     };
     ws.onerror = () => {
       if (!this.everConnected && this.backoff === 1000) {

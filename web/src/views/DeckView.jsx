@@ -12,7 +12,8 @@ import { Btn, Menu, Drawer, Empty, Segmented, IconGrid, ColorRow, thumb, useEdge
 import { ActionForm } from "../components/ActionForm.jsx";
 import { SequenceEditor } from "../components/SequenceEditor.jsx";
 import { catalogFor } from "../lib/catalog.js";
-import { applyHint } from "../lib/pickers.js";
+import { applyHint, keyConfigurationError } from "../lib/pickers.js";
+import { keyOnAnotherScene } from "../lib/status.js";
 import { sceneButtons, hotbarButtons, isStarterLayout } from "../lib/pageBuilders.js";
 import { currentSceneId, sceneName, visiblePages, isLinked } from "../lib/sceneFollow.js";
 import { SetupWizard } from "../components/SetupWizard.jsx";
@@ -26,6 +27,10 @@ const KEY_MAX_PX = 240;
 
 export function DeckView() {
   const doc = deck.value;
+  return doc ? <DeckLayout doc={doc} /> : <Empty>Loading deck…</Empty>;
+}
+
+function DeckLayout({ doc }) {
   const pageId = deckPage.value;
   const editing = deckEditing.value;
   const setEditing = (v) => { deckEditing.value = v; };
@@ -44,7 +49,6 @@ export function DeckView() {
   const [naming, setNaming] = useState(null); // null | "new" | "rename"
   const [importing, setImporting] = useState(null); // parsed layout awaiting a choice
   const fileRef = useRef();
-  if (!doc) return <Empty>Loading deck…</Empty>;
   const macrosPage = pageId === "__macros";
   const s = state.value;
   // Brand-new deck: open the wizard by itself once per session, as soon as Foundry is there.
@@ -376,9 +380,9 @@ export function DeckView() {
           onMove={(from, to) => reorder("page", from, to)}
           class="grid gap-3 mx-auto"
           style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, maxWidth: `calc(${cols * KEY_MAX_PX}px + ${(cols - 1) * 0.75}rem)` }}
-          render={(b) => <DeckButton button={b} editing={editing} onEdit={(button) => setEdit({ where: "page", button })} />}
+          render={(b) => <DeckButton button={b} editing={editing} otherScene={keyOnAnotherScene(b, page, s)} onEdit={(button) => setEdit({ where: "page", button })} />}
           tail={editing && (
-            <button type="button" onClick={() => setEdit({ where: "page", button: { id: uid(), label: "New key", icon: "lucide:sparkles", color: "slate", action: "macro.execute", params: { name: "" }, _new: true } })}
+            <button type="button" onClick={() => setEdit({ where: "page", button: { id: uid(), label: "New key", icon: "lucide:sparkles", color: "slate", action: "", params: {}, _new: true } })}
               class="press aspect-square rounded border-2 border-rule-strong bg-leaf text-ink-2 flex flex-col items-center justify-center gap-1 font-semibold">
               <Plus size={32} aria-hidden="true" />Add key
             </button>
@@ -395,7 +399,7 @@ export function DeckView() {
           <div class="p-3">
             <SortableGrid editing inline items={doc.hotbar} onMove={(from, to) => reorder("hotbar", from, to)} class="flex flex-wrap gap-2"
               render={(b) => <DeckButton button={b} compact editing onEdit={(button) => setEdit({ where: "hotbar", button })} />}
-              tail={<Btn class="h-14" onClick={() => setEdit({ where: "hotbar", button: { id: uid(), label: "New key", icon: "lucide:sparkles", color: "slate", action: "combat.next", params: {}, _new: true } })}><Plus size={16} aria-hidden="true" />Add key</Btn>} />
+              tail={<Btn class="h-14" onClick={() => setEdit({ where: "hotbar", button: { id: uid(), label: "New key", icon: "lucide:sparkles", color: "slate", action: "", params: {}, _new: true } })}><Plus size={16} aria-hidden="true" />Add key</Btn>} />
           </div>
         </div>
       )}
@@ -579,6 +583,7 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove, on
   const params = params0(paramsText);
   const setParams = (p) => { setParamsText(JSON.stringify(p, null, 2)); setErr(null); };
   const entry = catalogFor(b.action, params);
+  const configurationError = params && keyConfigurationError(b.action, entry, params);
   const hold = needsHold({ ...b, params: params ?? b.params });
   const icons = ICON_NAMES.filter((n) => !iconQ || n.includes(iconQ.toLowerCase()));
   const customIcon = b.icon && !b.icon.startsWith("lucide:") ? b.icon : "";
@@ -588,8 +593,8 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove, on
       <div class="grid gap-5 md:grid-cols-[180px_minmax(0,1fr)]">
         <div class="md:sticky md:top-0 self-start">
           <div class="cap text-ink-2 mb-1.5">Preview</div>
-          <div class="w-40" style={{ containerType: "inline-size" }}><DeckButton button={{ ...b, params: params ?? b.params }} onEdit={() => {}} editing={false} /></div>
-          <Btn size="sm" class="w-40 mt-2" onClick={() => runButton({ ...b, params: params ?? {} })}><Play size={15} aria-hidden="true" />Try it</Btn>
+          <div class="w-40" style={{ containerType: "inline-size" }}><DeckButton button={{ ...b, params: params ?? b.params }} preview /></div>
+          <Btn size="sm" class="w-40 mt-2" disabled={!params || !!configurationError} onClick={() => runButton({ ...b, params: params ?? {} })}><Play size={15} aria-hidden="true" />Try it</Btn>
         </div>
         <div class="flex flex-col gap-5 min-w-0">
           <Field label="Label"><input class="inp" value={b.label} maxLength={40} onInput={(e) => set({ label: e.currentTarget.value })} /></Field>
@@ -599,6 +604,13 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove, on
               onChange={(action, p, hint) => { setB(applyHint({ ...b, action }, hint)); setParams(p); setBadField(false); }} />
           </div>
           {entry?.editor === "sequence" && <SequenceEditor label={b.label} params={params ?? {}} onChange={setParams} />}
+          <details class="border border-rule rounded" open={!params || undefined}>
+            <summary class="cursor-pointer px-3 py-3 min-h-11 font-semibold text-ink">Advanced: edit parameters (JSON)</summary>
+            <div class="p-3 pt-0">
+              <textarea class="inp font-mono text-sm min-h-32" aria-label="Parameters as JSON" value={paramsText} onInput={(e) => { setParamsText(e.currentTarget.value); setErr(null); }} />
+              {!params && <p class="text-bad text-sm mt-1">This isn't valid JSON yet.</p>}
+            </div>
+          </details>
 
           <fieldset>
             <legend class="cap text-ink-2 mb-1.5">Icon</legend>
@@ -623,17 +635,10 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove, on
             </span>
           </label>
 
-          <details class="border border-rule rounded">
-            <summary class="cursor-pointer px-3 min-h-11 flex items-center cap text-ink-2">Advanced: raw parameters</summary>
-            <div class="p-3 pt-0">
-              <textarea class="inp font-mono text-sm min-h-32" aria-label="Parameters as JSON" value={paramsText} onInput={(e) => { setParamsText(e.currentTarget.value); setErr(null); }} />
-              {!params && <p class="text-bad text-sm mt-1">This isn't valid JSON yet.</p>}
-            </div>
-          </details>
           {err && <p class="text-bad font-semibold" role="alert">{err}</p>}
 
           <div class="flex flex-wrap gap-2 border-t border-rule pt-4">
-            <Btn tone="red" size="lg" onClick={() => { if (!params) return setErr("Fix the raw parameters first: they aren't valid JSON."); const why = unconfigured(b, entry, params); if (why) { setErr(why); return pointAt(); } onSave({ ...b, params }); }}><Check size={18} aria-hidden="true" />Save key</Btn>
+            <Btn tone="red" size="lg" onClick={() => { if (!params) return setErr("Fix the raw parameters first: they aren't valid JSON."); if (configurationError) { setErr(configurationError); return pointAt(); } onSave({ ...b, params }); }}><Check size={18} aria-hidden="true" />Save key</Btn>
             {!edit.button._new && <>
               <Btn onClick={() => onDuplicate({ ...b, params: params ?? b.params })}><Copy size={16} aria-hidden="true" />Duplicate</Btn>
               <Btn aria-label="Move earlier" onClick={() => onMove(b, -1)}><ChevronLeft size={18} /></Btn>
@@ -653,16 +658,6 @@ function ButtonEditor({ edit, onClose, onSave, onDuplicate, onDelete, onMove, on
 const params0 = (text) => { try { return JSON.parse(text || "{}"); } catch { return null; } };
 
 /** Why a key can't be saved yet (no action, or a picked thing still missing), or null. */
-function unconfigured(b, entry, params) {
-  if (!b.action) return "Choose what the key does first.";
-  if (!entry || entry.local || entry.editor) return null;
-  // The thing the key works on (table, playlist, journal, door tag…), picked or typed: at least one must be set.
-  const keys = Object.keys(entry.params ?? {}).filter((k) => entry.params[k] === "" && /(^id$|Id$|^name$|^group$|^text$|^tag$)/.test(k));
-  if (!keys.length || keys.some((k) => params[k] != null && params[k] !== "") || (params.id != null && params.id !== "")) return null;
-  if (!entry.picker) return `Fill in ${keys.includes("tag") ? "the tag" : "the name"} first, so the key knows what to work on.`;
-  return `Pick a ${entry.picker === "lightTag" ? "light group" : entry.picker} first, so the key knows what to work on.`;
-}
-
 /** Ready-made layouts: this world's system first. Picking one goes through the usual Add pages / Replace deck choice. */
 function LayoutLibrary({ onPick, onClose }) {
   const list = layoutsFor(state.value.system?.id ?? null);
@@ -695,7 +690,7 @@ function ScenePicker({ scenes, onPick }) {
       <MapPin size={16} class="text-ink-3" aria-hidden="true" />
       <select class="inp !w-auto !min-h-11" aria-label="Link to a scene" value="" onChange={(e) => { const v = e.currentTarget.value; e.currentTarget.value = ""; const x = scenes.find((y) => y.id === v); if (x) onPick(x); }}>
         <option value="">Scenes…</option>
-        {scenes.map((x) => <option key={x.id} value={x.id}>{x.name}{x.active ? " (players are here)" : ""}</option>)}
+        {[...scenes].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true })).map((x) => <option key={x.id} value={x.id}>{x.name}{x.navName && x.navName !== x.name ? ` (${x.navName})` : ""}{x.active ? " (players are here)" : ""}</option>)}
       </select>
     </label>
   );

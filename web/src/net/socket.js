@@ -1,4 +1,5 @@
 // WebSocket client: PIN login, auth, request/response with timeouts, auto-reconnect.
+import { deviceLabel } from "../lib/device.js";
 const SESSION_KEY = "ftd.session";
 const listeners = new Map(); // topic -> Set<fn>
 const pending = new Map();
@@ -15,8 +16,7 @@ export const getSession = () => localStorage.getItem(SESSION_KEY);
 export const clearSession = () => localStorage.removeItem(SESSION_KEY);
 
 export async function login(pin) {
-  const device = /iPad|Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1 ? "iPad"
-    : /iPhone|Android/.test(navigator.userAgent) ? "Phone" : "Browser";
+  const device = deviceLabel(navigator.userAgent, navigator.maxTouchPoints);
   const r = await fetch("/api/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -40,6 +40,41 @@ const emit = (topic, data) => {
   listeners.get("*")?.forEach((fn) => fn(topic, data));
 };
 
+// A stalled network (packets held, socket still "open") looked fine for 10 s. Ping every 3 s; with no answer
+// for 7 s, drop the socket so the deck shows "offline", holds taps and reconnects.
+const PING_EVERY = 3000;
+const STALL_AFTER = 7000;
+let heartbeat = null;
+let lastPong = 0;
+function startHeartbeat(sock) {
+  clearInterval(heartbeat);
+  lastPong = performance.now();
+  heartbeat = setInterval(() => {
+    if (ws !== sock || sock.readyState !== 1) { clearInterval(heartbeat); return; }
+    if (document.visibilityState === "hidden") { lastPong = performance.now(); return; } // asleep: not a stall
+    if (performance.now() - lastPong > STALL_AFTER) {
+      clearInterval(heartbeat);
+      // Over a stalled link even the close handshake hangs: act as closed now, then close it.
+      const onclose = sock.onclose;
+      sock.onclose = null;
+      onclose?.call(sock, { code: 4000 });
+      try { sock.close(4000, "stalled"); } catch { /* gone */ }
+      return;
+    }
+    try { sock.send(JSON.stringify({ v: 1, kind: "ping", id: 0, t: performance.now() })); } catch { /* closing */ }
+  }, PING_EVERY);
+}
+
+// Back from the background (an iPad screen waking): timers may not have run while hidden, so the last answer
+// looks old. Give the link a fresh deadline and ping straight away, telling the relay to re-learn the clock
+// offset (a sleeping iPad's clock may have paused) before any tap is measured against it.
+function wakeProbe() {
+  if (!ws || ws.readyState !== 1) return;
+  lastPong = performance.now();
+  try { ws.send(JSON.stringify({ v: 1, kind: "ping", id: 0, t: performance.now(), resume: true })); } catch { /* closing */ }
+}
+if (typeof window !== "undefined") window.addEventListener("pageshow", wakeProbe);
+
 export function connect(onStatus) {
   if (onStatus) statusCb = onStatus;
   clearTimeout(reconnectTimer);
@@ -52,15 +87,17 @@ export function connect(onStatus) {
   ws.onopen = () => {
     let info;
     try { info = authInfo(); } catch { info = undefined; }
-    ws.send(JSON.stringify({ v: 1, kind: "auth", role: "deck", session, info }));
+    ws.send(JSON.stringify({ v: 1, kind: "auth", role: "deck", session, info, t: performance.now() }));
   };
   ws.onmessage = (ev) => {
     let m;
     try { m = JSON.parse(ev.data); } catch { return; }
+    if (m.kind === "pong") { lastPong = performance.now(); return; }
     if (m.kind === "auth") {
       if (!m.ok) { clearSession(); statusCb("login", m.error); return; }
       backoff = 500;
       statusCb("online");
+      startHeartbeat(ws);
       emit("hello", m);
     } else if (m.kind === "res") {
       const p = pending.get(m.id);
@@ -73,6 +110,7 @@ export function connect(onStatus) {
     }
   };
   ws.onclose = (ev) => {
+    clearInterval(heartbeat);
     for (const [, p] of pending) { clearTimeout(p.timer); p.reject(Object.assign(new Error("Connection lost before Foundry answered. Check Foundry: it may have happened."), { code: "CONNECTION_LOST" })); } // sent: outcome unknown
     pending.clear();
     ws = null;
@@ -109,11 +147,13 @@ function rawRequest(action, params = {}, { timeout = timeoutFor(action) } = {}) 
     const id = ++seq;
     const timer = setTimeout(() => { pending.delete(id); reject(Object.assign(new Error("Timed out"), { code: "TIMEOUT" })); }, timeout);
     pending.set(id, { resolve, reject, timer });
-    ws.send(JSON.stringify({ v: 1, kind: "req", id, action, params }));
+    // sentAt (this page's monotonic clock) + ttl: the relay drops a tap that took longer than we wait for it.
+    ws.send(JSON.stringify({ v: 1, kind: "req", id, action, params, sentAt: performance.now(), ttl: timeout }));
   });
 }
 
 // iPad Safari suspends sockets when the screen sleeps; reconnect immediately on wake.
 document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && (!ws || ws.readyState > 1)) { backoff = 500; connect(); }
+  if (document.visibilityState !== "visible") return;
+  if (!ws || ws.readyState > 1) { backoff = 500; connect(); } else wakeProbe();
 });

@@ -16,6 +16,9 @@ const CHECKS = {
     ["Perception", "skill", "prc"], ["Insight", "skill", "ins"], ["Investigation", "skill", "inv"], ["Stealth", "skill", "ste"],
     ["Survival", "skill", "sur"], ["Arcana", "skill", "arc"], ["History", "skill", "his"], ["Religion", "skill", "rel"],
     ["Nature", "skill", "nat"], ["Athletics", "skill", "ath"], ["Acrobatics", "skill", "acr"], ["Deception", "skill", "dec"],
+    ["Medicine", "skill", "med"], ["Sleight of Hand", "skill", "slt"], ["Animal Handling", "skill", "ani"], ["Intimidation", "skill", "itm"],
+    ["Performance", "skill", "prf"], ["Persuasion", "skill", "per"],
+    ["STR check", "ability", "str"], ["DEX check", "ability", "dex"], ["CON check", "ability", "con"], ["INT check", "ability", "int"], ["WIS check", "ability", "wis"], ["CHA check", "ability", "cha"],
     ["STR save", "save", "str"], ["DEX save", "save", "dex"], ["CON save", "save", "con"], ["INT save", "save", "int"], ["WIS save", "save", "wis"], ["CHA save", "save", "cha"],
     ["Initiative", "initiative", "init"],
   ],
@@ -29,7 +32,8 @@ const CHECKS = {
 export function PartyView() {
   const s = state.value;
   const [focus, setFocus] = useState(null);
-  const online = s.party.filter((p) => p.online).length;
+  // Players, not characters: one player with two characters counts once.
+  const online = new Set(s.party.filter((p) => p.online).map((p) => p.player ?? p.id)).size;
   return (
     <div class="p-3 max-w-[105rem] mx-auto">
       <Section title="Party" note={s.party.length ? `${s.party.length} character${s.party.length === 1 ? "" : "s"} · ${online} player${online === 1 ? "" : "s"} online` : null} pad={false}>
@@ -479,17 +483,20 @@ function GroupRoll() {
       if (rollers === "players") {
         const data = await act("party.request", { kind, key, label });
         if (!data) return;
-        partyRoll.value = { label, kind, key, requestId: data.requestId, results: sortRows(data.results), at: new Date() };
+        // The "party.rollStarted" event may already have shown it (and answers may have come in): keep those.
+        if (partyRoll.value?.requestId !== data.requestId) partyRoll.value = { label, kind, key, requestId: data.requestId, results: sortRows(data.results), at: new Date() };
         const asked = data.results.filter((r) => r.waiting).length;
         toast(asked ? `Asked ${asked} ${asked === 1 ? "player" : "players"} to roll ${label}` : "No players are online to ask", asked ? "ok" : "info", 2600);
       } else {
-        const data = await act("party.roll", { kind, key, rollMode: mode, mode: rollPrefs.value.mode });
+        const data = await act("party.roll", { kind, key, label, rollMode: mode, mode: rollPrefs.value.mode });
         if (data) partyRoll.value = { label, kind, key, results: data.results, at: new Date() };
       }
     } finally { setBusy(false); }
   };
   // A character with no player online: the GM rolls for them (secretly, as Blind).
   const rollFor = async (row) => {
+    // Still waiting on the player: take the roll back from them first (their prompt closes).
+    if (row.waiting && res.requestId) request("party.requestCancel", { requestId: res.requestId, actorId: row.actorId }).catch(() => { /* the roll below still happens */ });
     const data = await act("party.roll", { actorIds: [row.actorId], kind: res.kind, key: res.key, rollMode: "blind", mode: rollPrefs.value.mode });
     const r = data?.results?.[0];
     if (!r || partyRoll.value !== res) return;
@@ -523,9 +530,10 @@ function GroupRoll() {
                   {r.total != null ? <>
                     {pass != null && <span class={`cap text-sm rounded-[3px] px-1.5 ${pass ? "bg-ok-fill text-white" : "bg-leaf-3 text-ink-2"}`}>{pass ? "Pass" : "Fail"}</span>}
                     <span class="num text-2xl w-10 text-right">{r.total}</span>
-                  </> : r.waiting ? <span class="text-sm text-ink-2 truncate">Waiting for {r.player ?? "the player"}…</span>
-                    : r.offline ? <span class="flex items-center gap-2"><span class="text-sm text-ink-2"><span class="sm:hidden">Offline</span><span class="max-sm:hidden">No player online</span></span><Btn size="sm" onClick={() => rollFor(r)}>Roll for them</Btn></span>
-                    : r.declined ? <span class="flex items-center gap-2"><span class="text-sm text-ink-2">Not rolled</span><Btn size="sm" onClick={() => rollFor(r)}>Roll for them</Btn></span>
+                  </> : r.down ? <span class="text-sm text-ink-2">Down: can't roll</span>
+                    : r.waiting ? <span class="flex items-center gap-2 shrink-0"><span class="text-sm text-ink-2"><span class="sm:hidden">Waiting…</span><span class="max-sm:hidden truncate inline-block max-w-48 align-bottom">Waiting for {r.player ?? "the player"}…</span></span><Btn size="sm" class="whitespace-nowrap" onClick={() => rollFor(r)}>Roll for them</Btn></span>
+                    : r.offline ? <span class="flex items-center gap-2 shrink-0"><span class="text-sm text-ink-2"><span class="sm:hidden">Offline</span><span class="max-sm:hidden">No player online</span></span><Btn size="sm" class="whitespace-nowrap" onClick={() => rollFor(r)}>Roll for them</Btn></span>
+                    : r.declined ? <span class="flex items-center gap-2 shrink-0"><span class="text-sm text-ink-2">Not rolled</span><Btn size="sm" class="whitespace-nowrap" onClick={() => rollFor(r)}>Roll for them</Btn></span>
                     : <span class="text-sm text-bad truncate max-w-48">{r.error ?? "?"}</span>}
                 </div>
               );

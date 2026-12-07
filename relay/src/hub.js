@@ -35,6 +35,33 @@ const DECK_SAVE_MESSAGES = {
   SAVE_FAILED: "The relay couldn't write the deck to disk. Check there's free space, then try again.",
 };
 const now = () => Date.now();
+
+/**
+ * How long a deck message was on the way. Decks stamp messages with their own monotonic clock (t / sentAt,
+ * performance.now()), which shares no zero with ours, so we keep the smallest (relay time - deck time) seen on
+ * this connection as "no delay" and measure each message against it. Pure apart from client.minLag.
+ */
+// Our side uses a monotonic clock too, so a wall-clock change on this computer can't age every tap at once.
+// "No delay" is the smallest offset over the deck's last few pings (one every 3 s), not over the whole
+// connection: if either clock jumps (an iPad's paused while asleep), it re-learns within ~30 s, and at once when
+// the deck says it just woke up (ping with resume).
+const mono = () => performance.now();
+const LAG_WINDOW = 10;
+export const lagSample = (t) => (typeof t === "number" && Number.isFinite(t) ? mono() - t : Infinity);
+export function noteLag(client, t, reset = false) {
+  const sample = lagSample(t);
+  if (!Number.isFinite(sample)) return;
+  if (reset || !Array.isArray(client.lags)) client.lags = [];
+  client.lags.push(sample);
+  if (client.lags.length > LAG_WINDOW) client.lags.shift();
+  client.minLag = Math.min(...client.lags);
+}
+export function tapAge(client, msg) {
+  if (typeof msg.sentAt !== "number" || !Number.isFinite(msg.sentAt) || typeof msg.ttl !== "number" || !(msg.ttl > 0)) return null;
+  const sample = mono() - msg.sentAt;
+  if (!(sample >= client.minLag)) { noteLag(client, msg.sentAt); return 0; }
+  return sample - client.minLag;
+}
 // Resource limits, so one busy or misbehaving screen can't hog the relay mid-session.
 export const LIMITS = {
   socketsPerIp: 24,           // an iPad with a few tabs is ~4; this only stops floods
@@ -327,7 +354,10 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
       let msg;
       try { msg = JSON.parse(raw); } catch { return; }
       if (!msg || typeof msg !== "object") return;
-      if (msg.kind === "ping") return send(ws, { kind: "pong", id: msg.id });
+      if (msg.kind === "ping") {
+        if (client && typeof msg.t === "number") noteLag(client, msg.t, msg.resume === true);
+        return send(ws, { kind: "pong", id: msg.id });
+      }
 
       if (!role) {
         if (msg.kind !== "auth") return ws.close(4001, "auth required");
@@ -364,7 +394,8 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
           if (!s) { note(`deck refused: signed out or expired session (${ip})`); send(ws, { kind: "auth", ok: false, error: "BAD_SESSION" }); return ws.close(4003, "bad session"); }
           role = "deck";
           clearTimeout(authTimer);
-          client = { id: crypto.randomUUID().slice(0, 8), ws, device: s.device, session: s.id, exp: s.exp, key: typeof msg.info?.key === "string" ? msg.info.key.slice(0, 40) : null, ip, since: now(), name: cleanName(msg.info?.name), view: cleanView(msg.info?.view) };
+          client = { id: crypto.randomUUID().slice(0, 8), ws, device: s.device, session: s.id, exp: s.exp, key: typeof msg.info?.key === "string" ? msg.info.key.slice(0, 40) : null, ip, since: now(), name: cleanName(msg.info?.name), view: cleanView(msg.info?.view), minLag: Infinity };
+          noteLag(client, msg.t);
           decksClients.set(client.id, client);
           note(`deck connected: ${client.name ?? s.device ?? "device"} (${decksClients.size} open)`);
           send(ws, { kind: "auth", ok: true, role, protocol: PROTOCOL_VERSION, bridge: bridgeStatus(), deck: deckDoc, pairs: pairList(), clientId: client.id, clients: clientList() });
@@ -381,6 +412,13 @@ export function createHub({ auth, decks, requestTimeoutMs = 8000, isBridgeAddrOk
           cutOff(client);
           replyError(ws, msg.id, "SIGNED_OUT", "This screen's sign-in has ended. Sign in again with the PIN.");
           return ws.close(4003, "session ended");
+        }
+        // A tap held up on the network (a stalled Wi-Fi) arrives after the deck already said "timed out": doing it
+        // now would surprise the GM (a late Next turn or damage). Drop it instead.
+        const age = tapAge(client, msg);
+        if (age != null && age > msg.ttl - 500) {
+          note(`dropped a late ${String(msg.action).slice(0, 40)} from ${client.name ?? "a deck"} (${Math.round(age / 1000)} s on the way)`);
+          return replyError(ws, msg.id, "EXPIRED", "That tap arrived too late and was not done.");
         }
         if (/^(deck|relay)\./.test(msg.action)) return handleRelayAction(client, msg);
         // Once a GM screen is set, only it can delete effects, import monsters or clear the session recap.

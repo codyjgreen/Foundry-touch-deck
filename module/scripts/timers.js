@@ -3,6 +3,7 @@
 // with a button to remove it. Foundry itself doesn't remove expired effects, so this is a reminder, not automation.
 
 import { ActionError, need } from "./errors.js";
+import { isDriver } from "./driver.js";
 
 /**
  * One effect's timer from its duration, or null when it isn't timed in combat.
@@ -86,7 +87,7 @@ export function newlyExpired(combatants, seen) {
 export function registerTimerHooks(bridge) {
   const seen = new Set();
   Hooks.on("combatTurnChange", (combat) => {
-    if (!game.user?.isGM || game.users.activeGM?.id !== game.user.id || bridge.status !== "online") return;
+    if (!isDriver() || bridge.status !== "online") return;
     // Durations are recomputed for the new turn before reading them.
     for (const c of combat.combatants) for (const e of effectsOf(c.actor)) { try { e.updateDuration?.(); } catch { /* older core */ } }
     for (const x of newlyExpired(combat.combatants, seen)) {

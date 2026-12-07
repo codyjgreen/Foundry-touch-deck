@@ -8,14 +8,14 @@ test("only game-changing taps are held", () => {
   for (const a of ["state.get", "journal.page", "actor.statblock", "fx.search".replace("fx.", "x."), "setup.inspect", "damage.prepare", "party.restPreview", "relay.info"]) assert.ok(!queueable(a), a);
 });
 
-test("held taps are sent in order when the connection is back; older than 30 s are dropped", async () => {
+test("held taps are sent in order when the connection is back; older than 90 s are dropped", async () => {
   let t = 0;
   const q = createQueue({ now: () => t });
   assert.equal(q.add("door.set", { wallId: "a" }), true);
-  t = 5000; q.add("combat.next", {});
-  t = 20000; q.add("light.all", { on: true });
+  t = 15000; q.add("combat.next", {});
+  t = 60000; q.add("light.all", { on: true });
   assert.equal(q.add("state.get", {}), false);
-  t = 34000; // the door tap is 34 s old now, the others under 30
+  t = 94000; // the door tap is 94 s old now, the others under 90 (a GM reload on a big world took up to 77 s)
   const sent = [];
   const r = await q.flush(async (a) => { sent.push(a); });
   assert.deepEqual(sent, ["combat.next", "light.all"]);

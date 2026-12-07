@@ -69,7 +69,10 @@ export function absolutizeHtml(html) {
 
 export async function showJournal(doc, { force = true, users } = {}) {
   const Journal = foundry.documents?.collections?.Journal ?? globalThis.Journal;
-  return Journal.show(doc, { force, users });
+  // To the players only: popping it open on the GM's own screen (QA) covered the map mid-game.
+  const to = users ?? game.users.filter((u) => u.active && !u.isGM).map((u) => u.id);
+  if (!to.length) return null;
+  return Journal.show(doc, { force, users: to });
 }
 
 export function stripHtml(html) {
