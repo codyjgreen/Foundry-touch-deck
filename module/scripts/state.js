@@ -388,7 +388,7 @@ const BUILDERS = {
     const s = scene();
     if (!s?.regions) return { regions: [] };
     return {
-      regions: s.regions.filter((r) => r.behaviors.size > 0).map((r) => {
+      regions: s.regions.filter((r) => (r.behaviors?.size ?? 0) > 0).map((r) => {
         const b = r.bounds ?? r.object?.bounds;
         return {
           id: r.id, name: r.name, color: r.color?.css ?? String(r.color ?? "#888"), hidden: !!r.hidden,

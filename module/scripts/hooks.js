@@ -161,7 +161,7 @@ export function registerStateHooks(bridge) {
   // walls the deck sketched, and tokens moving or appearing.
   const sketchChanged = () => { bumpSketch(); mark("sketch"); };
   onDocs(["Drawing"], (doc) => { if (isViewed(doc)) sketchChanged(); });
-  onDocs(["Wall"], (doc) => { if (isViewed(doc) && isSketch(doc)) sketchChanged(); });
+  onDocs(["Wall", "Region"], (doc) => { if (isViewed(doc) && isSketch(doc)) sketchChanged(); });
   onDocs(["Token"], (doc, verb, changes) => {
     if (isViewed(doc) && (verb !== "update" || ["x", "y", "hidden", "name", "texture", "width", "height"].some((k) => k in (changes ?? {})))) sketchChanged();
   });

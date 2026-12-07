@@ -163,11 +163,15 @@ State: `selected[].pile` adds `items:[{id, name, img, type, qty}]` (up to 60) an
 ### Added with Touch Sketch (Scene › Sketch)
 | Action | Params |
 |---|---|
-| `sketch.map` | → `{sceneId, name, src, rect, gridSize, tokens:[{id, name, img, x, y, size, hidden}], strokes:[{id, color, width, alpha, points}], walls:[{id, c, door}], sketches, canUndo}` (absolute scene coordinates; only the deck's own sketches and sketched walls) |
-| `sketch.stroke` | `{points:[x, y, …], color?: "#rrggbb", width? = 6, tool?: pen\|marker\|laser}` → `{id}` (laser: `{id, temp:true}`, deleted after 2.5 s). A Drawing flagged `flags.foundry-touch-deck.sketch` |
-| `sketch.erase` | `{x, y, radius?}` or `{points:[x, y, …], radius?}` (a swipe) → `{removed}`: only the deck's sketches |
-| `sketch.undo` | → `{undone: "stroke"\|"walls"\|null, removed}` (last sketch action on this scene, kept on the GM client) |
-| `sketch.clear` | → `{removed}`: every deck sketch on the viewed scene (sketched walls stay). GM screens only |
-| `sketch.walls` | `{points, kind?: wall\|door\|secret}` → `{walls}`: the line straightened into walls. GM screens only |
+| `sketch.map` | → `{sceneId, name, src, rect, gridSize, gridDistance, gridUnits, tokens:[{id, name, img, x, y, size, hidden}], strokes:[{id, color, width, alpha, hidden, points}], stamps:[{id, x, y, w, h, text, round, color, textColor, hidden}], areas:[{id, kind, x, y, radius, rotation, angle, length, width, color, hidden, label}], walls:[{id, c, door}], sketches, canUndo}` (absolute scene coordinates; only the deck's own sketches, spell areas and sketched walls) |
+| `sketch.stroke` | `{points:[x, y, …], color?: "#rrggbb", width? = 6, tool?: pen\|marker\|laser, hidden?}` → `{id}` (laser: `{id, temp:true}`, deleted after 2.5 s). A Drawing flagged `flags.foundry-touch-deck.sketch`; `hidden` = GM only |
+| `sketch.stamp` | `{x, y, stamp: 1–99\|x\|bang\|ask\|star\|text, text?, color?, size?, hidden?}` → `{id, label}`: a text Drawing (numbers and symbols in a filled circle) |
+| `sketch.area` | `{kind: circle\|cone\|line, x, y, tx, ty, color?, hidden?}` → `{id, units, label}`: a Region with one shape (v14 spell area), whole grid steps, `displayMeasurements`; `hidden` = GM-only visibility |
+| `sketch.erase` | `{x, y, radius?}` or `{points:[x, y, …], radius?}` (a swipe) → `{removed}`: only the deck's sketches, stamps and spell areas (an area when the eraser crosses its middle or edge) |
+| `sketch.undo` | → `{undone: "stroke"\|"area"\|"walls"\|"door"\|null, removed}` (last sketch action on this scene, kept on the GM client; a door split puts the original wall back under its own id) |
+| `sketch.clear` | → `{removed}`: every deck sketch, stamp and spell area on the viewed scene (sketched walls stay). GM screens only |
+| `sketch.walls` | `{points, kind?: wall\|door\|secret, snap? = true}` → `{walls}`: the line straightened into walls, ends on the half-grid. GM screens only |
+| `sketch.room` | `{x0, y0, x1, y1, snap? = true}` → `{walls: 4}`. GM screens only |
+| `sketch.door` | `{x, y, kind?: door\|secret, radius?}` → `{door: kind\|null}`: cuts a one-square door into the nearest sketched wall, or turns a sketched door back into a wall. GM screens only |
 
-State: `sketchRev` (a number) changes when drawings, sketched walls or tokens change on the viewed scene; the Sketch tab reloads `sketch.map` on it.
+State: `sketchRev` (a number) changes when drawings, sketched walls, sketch spell areas or tokens change on the viewed scene; the Sketch tab reloads `sketch.map` on it.

@@ -76,6 +76,10 @@ export function strokeToDrawing(points, { color, width, alpha = 1 }) {
 
 /** Does an eraser circle at (x, y) touch this drawing's stroke? `d` has x, y, shape.points, strokeWidth. */
 export function hits(d, x, y, radius) {
+  if (d.shape?.type === "r" || d.shape?.type === "e") {
+    const x0 = d.x ?? 0, y0 = d.y ?? 0, w = d.shape.width ?? 0, h = d.shape.height ?? 0;
+    return x >= x0 - radius && x <= x0 + w + radius && y >= y0 - radius && y <= y0 + h + radius;
+  }
   const p = d.shape?.points ?? [];
   const r = radius + (d.strokeWidth ?? 0) / 2;
   const r2 = r * r;
@@ -103,14 +107,107 @@ export function swipePoints(points, step, max = 400) {
 }
 
 /** Wall coordinates [x0, y0, x1, y1] along a sketched line, straightened to about a quarter of a grid square. */
-export function strokeToWalls(points, gridSize = 100) {
+export function strokeToWalls(points, gridSize = 100, { snap = false } = {}) {
   const pts = simplify(points, Math.max(4, gridSize / 4));
-  const walls = [];
+  let walls = [];
   for (let i = 0; i + 3 < pts.length; i += 2) {
     const c = [pts[i], pts[i + 1], pts[i + 2], pts[i + 3]].map(Math.round);
     if (c[0] === c[2] && c[1] === c[3]) continue;
     walls.push(c);
   }
+  if (snap) walls = snapWalls(walls, gridSize / 2);
   if (walls.length > MAX_WALLS) throw new GeomError(`that line would make more than ${MAX_WALLS} walls`);
   return walls;
+}
+
+// ---- snapping, rooms and doors -----------------------------------------------------------------
+
+/** Round a point to the nearest multiple of `step` (Foundry's square grid starts at 0, 0). */
+export const snapPoint = (x, y, step) => (step > 0 ? [Math.round(x / step) * step, Math.round(y / step) * step] : [Math.round(x), Math.round(y)]);
+
+/** Snap wall ends to `step`, dropping walls that shrink to nothing and exact repeats. */
+export function snapWalls(walls, step) {
+  const seen = new Set();
+  const out = [];
+  for (const w of walls) {
+    const c = [...snapPoint(w[0], w[1], step), ...snapPoint(w[2], w[3], step)];
+    if (c[0] === c[2] && c[1] === c[3]) continue;
+    const key = c.join(","), back = [c[2], c[3], c[0], c[1]].join(",");
+    if (seen.has(key) || seen.has(back)) continue;
+    seen.add(key);
+    out.push(c);
+  }
+  return out;
+}
+
+/** Four walls around the rectangle between two corners (snapped to `step`). Throws if it's too small. */
+export function roomWalls(x0, y0, x1, y1, step = 0, minSize = 10) {
+  const [ax, ay] = snapPoint(Math.min(x0, x1), Math.min(y0, y1), step);
+  const [bx, by] = snapPoint(Math.max(x0, x1), Math.max(y0, y1), step);
+  if (bx - ax < minSize || by - ay < minSize) throw new GeomError("Drag out a bigger room");
+  return [[ax, ay, bx, ay], [bx, ay, bx, by], [bx, by, ax, by], [ax, by, ax, ay]];
+}
+
+/** Distance from a point to a wall, and how far along it (0..1) the closest point is. */
+export function nearWall(c, x, y) {
+  const dx = c[2] - c[0], dy = c[3] - c[1];
+  const len2 = dx * dx + dy * dy;
+  const t = len2 ? Math.max(0, Math.min(1, ((x - c[0]) * dx + (y - c[1]) * dy) / len2)) : 0;
+  return { dist: Math.hypot(c[0] + t * dx - x, c[1] + t * dy - y), t };
+}
+
+/**
+ * Cut a door `doorLen` long out of wall `c` around the tapped point. → { door, rest: [walls] }.
+ * A wall not much longer than the door becomes the door entirely.
+ */
+export function splitForDoor(c, x, y, doorLen) {
+  const len = Math.hypot(c[2] - c[0], c[3] - c[1]);
+  if (len <= doorLen * 1.25) return { door: c.slice(), rest: [] };
+  const at = nearWall(c, x, y).t * len;
+  const a = Math.max(0, Math.min(len - doorLen, at - doorLen / 2));
+  const b = a + doorLen;
+  const pt = (d) => [Math.round(c[0] + ((c[2] - c[0]) * d) / len), Math.round(c[1] + ((c[3] - c[1]) * d) / len)];
+  const [p1, p2] = [pt(a), pt(b)];
+  const rest = [];
+  if (a > 1) rest.push([c[0], c[1], ...p1]);
+  if (len - b > 1) rest.push([...p2, c[2], c[3]]);
+  return { door: [...p1, ...p2], rest };
+}
+
+// ---- spell areas -------------------------------------------------------------------------------
+
+export const AREA_KINDS = ["circle", "cone", "line"];
+const deg = (r) => ((((r * 180) / Math.PI) % 360) + 360) % 360;
+
+/**
+ * The size and direction of a spell area dragged from (x, y) to (tx, ty), in whole grid steps
+ * (5 ft on a 5 ft grid). `grid` = { size (px), distance (units per square) }.
+ * → { kind, x, y, units, radius (px), rotation (degrees, 0 = right), length?, width? }
+ */
+export function areaFromDrag(kind, x, y, tx, ty, grid, { lineWidthUnits } = {}) {
+  if (!AREA_KINDS.includes(kind)) throw new GeomError("kind must be circle, cone or line");
+  const size = grid?.size > 0 ? grid.size : 100, dist = grid?.distance > 0 ? grid.distance : 5;
+  const perUnit = size / dist;
+  const raw = Math.hypot(tx - x, ty - y) / perUnit;
+  const units = Math.max(dist, Math.round(raw / dist) * dist);
+  const radius = units * perUnit;
+  const rotation = Math.round(deg(Math.atan2(ty - y, tx - x)));
+  const out = { kind, x: Math.round(x), y: Math.round(y), units, radius, rotation };
+  if (kind === "line") { out.length = radius; out.width = (lineWidthUnits ?? dist) * perUnit; }
+  return out;
+}
+
+/** Is (px, py) inside a spell area (within `pad` px)? `a` as from areaFromDrag (cone has `angle`). */
+export function inArea(a, px, py, pad = 0) {
+  const dx = px - a.x, dy = py - a.y;
+  const d = Math.hypot(dx, dy);
+  if (a.kind === "circle") return d <= a.radius + pad;
+  const r = (a.rotation * Math.PI) / 180;
+  const along = dx * Math.cos(r) + dy * Math.sin(r);
+  const across = -dx * Math.sin(r) + dy * Math.cos(r);
+  if (a.kind === "line") return along >= -pad && along <= a.length + pad && Math.abs(across) <= a.width / 2 + pad;
+  if (d <= pad) return true;
+  if (d > a.radius + pad) return false;
+  const half = ((a.angle ?? 53.13) / 2) * (Math.PI / 180);
+  return Math.abs(Math.atan2(across, along)) <= half + Math.asin(Math.min(1, pad / Math.max(d, 1)));
 }

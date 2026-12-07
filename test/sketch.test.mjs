@@ -1,7 +1,7 @@
 // Touch Sketch: stroke geometry (module side), the deck's view math, and the sketch actions against a fake scene.
 import { test, before } from "node:test";
 import assert from "node:assert/strict";
-import { cleanPoints, cleanColor, simplify, strokeToDrawing, hits, strokeToWalls, swipePoints, GeomError } from "../module/scripts/sketch-geom.js";
+import { cleanPoints, cleanColor, simplify, strokeToDrawing, hits, strokeToWalls, swipePoints, GeomError, snapWalls, roomWalls, splitForDoor, areaFromDrag, inArea } from "../module/scripts/sketch-geom.js";
 import { viewTransform, toScene, toPanel, pinch, addPoint } from "../web/src/lib/sketchView.js";
 
 test("points are checked and rounded", () => {
@@ -45,6 +45,30 @@ test("a wobbly line becomes a few straight wall segments", () => {
   assert.throws(() => strokeToWalls(Array.from({ length: 1000 }, (_, i) => (i % 2 ? (i % 4 === 1 ? 0 : 500) : i * 10)), 10), GeomError);
 });
 
+test("snapping, rooms and doors", () => {
+  assert.deepEqual(strokeToWalls([3, 4, 197, 2], 100, { snap: true }), [[0, 0, 200, 0]], "ends land on the half-grid");
+  assert.deepEqual(snapWalls([[0, 0, 10, 0], [0, 0, 100, 0], [100, 0, 0, 0]], 50), [[0, 0, 100, 0]], "tiny and repeated walls go");
+  assert.deepEqual(roomWalls(390, 310, 12, 8, 50), [[0, 0, 400, 0], [400, 0, 400, 300], [400, 300, 0, 300], [0, 300, 0, 0]]);
+  assert.throws(() => roomWalls(0, 0, 5, 5, 0), GeomError);
+  assert.deepEqual(splitForDoor([0, 0, 400, 0], 200, 5, 100), { door: [150, 0, 250, 0], rest: [[0, 0, 150, 0], [250, 0, 400, 0]] });
+  assert.deepEqual(splitForDoor([0, 0, 400, 0], 10, 0, 100).rest, [[100, 0, 400, 0]], "a door near the corner stays inside the wall");
+  assert.deepEqual(splitForDoor([0, 0, 110, 0], 50, 0, 100), { door: [0, 0, 110, 0], rest: [] }, "a short wall becomes the door");
+});
+
+test("spell areas come in whole grid steps and the eraser can find them", () => {
+  const g = { size: 100, distance: 5 };
+  const c = areaFromDrag("circle", 500, 500, 500 + 390, 500, g);
+  assert.equal(c.units, 20); assert.equal(c.radius, 400);
+  const cone = { ...areaFromDrag("cone", 0, 0, 0, -310, g), angle: 53.13 };
+  assert.equal(cone.units, 15); assert.equal(cone.rotation, 270, "pointing up the screen");
+  assert.ok(inArea(cone, 0, -200)); assert.ok(!inArea(cone, 200, -50));
+  const line = areaFromDrag("line", 0, 0, 600, 0, g);
+  assert.equal(line.length, 600); assert.equal(line.width, 100);
+  assert.ok(inArea(line, 300, 40)); assert.ok(!inArea(line, 300, 80));
+  assert.equal(areaFromDrag("circle", 0, 0, 1, 0, g).units, 5, "never smaller than one square");
+  assert.throws(() => areaFromDrag("square", 0, 0, 1, 1, g), GeomError);
+});
+
 test("the map fits the panel, and screen and scene points round-trip", () => {
   const rect = { x: 250, y: 250, width: 2000, height: 1000 };
   const t = viewTransform(rect, 1000, 1000);
@@ -73,17 +97,19 @@ test("points closer than the gap are skipped", () => {
 
 // ---- actions against a tiny fake scene ----------------------------------------------------------
 let SKETCH;
-const made = { Drawing: new Map(), Wall: new Map() };
+const made = { Drawing: new Map(), Wall: new Map(), Region: new Map() };
 let n = 0;
 const coll = (m) => ({ get: (id) => m.get(id), get contents() { return [...m.values()]; } });
 const scene = {
-  id: "s1", name: "Crypt", drawings: coll(made.Drawing), walls: coll(made.Wall), thumb: "t.webp",
-  async createEmbeddedDocuments(type, list) { return list.map((d) => { const doc = { id: `${type[0]}${++n}`, ...d }; made[type].set(doc.id, doc); return doc; }); },
+  id: "s1", name: "Crypt", drawings: coll(made.Drawing), walls: coll(made.Wall), regions: coll(made.Region), thumb: "t.webp",
+  async createEmbeddedDocuments(type, list) { return list.map((d) => { const { _id, ...rest } = d; const doc = { id: _id ?? `${type[0]}${++n}`, ...rest }; made[type].set(doc.id, doc); return doc; }); },
   async deleteEmbeddedDocuments(type, ids) { for (const id of ids) made[type].delete(id); },
 };
 before(async () => {
-  globalThis.canvas = { scene, dimensions: { sceneRect: { x: 0, y: 0, width: 1000, height: 1000 } }, grid: { size: 100 }, tokens: { placeables: [] }, level: { id: "L1", background: { src: "maps/crypt.webp" } } };
-  globalThis.CONST = { WALL_DOOR_TYPES: { NONE: 0, DOOR: 1, SECRET: 2 } };
+  globalThis.canvas = { scene, dimensions: { sceneRect: { x: 0, y: 0, width: 1000, height: 1000 } }, grid: { size: 100, distance: 5, units: "ft" }, tokens: { placeables: [] }, level: { id: "L1", background: { src: "maps/crypt.webp" } } };
+  globalThis.CONST = { WALL_DOOR_TYPES: { NONE: 0, DOOR: 1, SECRET: 2 }, REGION_VISIBILITY: { LAYER_UNLOCKED: 4, LAYER: 0, GAMEMASTER: 1, OBSERVER: 3, ALWAYS: 2 } };
+  globalThis.game = { settings: { get: (ns, k) => ({ gridTemplates: false, coneTemplateType: "round" })[k] } };
+  globalThis.CONFIG = {};
   globalThis.window = { location: { origin: "http://foundry" } };
   globalThis.foundry = { utils: {} };
   ({ SKETCH_ACTIONS: SKETCH } = await import("../module/scripts/sketch.js"));
@@ -120,4 +146,54 @@ test("a sketched line becomes doors, and undo removes the whole line", async () 
   assert.deepEqual(await SKETCH["sketch.undo"](), { undone: "walls", removed: 2 });
   assert.equal(made.Wall.size, 0);
   await assert.rejects(SKETCH["sketch.walls"]({ points: [0, 0, 1, 1], kind: "portcullis" }), { code: "BAD_PARAMS" });
+});
+
+test("stamps, GM-only strokes and spell areas", async () => {
+  const st = await SKETCH["sketch.stamp"]({ x: 500, y: 500, stamp: 3, color: "#38b6ff" });
+  assert.equal(st.label, "3");
+  const lab = await SKETCH["sketch.stamp"]({ x: 200, y: 200, stamp: "text", text: "  Ambush!  ", color: "#ffffff", hidden: true });
+  assert.equal(made.Drawing.get(lab.id).text, "Ambush!");
+  assert.equal(made.Drawing.get(lab.id).hidden, true, "GM-only");
+  await assert.rejects(SKETCH["sketch.stamp"]({ x: 1, y: 1, stamp: "text", text: "  " }), { code: "BAD_PARAMS" });
+  const hid = await SKETCH["sketch.stroke"]({ points: [700, 700, 800, 700], color: "#ffffff", hidden: true });
+  const area = await SKETCH["sketch.area"]({ kind: "cone", x: 100, y: 100, tx: 100, ty: 410, color: "#ff8a00" });
+  assert.equal(area.label, "15 ft cone");
+  const reg = made.Region.get(area.id);
+  assert.equal(reg.shapes[0].type, "cone"); assert.equal(reg.shapes[0].rotation, 90); assert.equal(reg.visibility, 2);
+  assert.equal(reg.displayMeasurements, true);
+  const m = SKETCH["sketch.map"]();
+  assert.equal(m.stamps.length, 2); assert.ok(m.stamps.find((s) => s.text === "3").round);
+  assert.equal(m.strokes.find((s) => s.id === hid.id).hidden, true);
+  assert.deepEqual(m.areas.map((a) => [a.kind, a.label]), [["cone", "15 ft cone"]]);
+  assert.equal(m.gridDistance, 5);
+  assert.deepEqual(await SKETCH["sketch.undo"](), { undone: "area", removed: 1 });
+  assert.equal(made.Region.size, 0);
+  // The eraser takes a stamp, and an area when it crosses the middle.
+  assert.equal((await SKETCH["sketch.erase"]({ x: 500, y: 500, radius: 5 })).removed, 1);
+  await SKETCH["sketch.area"]({ kind: "circle", x: 900, y: 900, tx: 1300, ty: 900 });
+  assert.equal((await SKETCH["sketch.erase"]({ x: 1050, y: 900, radius: 5 })).removed, 0, "scrubbing inside a big circle leaves it");
+  assert.equal((await SKETCH["sketch.erase"]({ x: 900, y: 905, radius: 5 })).removed, 1);
+  await SKETCH["sketch.area"]({ kind: "line", x: 0, y: 0, tx: 300, ty: 0 });
+  assert.ok((await SKETCH["sketch.clear"]()).removed >= 3, "clear takes stamps, strokes and areas");
+  assert.equal(made.Region.size, 0);
+});
+
+test("a dragged room, a door tapped into it, and undo puts the wall back", async () => {
+  for (const id of [...made.Wall.keys()]) made.Wall.delete(id);
+  assert.deepEqual(await SKETCH["sketch.room"]({ x0: 10, y0: 10, x1: 395, y1: 290 }), { walls: 4 });
+  const top = [...made.Wall.values()].find((w) => w.c.join() === "0,0,400,0");
+  assert.ok(top, "snapped to the grid");
+  assert.deepEqual(await SKETCH["sketch.door"]({ x: 200, y: 8 }), { door: "door" });
+  const walls = [...made.Wall.values()];
+  assert.equal(walls.length, 6);
+  assert.deepEqual(walls.find((w) => w.door === 1).c, [150, 0, 250, 0]);
+  // Tapping the door again turns it back into a wall.
+  assert.deepEqual(await SKETCH["sketch.door"]({ x: 200, y: 0 }), { door: null });
+  assert.equal([...made.Wall.values()].filter((w) => w.door).length, 0);
+  assert.deepEqual(await SKETCH["sketch.undo"](), { undone: "door", removed: 1 });
+  assert.equal([...made.Wall.values()].filter((w) => w.door === 1).length, 1, "undo brings the door back");
+  assert.deepEqual(await SKETCH["sketch.undo"](), { undone: "door", removed: 3 });
+  assert.ok([...made.Wall.values()].some((w) => w.c.join() === "0,0,400,0" && !w.door), "and then the whole wall");
+  await assert.rejects(SKETCH["sketch.door"]({ x: 200, y: 150 }), { code: "NOT_FOUND" });
+  await assert.rejects(SKETCH["sketch.room"]({ x0: 0, y0: 0, x1: 5, y1: 5 }), { code: "BAD_PARAMS" });
 });

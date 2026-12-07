@@ -122,9 +122,9 @@ export function install() {
   scene.notes = new Collection([new Doc("Note", { id: "n1", x: 950, y: 950, text: "Throne Room" }, scene)]);
   // Touch Sketch: drawings plus create/delete for Drawing and Wall (walls already exist above).
   scene.drawings = new Collection([]);
-  const embedCollections = { Drawing: scene.drawings, Wall: scene.walls };
-  scene.createEmbeddedDocuments = async (type, list) => list.map((d) => {
-    const doc = new Doc(type, d, scene);
+  const embedCollections = { Drawing: scene.drawings, Wall: scene.walls, Region: scene.regions };
+  scene.createEmbeddedDocuments = async (type, list) => list.map(({ _id, ...d }) => {
+    const doc = new Doc(type, { ...d, ...(_id ? { id: _id } : {}) }, scene);
     embedCollections[type].set(doc.id, doc);
     Hooks.callAll(`create${type}`, doc, {}, "gm");
     return doc;
@@ -284,7 +284,7 @@ export function install() {
     }
   };
   g.Hooks = Hooks;
-  g.CONST = { WALL_DOOR_TYPES: { NONE: 0, DOOR: 1, SECRET: 2 }, WALL_DOOR_STATES: { CLOSED: 0, OPEN: 1, LOCKED: 2 } };
+  g.CONST = { WALL_DOOR_TYPES: { NONE: 0, DOOR: 1, SECRET: 2 }, WALL_DOOR_STATES: { CLOSED: 0, OPEN: 1, LOCKED: 2 }, REGION_VISIBILITY: { LAYER_UNLOCKED: 4, LAYER: 0, GAMEMASTER: 1, OBSERVER: 3, ALWAYS: 2 } };
   g.CONFIG = {
     ChatMessage: { modes: { public: {}, gm: {}, blind: {}, self: {} } },
     statusEffects: [{ id: "prone", name: "Prone", img: "icons/prone.svg" }, { id: "dead", name: "Dead", img: "icons/dead.svg" }],
