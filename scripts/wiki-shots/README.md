@@ -17,4 +17,7 @@ a four-person party, drawn portraits and a made-up world called The Sunken Keep.
 
    To retake only some, list them: `ONLY=deck-tablet,sketch-tablet node scripts/wiki-shots/shoot.mjs`.
 
+For the Trapwright pictures (`traps-tablet`), start the demo with `WIKI_TRAPS=1` as well, and
+shoot with `WIKI_TRAPS=1 ONLY=traps-tablet`.
+
 The demo signs in with the test PIN 424242. Nothing here is used by the module, the relay or the tests.

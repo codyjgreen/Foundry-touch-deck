@@ -12,11 +12,7 @@ const patch = (key, p) => { concentrationChecks.value = concentrationChecks.valu
 export function ConcentrationChecks() {
   const list = concentrationChecks.value;
   if (!list.length) return null;
-  return (
-    <div class="fixed right-3 bottom-24 z-30 w-[min(26rem,calc(100vw-1.5rem))] flex flex-col gap-2" role="region" aria-label="Concentration checks">
-      {list.map((c) => <Check key={c.key} c={c} />)}
-    </div>
-  );
+  return list.map((c) => <Check key={c.key} c={c} />);
 }
 
 function Check({ c }) {

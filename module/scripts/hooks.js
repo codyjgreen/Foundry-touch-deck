@@ -167,7 +167,7 @@ export function registerStateHooks(bridge) {
   onDocs(["RegionBehavior"], (doc) => { if (doc?.type === TRAP_TYPE && isViewed(doc.parent)) sketchChanged(); });
   // Trapwright sets up its API a moment after Foundry is ready (it loads its presets first), so a deck
   // that opened before then learns about the Trap tool now.
-  Hooks.on("trapwright.ready", () => sketchChanged());
+  Hooks.on("trapwright.ready", () => { sketchChanged(); mark("trapPrompts"); });
   onDocs(["Token"], (doc, verb, changes) => {
     if (isViewed(doc) && (verb !== "update" || ["x", "y", "hidden", "name", "texture", "width", "height"].some((k) => k in (changes ?? {})))) sketchChanged();
   });
@@ -177,7 +177,7 @@ export function registerStateHooks(bridge) {
   onDocs(["Macro"], () => mark("macros", "hotbar"));
 
   // Roll feed: new, edited (e.g. Midi updates a card) and deleted chat messages.
-  onDocs(["ChatMessage"], () => mark("chat"));
+  onDocs(["ChatMessage"], () => mark("chat", "trapPrompts"));
 
   // Tagger edits change light/door grouping.
   Hooks.on("tagger.updated", () => mark("doors", "lights"));

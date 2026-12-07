@@ -20,6 +20,7 @@ import { PartyView } from "./views/PartyView.jsx";
 import { RollsView } from "./views/RollsView.jsx";
 import { GroupDamage } from "./components/GroupDamage.jsx";
 import { ConcentrationChecks } from "./components/Concentration.jsx";
+import { TrapPrompts } from "./components/TrapPrompts.jsx";
 import { StatusPanel } from "./components/StatusPanel.jsx";
 import { Appearance } from "./components/Appearance.jsx";
 import { ImageViewerHost } from "./components/ImageViewer.jsx";
@@ -56,7 +57,11 @@ export function App() {
       {!deckEditing.value && <Hotbar />}
       <PartyResults />
       <GroupDamage />
-      <ConcentrationChecks />
+      {/* Questions from Foundry that need the GM: trap sightings and damage, concentration checks. */}
+      <div class="fixed right-3 bottom-24 z-30 w-[min(26rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-8rem)] overflow-y-auto flex flex-col gap-2" role="region" aria-label="Waiting for you">
+        <TrapPrompts />
+        <ConcentrationChecks />
+      </div>
       <ImageViewerHost />
     </div>
   );

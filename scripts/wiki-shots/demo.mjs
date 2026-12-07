@@ -59,6 +59,37 @@ const cave = "data:image/svg+xml," + encodeURIComponent(
 const page = await fromUuid("JournalEntry.j1.JournalEntryPage.p1");
 page.text.content = `<p>The cave smells of <strong>smoke</strong>. A thin stream cuts the main chamber in two.</p><img src="${cave}" alt="Map of the smoke cave">`;
 
+// Trapwright waiting on the GM: Wren spotted a trap, and a trap's damage is ready to apply. Answers mark the cards
+// the way Trapwright does, so the deck's cards close. Only with WIKI_TRAPS=1 (for the trap pictures), so the
+// other pictures stay clear of them.
+if (process.env.WIKI_TRAPS) {
+  const Doc = game.messages.contents[0].constructor;
+  const now = Date.now();
+  const changed = (m) => Hooks.callAll("updateChatMessage", m, {}, {}, game.user.id);
+  const sighting = new Doc("ChatMessage", { id: "tw-sight", timestamp: now - 40_000, speaker: { alias: "Gamemaster" }, rolls: [], whisper: ["gm1"], blind: false, flavor: "",
+    content: `<div class="trapwright-sighting"><p><strong>Wren spotted Collapsing Roof.</strong><br>Passive Perception 17 vs DC 13</p></div>`,
+    flags: { trapwright: { sighting: { behavior: "tw.roof", token: "tw.wren", userIds: ["u-pc3"], names: "Sam", answer: null } } } });
+  const damage = new Doc("ChatMessage", { id: "tw-dmg", timestamp: now - 20_000, speaker: { alias: "Gamemaster" }, rolls: [], whisper: ["gm1"], blind: false, flavor: "",
+    content: `<div class="trapwright-result"><h3>Poisoned Darts</h3><ul class="trapwright-results">`
+      + `<li><span><strong>Bram</strong> — Dexterity save 9 vs DC 13: failure · takes 7 piercing before resistances · Poisoned</span><button data-trapwright-apply="0">Apply</button></li>`
+      + `<li><span><strong>Ilya</strong> — Dexterity save 11 vs DC 13: failure · takes 5 piercing before resistances</span><button data-trapwright-apply="1">Apply</button></li></ul></div>`,
+    flags: { trapwright: { damage: { targets: [{ name: "Bram", applied: false }, { name: "Ilya", applied: false }] } } } });
+  game.messages.set(sighting.id, sighting);
+  game.messages.set(damage.id, damage);
+  game.modules.set("trapwright", { active: true, version: "0.2.1", api: {
+    placeTrap: async () => null, listPresets: () => [],
+    answerSighting: async (m, choice) => { m.flags.trapwright.sighting.answer = choice; changed(m); return choice; },
+    applyDamage: async (m, which) => {
+      const t = m.flags.trapwright.damage.targets;
+      const done = t.map((x, i) => (x.applied || (which !== "all" && which !== i) ? -1 : i)).filter((i) => i >= 0);
+      for (const i of done) t[i].applied = true;
+      changed(m);
+      return done;
+    },
+  } });
+  globalThis.fromUuidSync = (uuid) => ({ "tw.roof": { name: "Collapsing Roof" }, "tw.wren": { name: "Wren" } })[uuid] ?? null;
+}
+
 await import("../../module/scripts/main.js");
 Hooks.callAll("init");
 fake.settings.set("relayUrl", `ws://127.0.0.1:${cfg.port}/ws`);

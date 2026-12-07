@@ -108,6 +108,17 @@ Every roll made in Foundry, newest first.
 - **Dice tray:** build a roll by tapping dice. Adv./Disadv. from the header applies to a single d20.
 - A one-line strip under the header always shows the latest roll, and the tab shows an unread badge.
 
+## Traps (with Trapwright)
+
+With [Trapwright](https://github.com/codyjgreen/trapwright/wiki) 0.2.1 or later, its questions for the GM come to the deck as cards, on any tab:
+
+- **Trap spotted:** "Wren spotted Collapsing Roof. Passive Perception 17 vs DC 13." Tap **Show to** the player who found it, **Show everyone**, or **Keep hidden**.
+- **Trap damage:** what each creature takes after its save, with **Apply** for each and **Apply to all**. Nothing changes on a sheet until you tap it.
+
+Answer on the deck or in Foundry's chat, whichever is closer: the card closes in both places. **Later** hides a card on this deck only.
+
+![Two trap cards on the deck: Poisoned Darts damage for Bram and Ilya with Apply buttons, and Wren spotting a Collapsing Roof with Show to Sam, Show everyone and Keep hidden](images/traps-tablet.png)
+
 ## Scene
 
 Everything on the scene you're **viewing** in Foundry (which may not be the scene your players are on). The Scene tab has sections along the top:

@@ -178,4 +178,9 @@ State: `selected[].pile` adds `items:[{id, name, img, type, qty}]` (up to 60) an
 | `sketch.trapPresets` | → `{presets: [{id, name, pack, w, h, levels: [min, max]}], partyLevel}`: Trapwright's trap presets, by name. `NOT_AVAILABLE` without Trapwright |
 | `sketch.trap` | `{presetId, x, y, tx?, ty?, level?}` → `{id, name, level, w, h}`: places a Trapwright trap through its API (hidden from players, like Trapwright's own placement). A tap uses the preset's size around the tapped square; with `tx, ty` it covers the squares between the corners. `level` 1–20, default the players' average. Undo removes it; erase and clear don't. GM screens only |
 
+| `trap.sighting` | `{messageId, choice: finder\|all\|keep}` → `{answered: choice\|null}`: answers a Trapwright "spotted a trap" card, as the chat buttons do (null: it was already answered or the trap is gone). Needs Trapwright 0.2.1+ (`NOT_AVAILABLE` before). GM screens only |
+| `trap.apply` | `{messageId, which?: index\|"all"}` → `{applied: n}`: applies a Trapwright result card's damage and conditions to one creature (its index on the card) or all still waiting. Needs Trapwright 0.2.1+. GM screens only |
+
+State: `trapPrompts` lists Trapwright cards still waiting for the GM, newest first (at most 6, from the last 2 hours; empty without Trapwright 0.2.1+): `{id, kind: "sighting", at, trap, token, players, headline, detail}` or `{id, kind: "damage", at, trap, targets: [{index, name, detail}]}`. `id` is the chat message id.
+
 State: `sketchRev` (a number) changes when drawings, sketched walls, sketch spell areas or tokens change on the viewed scene; the Sketch tab reloads `sketch.map` on it. With Trapwright active, `sketch.map` also has `trapwright: true` and `traps: [{id, name, x, y, w, h, state}]` (rectangles in scene pixels), and trap changes bump `sketchRev` too.

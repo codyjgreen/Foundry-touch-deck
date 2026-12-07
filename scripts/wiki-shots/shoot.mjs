@@ -50,6 +50,7 @@ async function step(name, fn) { try { await fn(); } catch (e) { console.log(`ski
   const { ctx, page } = await device(1180, 820, 1.5);
   await signIn(page);
   await step("deck", async () => { await tab(page, "deck"); await shot(page, "deck-tablet"); });
+  await step("traps", async () => { if (process.env.WIKI_TRAPS) { await tab(page, "party"); await shot(page, "traps-tablet"); } });
   await step("token", async () => { await tab(page, "token"); await shot(page, "token-tablet"); });
   await step("sketch", async () => {
     // A little taller so the hint under the map fits, and a few strokes so the map isn't bare.
