@@ -4,7 +4,7 @@
 import { useState, useEffect, useRef, useCallback } from "preact/hooks";
 import {
   Pencil, Highlighter, MousePointer2, Eraser, BrickWall, Crosshair, Undo2, RefreshCw, Map as MapIcon,
-  Slash, CircleDot, Stamp, Square, DoorOpen, EyeOff, PenTool, Magnet,
+  Slash, CircleDot, Stamp, Square, DoorOpen, EyeOff, PenTool, Magnet, Skull,
 } from "lucide-preact";
 import { state, act, toast } from "../store.js";
 import { request } from "../net/socket.js";
@@ -12,7 +12,7 @@ import { thumb } from "../lib/thumb.js";
 import { Btn, Segmented, Empty } from "../components/ui.jsx";
 import { HoldButton } from "../components/DeckButton.jsx";
 import { viewTransform, toScene, toPanel, pinch, addPoint, clampZoom } from "../lib/sketchView.js";
-import { areaFromDrag } from "../../../module/scripts/sketch-geom.js";
+import { areaFromDrag, trapBox } from "../../../module/scripts/sketch-geom.js";
 
 const I = { size: 18, "aria-hidden": "true" };
 const DRAW_TOOLS = [
@@ -31,6 +31,11 @@ const BUILD_TOOLS = [
   { value: "room", label: "Room", icon: Square },
   { value: "door", label: "Door", icon: DoorOpen },
 ];
+// Shown only when Trapwright is active in the world.
+const TRAP_TOOL = { value: "trap", label: "Trap", icon: Skull };
+// Trap outlines on the deck map by Trapwright state: live traps red, disarmed green, used ones grey.
+const TRAP_COLORS = { hidden: "#ff4444", revealed: "#ffb020", triggered: "#9a948a", spent: "#9a948a", disarmed: "#3ddc84" };
+const LEVELS = Array.from({ length: 20 }, (_, i) => i + 1);
 const COLORS = ["#ff4444", "#ffb020", "#ffe14d", "#3ddc84", "#38b6ff", "#b388ff", "#ffffff", "#111111"];
 const SIZES = [{ value: 4, label: "S" }, { value: 8, label: "M" }, { value: 16, label: "L" }];
 const WALL_KINDS = [{ value: "wall", label: "Wall" }, { value: "door", label: "Door" }, { value: "secret", label: "Secret door" }];
@@ -54,6 +59,7 @@ const HINTS = {
   walls: "Draw a line: it becomes walls in Foundry, straightened a little.",
   room: "Drag from corner to corner: four walls around the room.",
   door: "Tap a wall you sketched to put a door in it. Tap a door again to make it a wall.",
+  trap: "Tap the map to place the trap at its own size, or drag corner to corner to set the size. Players can't see it until it's found. Undo removes it; the eraser and Clear don't.",
 };
 
 /** A small on/off button for the toolbar. */
@@ -86,7 +92,7 @@ export function SketchView() {
   const s = state.value;
   const [map, setMap] = useState(null);
   const [err, setErr] = useState(null);
-  const known = new Set([...DRAW_TOOLS, ...BUILD_TOOLS].map((t) => t.value));
+  const known = new Set([...DRAW_TOOLS, ...BUILD_TOOLS, TRAP_TOOL].map((t) => t.value));
   const [tool, setToolRaw] = useState(() => { const t = pref("tool", "pen"); return known.has(t) ? t : "pen"; });
   const [color, setColorRaw] = useState(() => pref("color", COLORS[0]));
   const [size, setSizeRaw] = useState(() => Number(pref("size", 8)));
@@ -99,6 +105,10 @@ export function SketchView() {
   const [gmOnly, setGmOnlyRaw] = useState(() => pref("gmOnly", "0") === "1");
   const [pencil, setPencilRaw] = useState(() => pref("pencil", "0") === "1");
   const [snap, setSnapRaw] = useState(() => pref("snap", "1") === "1");
+  const [traps, setTraps] = useState(null); // { presets, partyLevel } from Trapwright, loaded when the Trap tool opens
+  const [trapId, setTrapIdRaw] = useState(() => pref("trap", ""));
+  const [trapLevel, setTrapLevel] = useState(null);
+  const setTrapId = (v) => { setTrapIdRaw(v); save("trap", v); };
   const setTool = (v) => { setToolRaw(v); save("tool", v); };
   const setColor = (v) => { setColorRaw(v); save("color", v); };
   const setSize = (v) => { setSizeRaw(v); save("size", v); };
@@ -115,11 +125,25 @@ export function SketchView() {
   useEffect(() => { void load(); setNextNum(1); }, [s.scene?.id]);
   // Foundry bumps sketchRev when drawings, sketched walls, areas or tokens change on this scene.
   useEffect(() => { const t = setTimeout(() => void load(), 150); return () => clearTimeout(t); }, [s.sketchRev, s.tokens]);
+  // Trapwright's presets, once per world, when the Trap tool is first used.
+  const hasTraps = !!map?.trapwright;
+  useEffect(() => {
+    if (tool !== "trap" || !hasTraps || traps) return;
+    request("sketch.trapPresets").then((d) => {
+      setTraps(d);
+      setTrapLevel((lv) => lv ?? d.partyLevel ?? 1);
+      if (!d.presets.some((p) => p.id === trapId) && d.presets[0]) setTrapId(d.presets[0].id);
+    }).catch((e) => setErr(e.message || "Couldn't load Trapwright's traps"));
+  }, [tool, hasTraps, !!traps]);
+  useEffect(() => { setTraps(null); }, [s.world]);
 
   if (!s.scene) return <Empty icon={MapIcon} title="No scene on the canvas">Open a scene in Foundry to sketch on it.</Empty>;
   if (err === "update") return <Empty icon={MapIcon} title="Update the Touch Deck module">Sketching needs the newer Foundry module. Update it in Foundry, then reload.</Empty>;
 
-  const opts = { tool, color, size, wallKind, doorKind, areaKind, stamp, label, nextNum, gmOnly: gmOnly && HIDEABLE.has(tool), snap, pencil };
+  const trap = traps?.presets.find((p) => p.id === trapId) ?? null;
+  const opts = { tool, color, size, wallKind, doorKind, areaKind, stamp, label, nextNum, gmOnly: gmOnly && HIDEABLE.has(tool), snap, pencil, trap, trapLevel };
+  // Packs in the order they first appear (presets come sorted by name), for the picker's groups.
+  const packs = traps ? [...new Set(traps.presets.map((p) => p.pack))] : [];
   const onStamped = () => { if (stamp === "num") setNextNum((n) => (n >= 99 ? 1 : n + 1)); };
   const onPencilSeen = () => { if (!pencil) { setPencil(true); toast("Pencil found: it draws, and fingers now move the map. Turn off with “Pencil”.", "info", 5000); } };
 
@@ -127,7 +151,7 @@ export function SketchView() {
     <div class="flex flex-col gap-2">
       <div class="flex flex-wrap items-center gap-2">
         <ToolGroup label="Sketch tool" tools={DRAW_TOOLS} tool={tool} setTool={setTool} />
-        <ToolGroup label="Build tool" tools={BUILD_TOOLS} tool={tool} setTool={setTool} />
+        <ToolGroup label="Build tool" tools={hasTraps || tool === "trap" ? [...BUILD_TOOLS, TRAP_TOOL] : BUILD_TOOLS} tool={tool} setTool={setTool} />
       </div>
       <div class="flex flex-wrap items-center gap-2">
         <Btn size="sm" disabled={map ? !map.canUndo : true} onClick={async () => { await act("sketch.undo"); void load(); }} title="Undo the last thing drawn from the deck"><Undo2 {...I} />Undo</Btn>
@@ -164,7 +188,29 @@ export function SketchView() {
       )}
       {tool === "room" && <div class="flex flex-wrap items-center gap-2"><Toggle on={snap} onChange={setSnap} icon={Magnet} label="Snap to grid" title="Room corners land on the grid" /></div>}
       {tool === "door" && <div class="flex flex-wrap items-center gap-2"><Segmented label="Door type" value={doorKind} onChange={setDoorKind} options={DOOR_KINDS} /></div>}
-      {HINTS[tool] && <p class="text-sm text-ink-2">{HINTS[tool]}</p>}
+      {tool === "trap" && map && !hasTraps && <p class="text-sm text-ox" role="alert">Trapwright isn't active in this world. Turn it on in Foundry's module settings to place traps from here.</p>}
+      {tool === "trap" && hasTraps && (
+        <div class="flex flex-wrap items-center gap-2">
+          {!traps ? <span class="text-sm text-ink-2">Loading traps…</span> : !traps.presets.length ? <span class="text-sm text-ink-2">Trapwright has no traps to place.</span> : (
+            <select class="inp max-w-80" aria-label="Trap" value={trapId} onChange={(e) => setTrapId(e.currentTarget.value)}>
+              {packs.map((pk) => (
+                <optgroup key={pk} label={pk}>
+                  {traps.presets.filter((p) => p.pack === pk).map((p) => <option key={p.id} value={p.id}>{p.name} · {p.w}×{p.h}</option>)}
+                </optgroup>
+              ))}
+            </select>
+          )}
+          {traps && (
+            <label class="inline-flex items-center gap-2 text-sm font-semibold text-ink-2">Level
+              <select class="inp w-20" value={trapLevel ?? 1} onChange={(e) => setTrapLevel(Number(e.currentTarget.value))}>
+                {LEVELS.map((n) => <option key={n} value={n}>{n}</option>)}
+              </select>
+            </label>
+          )}
+          {trap && trapLevel != null && (trapLevel < trap.levels[0] || trapLevel > trap.levels[1]) && <span class="text-sm text-ink-2">Made for levels {trap.levels[0]}–{trap.levels[1]}</span>}
+        </div>
+      )}
+      {HINTS[tool] && (tool !== "trap" || hasTraps) && <p class="text-sm text-ink-2">{HINTS[tool]}</p>}
       {err && <p class="text-sm text-ox" role="alert">{err}</p>}
       <SketchCanvas map={map} opts={opts} onChanged={load} onStamped={onStamped} onPencilSeen={onPencilSeen} />
       <p class="text-sm text-ink-2">{pencil ? "The pencil draws. One finger drags the map, two pinch to zoom." : "One finger draws. Two fingers pinch to zoom and drag to move around."} Sketches are normal Foundry drawings: players see them too, unless “GM only” is on.</p>
@@ -173,7 +219,7 @@ export function SketchView() {
 }
 
 function SketchCanvas({ map, opts, onChanged, onStamped, onPencilSeen }) {
-  const { tool, color, size, wallKind, doorKind, areaKind, stamp, label, nextNum, gmOnly, snap, pencil } = opts;
+  const { tool, color, size, wallKind, doorKind, areaKind, stamp, label, nextNum, gmOnly, snap, pencil, trap, trapLevel } = opts;
   const wrap = useRef(null);
   const cv = useRef(null);
   const img = useRef(null);
@@ -211,6 +257,12 @@ function SketchCanvas({ map, opts, onChanged, onStamped, onPencilSeen }) {
   const size2d = () => { const el = wrap.current; return el ? { w: el.clientWidth, h: el.clientHeight } : { w: 1, h: 1 }; };
   const tf = () => { const { w, h } = size2d(); const v = view.current; return viewTransform(map.rect, w, h, v.zoom, v.panX, v.panY); };
   const grid = () => ({ size: map.gridSize ?? 100, distance: map.gridDistance ?? 5 });
+  // Where a trap being placed will land: the same squares sketch.trap will use, or null off the map.
+  const trapRect = (L) => {
+    const gs = map.gridSize ?? 100; const [x0, y0, x1, y1] = L.points;
+    try { const b = trapBox(x0, y0, L.dragged ? [x1, y1] : null, { w: L.w, h: L.h }, gs, map.rect); return { x: b.x, y: b.y, w: b.w * gs, h: b.h * gs }; }
+    catch { return null; }
+  };
 
   const draw = useCallback(() => {
     const c = cv.current; if (!c || !map) return;
@@ -256,6 +308,18 @@ function SketchCanvas({ map, opts, onChanged, onStamped, onPencilSeen }) {
         text(a.label, at.x, at.y, 13, "#fff");
       }
     };
+    // Trapwright traps: a dashed box (players can't see a hidden one) with the trap's name.
+    const drawTrap = (x, y, w, h, col, name, dashed) => {
+      const a = P(x, y); const sw = w * t.scale, sh = h * t.scale;
+      g.globalAlpha = 0.18; g.fillStyle = col; g.fillRect(a.x, a.y, sw, sh);
+      g.globalAlpha = 1; g.lineWidth = 2; g.strokeStyle = col; g.setLineDash(dashed ? [6, 4] : []); g.strokeRect(a.x, a.y, sw, sh); g.setLineDash([]);
+      if (name && sw > 24) {
+        g.font = "600 12px system-ui"; const tw = Math.min(sw, g.measureText(name).width + 10);
+        g.globalAlpha = 0.85; g.fillStyle = "#111"; g.fillRect(a.x, a.y, tw, 18); g.globalAlpha = 1;
+        g.save(); g.beginPath(); g.rect(a.x, a.y, tw, 18); g.clip(); g.fillStyle = "#fff"; g.textAlign = "left"; g.textBaseline = "middle"; g.fillText(name, a.x + 5, a.y + 9); g.restore();
+      }
+    };
+    for (const tr of map.traps ?? []) drawTrap(tr.x, tr.y, tr.w, tr.h, TRAP_COLORS[tr.state] ?? TRAP_COLORS.hidden, tr.name, tr.state === "hidden");
     for (const a of map.areas ?? []) area(a);
     for (const st of map.strokes ?? []) line(st.points, st.color, st.width, (st.alpha ?? 1) * (st.hidden ? 0.6 : 1), st.hidden);
     for (const wl of map.walls ?? []) line(wl.c, WALL_COLORS[wl.door] ?? WALL_COLORS[0], 4 / t.scale, 1);
@@ -290,7 +354,8 @@ function SketchCanvas({ map, opts, onChanged, onStamped, onPencilSeen }) {
     // What's being drawn now, and what was just sent.
     for (const L of [ghost.current, live.current]) {
       if (!L) continue;
-      if (L.tool === "area") area({ ...L.area, color: L.color, hidden: L.hidden, label: `${L.area.units} ${map.gridUnits ?? "ft"}` });
+      if (L.tool === "trap") { const b = trapRect(L); if (b) drawTrap(b.x, b.y, b.w, b.h, TRAP_COLORS.hidden, L.name, true); }
+      else if (L.tool === "area") area({ ...L.area, color: L.color, hidden: L.hidden, label: `${L.area.units} ${map.gridUnits ?? "ft"}` });
       else if (L.tool === "room") {
         const [x0, y0, x1, y1] = L.points; const pts = [x0, y0, x1, y0, x1, y1, x0, y1, x0, y0];
         line(pts, WALL_COLORS[0], 4 / t.scale, 1);
@@ -382,7 +447,10 @@ function SketchCanvas({ map, opts, onChanged, onStamped, onPencilSeen }) {
     if (tool === "ping" || tool === "door" || tool === "stamp") { void tap(e); return; }
     if (tool === "erase") { eraseAt(e, true); return; }
     const p = scenePt(e); const [x, y] = [R(p.x), R(p.y)];
-    if (tool === "area") live.current = { tool, x, y, color, hidden: gmOnly, area: areaFromDrag(areaKind, x, y, x, y, grid()) };
+    if (tool === "trap") {
+      if (!trap) { toast("Pick a trap first", "info"); return; }
+      live.current = { tool, points: [x, y, x, y], dragged: false, id: trap.id, name: trap.name, w: trap.w, h: trap.h };
+    } else if (tool === "area") live.current = { tool, x, y, color, hidden: gmOnly, area: areaFromDrag(areaKind, x, y, x, y, grid()) };
     else if (tool === "room") live.current = { tool, points: [x, y, x, y] };
     else live.current = { points: [x, y], tool, hidden: gmOnly, color: tool === "walls" ? WALL_COLORS[DOOR_NUM[wallKind]] : color, width: tool === "walls" ? 6 : tool === "marker" ? size * 3 : size };
     draw();
@@ -405,7 +473,11 @@ function SketchCanvas({ map, opts, onChanged, onStamped, onPencilSeen }) {
     const L = live.current; if (!L) return;
     const p = scenePt(e);
     if (L.tool === "area") L.area = areaFromDrag(areaKind, L.x, L.y, p.x, p.y, grid());
-    else if (L.tool === "room" || L.tool === "line") L.points = [L.points[0], L.points[1], R(p.x), R(p.y)];
+    else if (L.tool === "trap") {
+      L.points = [L.points[0], L.points[1], R(p.x), R(p.y)];
+      // A wobble while tapping isn't a drag: it needs to cross half a square.
+      if (Math.hypot(L.points[2] - L.points[0], L.points[3] - L.points[1]) > (map.gridSize ?? 100) / 2) L.dragged = true;
+    } else if (L.tool === "room" || L.tool === "line") L.points = [L.points[0], L.points[1], R(p.x), R(p.y)];
     else {
       const gap = 2 / tf().scale;
       for (const ev of e.getCoalescedEvents?.() ?? [e]) { const q = scenePt(ev); addPoint(L.points, q.x, q.y, gap); }
@@ -421,7 +493,10 @@ function SketchCanvas({ map, opts, onChanged, onStamped, onPencilSeen }) {
     // Keep it on screen until Foundry has it, so it doesn't blink.
     if (L.tool !== "laser") ghost.current = L;
     draw();
-    if (L.tool === "walls") {
+    if (L.tool === "trap") {
+      const [x, y, tx, ty] = L.points;
+      await act("sketch.trap", { presetId: L.id, x, y, ...(L.dragged ? { tx, ty } : {}), level: trapLevel }, { success: (d) => `${d?.name ?? "Trap"} placed (level ${d?.level ?? trapLevel})` });
+    } else if (L.tool === "walls") {
       if (L.points.length < 4) return;
       await act("sketch.walls", { points: L.points, kind: wallKind, snap }, { success: (d) => `${d?.walls ?? 0} wall${d?.walls === 1 ? "" : "s"} added` });
     } else if (L.tool === "room") {

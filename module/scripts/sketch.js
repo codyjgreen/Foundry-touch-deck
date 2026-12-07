@@ -1,19 +1,19 @@
 // Touch Sketch: draw on the deck, see it on the table. Strokes and stamps become native Foundry
 // Drawings, spell areas become Regions (v14 merged measured templates into Regions), and sketched
-// lines or rooms become Walls. Everything is flagged as a sketch, so undo/erase/clear only ever touch
+// lines or rooms become Walls, and (with Trapwright) traps are placed as Trapwright regions. Everything is flagged as a sketch, so undo/erase/clear only ever touch
 // what the deck made. The laser stroke deletes itself after a few seconds.
 import { ActionError, sceneOrThrow } from "./errors.js";
 import { absUrl } from "./compat.js";
 import { MODULE_ID } from "./constants.js";
 import {
   GeomError, cleanPoints, cleanColor, strokeToDrawing, strokeToWalls, hits, swipePoints,
-  roomWalls, nearWall, splitForDoor, areaFromDrag, inArea, AREA_KINDS,
+  roomWalls, nearWall, splitForDoor, areaFromDrag, inArea, AREA_KINDS, trapBox,
 } from "./sketch-geom.js";
 
 const LASER_MS = 2500;
 const UNDO_MAX = 30;
 // Last sketch actions on this GM client, newest last:
-// { sceneId, type: "Drawing" | "Wall" | "Region", ids, restore?: [wall data to put back] }.
+// { sceneId, type: "Drawing" | "Wall" | "Region", ids, restore?: [wall data to put back], kind?: "trap" }.
 const history = [];
 // Bumped whenever something the Sketch tab shows changes on the viewed scene; decks reload on a new value.
 let rev = 0;
@@ -24,9 +24,9 @@ const geom = (fn) => { try { return fn(); } catch (e) { throw e instanceof GeomE
 const flags = (extra = {}) => ({ [MODULE_ID]: { sketch: true, ...extra } });
 export const isSketch = (d) => d?.flags?.[MODULE_ID]?.sketch === true;
 const levelIds = () => (canvas?.level?.id ? [canvas.level.id] : []);
-const remember = (scene, type, ids, restore) => {
+const remember = (scene, type, ids, restore, kind) => {
   if (!ids.length && !restore?.length) return;
-  history.push({ sceneId: scene.id, type, ids, ...(restore?.length ? { restore } : {}) });
+  history.push({ sceneId: scene.id, type, ids, ...(restore?.length ? { restore } : {}), ...(kind ? { kind } : {}) });
   if (history.length > UNDO_MAX) history.shift();
 };
 const list = (c) => c?.contents ?? [...(c ?? [])];
@@ -79,6 +79,27 @@ function stampData({ x, y, stamp, text, color, size }) {
   };
 }
 
+// ---- Trapwright -------------------------------------------------------------------------------
+// Traps are Trapwright's own regions, placed through its API so they work exactly like ones placed in
+// Foundry. They aren't flagged as sketches: erasing or clearing sketches never removes a trap (undo does).
+export const TRAP_TYPE = "trapwright.trap";
+const trapApi = () => { const m = game.modules?.get?.("trapwright"); return m?.active && typeof m.api?.placeTrap === "function" ? m.api : null; };
+const trapBehavior = (r) => list(r?.behaviors).find((b) => b?.type === TRAP_TYPE);
+export const isTrapRegion = (r) => !!trapBehavior(r);
+function trapView(r) {
+  const s = r.shapes?.[0]; const b = trapBehavior(r);
+  if (!s || s.type !== "rectangle" || !b) return null;
+  return { id: r.id, name: b.name || r.name, x: s.x, y: s.y, w: s.width, h: s.height, state: b.system?.state ?? "hidden" };
+}
+/** The players' average character level (any system that keeps it in level or details.level), else 1. */
+function partyLevel() {
+  const lv = list(game.users).filter((u) => !u.isGM && u.character).map((u) => {
+    const a = u.character; const v = a.level ?? a.system?.details?.level?.value ?? a.system?.details?.level;
+    return Number(v);
+  }).filter((v) => Number.isFinite(v) && v > 0);
+  return lv.length ? Math.round(lv.reduce((x, y) => x + y, 0) / lv.length) : 1;
+}
+
 /** What the deck draws for one spell-area Region (its first shape). */
 function areaView(r) {
   const s = r.shapes?.[0] ?? {};
@@ -125,6 +146,8 @@ export const SKETCH_ACTIONS = {
       // Walls the deck made, so the GM can see the improvised room they sketched.
       walls: sketchWallsOn(scene).slice(-400).map((w) => ({ id: w.id, c: [...w.c], door: w.door ?? 0 })),
       sketches: drawings.length,
+      trapwright: !!trapApi(),
+      traps: trapApi() ? list(scene.regions).filter(isTrapRegion).slice(-200).map(trapView).filter(Boolean) : [],
       canUndo: history.some((h) => h.sceneId === scene.id && (h.restore?.length || h.ids.some((id) => collOf(scene, h.type)?.get(id)))),
     };
   },
@@ -211,7 +234,7 @@ export const SKETCH_ACTIONS = {
       if (!ids.length && !h.restore?.length) continue; // already gone (erased or deleted in Foundry): undo the one before
       if (ids.length) await scene.deleteEmbeddedDocuments(h.type, ids);
       if (h.restore?.length) await scene.createEmbeddedDocuments(h.type, h.restore, { keepId: true });
-      const undone = h.type === "Wall" ? (h.restore ? "door" : "walls") : h.type === "Region" ? "area" : "stroke";
+      const undone = h.kind ? h.kind : h.type === "Wall" ? (h.restore ? "door" : "walls") : h.type === "Region" ? "area" : "stroke";
       return { undone, removed: ids.length };
     }
     return { undone: null, removed: 0 };
@@ -224,8 +247,43 @@ export const SKETCH_ACTIONS = {
     const areaIds = areasOn(scene).map((r) => r.id);
     if (ids.length) await scene.deleteEmbeddedDocuments("Drawing", ids);
     if (areaIds.length) await scene.deleteEmbeddedDocuments("Region", areaIds);
-    for (let i = history.length - 1; i >= 0; i--) if (history[i].sceneId === scene.id && history[i].type !== "Wall") history.splice(i, 1);
+    for (let i = history.length - 1; i >= 0; i--) if (history[i].sceneId === scene.id && history[i].type !== "Wall" && !history[i].kind) history.splice(i, 1);
     return { removed: ids.length + areaIds.length };
+  },
+
+  /** Trapwright's trap presets for the Trap tool, and the party's level to start the level picker at. */
+  "sketch.trapPresets": () => {
+    const api = trapApi();
+    if (!api) throw new ActionError("NOT_AVAILABLE", "Trapwright isn't active in this world");
+    const presets = (api.listPresets?.() ?? []).map((p) => {
+      const bands = Object.values(p.severity ?? {}).filter(Array.isArray);
+      return {
+        id: p.id, name: p.name, pack: p.pack ?? "Trapwright", w: p.defaultSize?.w ?? 1, h: p.defaultSize?.h ?? 1,
+        levels: bands.length ? [Math.min(...bands.map((b) => b[0])), Math.max(...bands.map((b) => b[1]))] : [1, 20],
+      };
+    }).sort((a, b) => a.name.localeCompare(b.name));
+    return { presets, partyLevel: partyLevel() };
+  },
+
+  /**
+   * Place a Trapwright trap: a tap at (x, y) gives the preset's own size centred on that square; a drag
+   * to (tx, ty) covers the squares between the two corners. `level` is the trap's level (1–20).
+   */
+  "sketch.trap": async ({ presetId, x, y, tx, ty, level }) => {
+    const api = trapApi();
+    if (!api) throw new ActionError("NOT_AVAILABLE", "Trapwright isn't active in this world, so there are no traps to place");
+    const scene = sceneOrThrow();
+    const g = gridOf().size;
+    const [px, py] = [num(x, "x"), num(y, "y")];
+    const preset = (api.listPresets?.() ?? []).find((p) => p.id === presetId);
+    if (!preset) throw new ActionError("BAD_PARAMS", "Pick a trap first");
+    const box = geom(() => trapBox(px, py, tx == null || ty == null ? null : [num(tx, "tx"), num(ty, "ty")], preset.defaultSize ?? {}, g, canvas.dimensions?.sceneRect));
+    const lv = Math.max(1, Math.min(20, Math.round(Number(level)) || partyLevel()));
+    let region;
+    try { region = await api.placeTrap(scene, presetId, { ...box, level: lv, levelId: canvas?.level?.id ?? undefined }); }
+    catch (e) { throw new ActionError("BAD_PARAMS", e?.message || "Trapwright couldn't place that trap"); }
+    remember(scene, "Region", [region.id], null, "trap");
+    return { id: region.id, name: preset.name, level: lv, w: box.w, h: box.h };
   },
 
   /** Turn a sketched line into walls (`kind`: wall | door | secret). `snap` (default on) puts the ends on the grid. */

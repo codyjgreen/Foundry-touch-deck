@@ -170,10 +170,12 @@ State: `selected[].pile` adds `items:[{id, name, img, type, qty}]` (up to 60) an
 | `sketch.stamp` | `{x, y, stamp: 1–99\|x\|bang\|ask\|star\|text, text?, color?, size?, hidden?}` → `{id, label}`: a text Drawing (numbers and symbols in a filled circle) |
 | `sketch.area` | `{kind: circle\|cone\|line, x, y, tx, ty, color?, hidden?}` → `{id, units, label}`: a Region with one shape (v14 spell area), whole grid steps, `displayMeasurements`; `hidden` = GM-only visibility |
 | `sketch.erase` | `{x, y, radius?}` or `{points:[x, y, …], radius?}` (a swipe) → `{removed}`: only the deck's sketches, stamps and spell areas (an area when the eraser crosses its middle or edge) |
-| `sketch.undo` | → `{undone: "stroke"\|"area"\|"walls"\|"door"\|null, removed}` (last sketch action on this scene, kept on the GM client; a door split puts the original wall back under its own id) |
-| `sketch.clear` | → `{removed}`: every deck sketch, stamp and spell area on the viewed scene (sketched walls stay). GM screens only |
+| `sketch.undo` | → `{undone: "stroke"\|"area"\|"walls"\|"door"\|"trap"\|null, removed}` (last sketch action on this scene, kept on the GM client; a door split puts the original wall back under its own id) |
+| `sketch.clear` | → `{removed}`: every deck sketch, stamp and spell area on the viewed scene (sketched walls and traps stay). GM screens only |
 | `sketch.walls` | `{points, kind?: wall\|door\|secret, snap? = true}` → `{walls}`: the line straightened into walls, ends on the half-grid. GM screens only |
 | `sketch.room` | `{x0, y0, x1, y1, snap? = true}` → `{walls: 4}`. GM screens only |
 | `sketch.door` | `{x, y, kind?: door\|secret, radius?}` → `{door: kind\|null}`: cuts a one-square door into the nearest sketched wall, or turns a sketched door back into a wall. GM screens only |
+| `sketch.trapPresets` | → `{presets: [{id, name, pack, w, h, levels: [min, max]}], partyLevel}`: Trapwright's trap presets, by name. `NOT_AVAILABLE` without Trapwright |
+| `sketch.trap` | `{presetId, x, y, tx?, ty?, level?}` → `{id, name, level, w, h}`: places a Trapwright trap through its API (hidden from players, like Trapwright's own placement). A tap uses the preset's size around the tapped square; with `tx, ty` it covers the squares between the corners. `level` 1–20, default the players' average. Undo removes it; erase and clear don't. GM screens only |
 
-State: `sketchRev` (a number) changes when drawings, sketched walls, sketch spell areas or tokens change on the viewed scene; the Sketch tab reloads `sketch.map` on it.
+State: `sketchRev` (a number) changes when drawings, sketched walls, sketch spell areas or tokens change on the viewed scene; the Sketch tab reloads `sketch.map` on it. With Trapwright active, `sketch.map` also has `trapwright: true` and `traps: [{id, name, x, y, w, h, state}]` (rectangles in scene pixels), and trap changes bump `sketchRev` too.

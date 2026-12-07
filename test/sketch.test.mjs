@@ -197,3 +197,74 @@ test("a dragged room, a door tapped into it, and undo puts the wall back", async
   await assert.rejects(SKETCH["sketch.door"]({ x: 200, y: 150 }), { code: "NOT_FOUND" });
   await assert.rejects(SKETCH["sketch.room"]({ x0: 0, y0: 0, x1: 5, y1: 5 }), { code: "BAD_PARAMS" });
 });
+
+// ---- Trapwright traps from the Sketch tab --------------------------------------------------------
+test("without Trapwright the map has no traps and placing one says why", async () => {
+  globalThis.game.modules = new Map();
+  const m = SKETCH["sketch.map"]();
+  assert.equal(m.trapwright, false);
+  assert.deepEqual(m.traps, []);
+  await assert.rejects(SKETCH["sketch.trap"]({ presetId: "original.pit", x: 10, y: 10 }), (e) => e.code === "NOT_AVAILABLE" && /Trapwright/.test(e.message));
+});
+
+test("traps: pick from Trapwright's presets, tap or drag to place, shown on the map, undo removes them", async () => {
+  const placed = [];
+  const presets = [
+    { id: "srd.pit", name: "Hidden Pit", pack: "Trapwright", defaultSize: { w: 2, h: 2 }, severity: { setback: [1, 4], dangerous: [5, 10] } },
+    { id: "original.alarm-tripwire", name: "Alarm Tripwire", pack: "Trapwright", defaultSize: { w: 1, h: 2 }, severity: { nuisance: [1, 20] } },
+    { id: "kit.saw", name: "Saw Blades", pack: "Trapwright Premium", defaultSize: { w: 1, h: 1 }, severity: { deadly: [11, 20] } },
+  ];
+  const api = {
+    listPresets: () => structuredClone(presets),
+    async placeTrap(sc, presetId, opts) {
+      const p = presets.find((x) => x.id === presetId);
+      if (!p) throw new Error(`Unknown trap preset: ${presetId}`);
+      placed.push(opts);
+      const g = sc === scene ? 100 : 0;
+      const [r] = await sc.createEmbeddedDocuments("Region", [{ name: p.name, shapes: [{ type: "rectangle", x: opts.x, y: opts.y, width: opts.w * g, height: opts.h * g }],
+        behaviors: [{ type: "trapwright.trap", name: p.name, system: { presetId, level: opts.level, state: "hidden" } }] }]);
+      return r;
+    },
+  };
+  globalThis.game.modules = new Map([["trapwright", { active: true, api }]]);
+  globalThis.game.users = [{ isGM: false, character: { level: 4 } }, { isGM: false, character: { system: { details: { level: 6 } } } }, { isGM: true, character: null }];
+
+  const list = await SKETCH["sketch.trapPresets"]();
+  assert.deepEqual(list.presets.map((p) => p.name), ["Alarm Tripwire", "Hidden Pit", "Saw Blades"], "sorted by name");
+  assert.deepEqual(list.presets[1], { id: "srd.pit", name: "Hidden Pit", pack: "Trapwright", w: 2, h: 2, levels: [1, 10] });
+  assert.equal(list.partyLevel, 5, "the players' average level");
+
+  // A tap: the preset's own size around the square tapped (odd sizes centre on it; a 2×2 starts there).
+  const a = await SKETCH["sketch.trap"]({ presetId: "srd.pit", x: 550, y: 350, level: 5 });
+  assert.deepEqual(placed.at(-1), { x: 500, y: 300, w: 2, h: 2, level: 5, levelId: "L1" });
+  await SKETCH["sketch.trap"]({ presetId: "kit.saw", x: 250, y: 250 });
+  assert.deepEqual(placed.at(-1), { x: 200, y: 200, w: 1, h: 1, level: 5, levelId: "L1" }, "no level: the party's");
+  await SKETCH["sketch.undo"]();
+  assert.equal(a.name, "Hidden Pit");
+  // A drag: corner to corner, out to whole squares, whichever way it was dragged.
+  await SKETCH["sketch.trap"]({ presetId: "original.alarm-tripwire", x: 320, y: 790, tx: 110, ty: 610, level: 99 });
+  assert.deepEqual(placed.at(-1), { x: 100, y: 600, w: 3, h: 2, level: 20, levelId: "L1" }, "level is kept to 1–20");
+  await assert.rejects(SKETCH["sketch.trap"]({ presetId: "nope", x: 1, y: 1 }), (e) => e.code === "BAD_PARAMS");
+  // Traps stay on the map (the fake scene is 0–1000 square): a tap by the edge moves in, a drag past it stops there.
+  await SKETCH["sketch.trap"]({ presetId: "srd.pit", x: 950, y: 950 });
+  assert.deepEqual(placed.at(-1), { x: 800, y: 800, w: 2, h: 2, level: 5, levelId: "L1" });
+  await SKETCH["sketch.undo"]();
+  await SKETCH["sketch.trap"]({ presetId: "srd.pit", x: 850, y: 850, tx: 1500, ty: -300 });
+  assert.deepEqual(placed.at(-1), { x: 800, y: 0, w: 2, h: 9, level: 5, levelId: "L1" });
+  await SKETCH["sketch.undo"]();
+  await assert.rejects(SKETCH["sketch.trap"]({ presetId: "srd.pit", x: -40, y: 500 }), (e) => e.code === "BAD_PARAMS" && /on the map/.test(e.message));
+  await assert.rejects(SKETCH["sketch.trap"]({ presetId: "srd.pit", x: "a", y: 1 }), (e) => e.code === "BAD_PARAMS");
+
+  const m = SKETCH["sketch.map"]();
+  assert.equal(m.trapwright, true);
+  assert.deepEqual(m.traps.find((t) => t.id === a.id), { id: a.id, name: "Hidden Pit", x: 500, y: 300, w: 200, h: 200, state: "hidden" });
+  assert.equal(m.traps.length, 2);
+
+  // Clearing sketches leaves traps alone; undo still takes the last trap away.
+  await SKETCH["sketch.clear"]();
+  assert.equal(SKETCH["sketch.map"]().traps.length, 2, "clear sketches never removes a trap");
+  assert.deepEqual(await SKETCH["sketch.undo"](), { undone: "trap", removed: 1 });
+  assert.deepEqual(SKETCH["sketch.map"]().traps.map((t) => t.id), [a.id]);
+  await SKETCH["sketch.undo"]();
+  assert.equal(SKETCH["sketch.map"]().traps.length, 0);
+});

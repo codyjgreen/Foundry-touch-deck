@@ -5,7 +5,7 @@
 import { deckCombat } from "./combatPick.js";
 import { build, ALL_KEYS, partyActors } from "./state.js";
 import { watchedIds } from "./watch.js";
-import { bumpSketch, isSketch } from "./sketch.js";
+import { bumpSketch, isSketch, isTrapRegion, TRAP_TYPE } from "./sketch.js";
 
 const DIFF_KEYS = new Set(["party", "lights", "doors", "tokens", "tiles", "regions", "macros", "scenes", "sounds", "playlists"]);
 
@@ -162,6 +162,12 @@ export function registerStateHooks(bridge) {
   const sketchChanged = () => { bumpSketch(); mark("sketch"); };
   onDocs(["Drawing"], (doc) => { if (isViewed(doc)) sketchChanged(); });
   onDocs(["Wall", "Region"], (doc) => { if (isViewed(doc) && isSketch(doc)) sketchChanged(); });
+  // Trapwright traps show on the Sketch map too (placed, moved, revealed, disarmed or spent).
+  onDocs(["Region"], (doc) => { if (isViewed(doc) && !isSketch(doc) && isTrapRegion(doc)) sketchChanged(); });
+  onDocs(["RegionBehavior"], (doc) => { if (doc?.type === TRAP_TYPE && isViewed(doc.parent)) sketchChanged(); });
+  // Trapwright sets up its API a moment after Foundry is ready (it loads its presets first), so a deck
+  // that opened before then learns about the Trap tool now.
+  Hooks.on("trapwright.ready", () => sketchChanged());
   onDocs(["Token"], (doc, verb, changes) => {
     if (isViewed(doc) && (verb !== "update" || ["x", "y", "hidden", "name", "texture", "width", "height"].some((k) => k in (changes ?? {})))) sketchChanged();
   });

@@ -26,7 +26,7 @@ export const PROTOCOL_VERSION = 1;
  */
 export const LONG_ACTIONS = { "damage.prepare": 30_000, "sequence.run": 70_000, "setup.inspect": 15_000, "party.rest": 30_000, "encounter.search": 20_000, "encounter.place": 30_000 };
 /** Foundry actions only the GM screen may run once one is set (see Status → Screens). */
-export const GM_ONLY_ACTIONS = new Set(["effect.remove", "encounter.place", "session.reset", "sketch.clear", "sketch.walls", "sketch.room", "sketch.door"]);
+export const GM_ONLY_ACTIONS = new Set(["effect.remove", "encounter.place", "session.reset", "sketch.clear", "sketch.walls", "sketch.room", "sketch.door", "sketch.trap"]);
 /** Friendly text for deck.save failures (the code stays machine-readable). */
 const DECK_SAVE_MESSAGES = {
   CONFLICT: "Deck was changed on another device — reloaded.",

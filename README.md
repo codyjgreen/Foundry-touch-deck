@@ -38,6 +38,7 @@ Draw on your tablet and it appears on the map in Foundry, so everyone at the tab
 - **Ping** a spot for everyone
 - **Eraser** that only touches your sketches
 - **Walls:** draw a line and it becomes real walls, a door or a secret door
+- **Traps:** with Trapwright on, pick a trap and tap the map to place it
 - Pinch with two fingers to zoom and move around
 
 Open it with **Scene > Sketch**. How to use it: [Touch Sketch](docs/wiki/Touch-Sketch.md).

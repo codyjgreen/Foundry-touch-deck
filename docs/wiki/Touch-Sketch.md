@@ -39,6 +39,7 @@ Turn on **Pencil** and only the pencil (or any stylus) draws. One finger drags t
 | **Walls** | Draw a line and it becomes walls in Foundry, straightened a little. Choose **Wall**, **Door** or **Secret door** first. With **Snap to grid** on, the ends land on the grid. |
 | **Room** | Drag from corner to corner: four walls around the room, on the grid. |
 | **Door** | Tap a wall you sketched to put a door (one square wide) in it. Choose **Door** or **Secret door**. Tap a door again to make it a wall. |
+| **Trap** | Only when [Trapwright](https://github.com/codyjgreen/trapwright) is on in the world. Pick a trap and its level (it starts at your players' average level), then tap the map to place it at its own size, or drag corner to corner to choose the size. It's a real Trapwright trap, hidden from players until they find it, so it works exactly like one placed in Foundry. Traps always land on the map. |
 
 **GM only:** new lines, stamps and spell areas are only seen by GMs in Foundry, not on the players' screens or a TV signed in as a player. On the deck they look faded and dashed.
 
@@ -46,8 +47,8 @@ The deck remembers your tool, colour, size, spell area shape and toggles.
 
 ## Undo and clear
 
-- **Undo** takes back the last thing you made from the deck: a line, stamp, spell area, set of walls, room or door. It greys out when there's nothing left.
-- **Hold: clear sketches** removes every deck sketch, stamp and spell area on this scene. Press and hold until it fills. Walls you sketched stay.
+- **Undo** takes back the last thing you made from the deck: a line, stamp, spell area, set of walls, room, door or trap. It greys out when there's nothing left.
+- **Hold: clear sketches** removes every deck sketch, stamp and spell area on this scene. Press and hold until it fills. Walls you sketched and traps stay.
 - The **refresh** button reloads the map if it looks out of date.
 
 ## Sketching a room in three taps
@@ -59,6 +60,10 @@ The deck remembers your tool, colour, size, spell area shape and toggles.
 For odd shapes, use **Walls** and trace the outline instead.
 
 Walls drawn this way show on the deck in orange (walls), green (doors) and purple (secret doors).
+
+## Placing traps
+
+With Trapwright on, every trap on the scene shows on the deck map as a box with its name: red and dashed while hidden, amber once revealed, green when disarmed and grey after it has gone off. The eraser and **Hold: clear sketches** never remove a trap; use **Undo** straight away, or delete it in Foundry. Arm, disarm and fire traps from Trapwright's Scene Traps list in Foundry (Trapwright Premium also adds deck key actions for them).
 
 ## Good to know
 

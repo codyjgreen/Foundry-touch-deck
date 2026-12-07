@@ -211,3 +211,30 @@ export function inArea(a, px, py, pad = 0) {
   const half = ((a.angle ?? 53.13) / 2) * (Math.PI / 180);
   return Math.abs(Math.atan2(across, along)) <= half + Math.asin(Math.min(1, pad / Math.max(d, 1)));
 }
+
+/**
+ * The squares a trap covers, in scene pixels and grid cells, kept on the map (`rect`, the scene's own area
+ * without its padding). A tap at (px, py) takes the preset's size around that square; a drag to `to` covers
+ * the squares between the corners.
+ */
+export function trapBox(px, py, to, size, g, rect) {
+  const r = rect ?? { x: -Infinity, y: -Infinity, width: Infinity, height: Infinity };
+  if (px < r.x || py < r.y || px > r.x + r.width || py > r.y + r.height) throw new GeomError("Tap on the map to place a trap");
+  // The whole squares inside the map.
+  const lo = { x: Math.ceil(r.x / g) * g, y: Math.ceil(r.y / g) * g };
+  const hi = { x: Math.floor((r.x + r.width) / g) * g, y: Math.floor((r.y + r.height) / g) * g };
+  const fit = (a, b, l, h) => [Math.max(l, a), Math.min(h, b)];
+  let x0, y0, x1, y1;
+  if (to) {
+    [x0, x1] = fit(Math.floor(Math.min(px, to[0]) / g) * g, Math.ceil(Math.max(px, to[0]) / g) * g, lo.x, hi.x);
+    [y0, y1] = fit(Math.floor(Math.min(py, to[1]) / g) * g, Math.ceil(Math.max(py, to[1]) / g) * g, lo.y, hi.y);
+    x1 = Math.max(x1, x0 + g); y1 = Math.max(y1, y0 + g);
+  } else {
+    const w = Math.max(1, size.w ?? 1) * g, h = Math.max(1, size.h ?? 1) * g;
+    // Slide it in from the edge (a trap bigger than the map starts at its corner).
+    x0 = Math.max(lo.x, Math.min(hi.x - w, (Math.floor(px / g) - Math.floor((w / g - 1) / 2)) * g));
+    y0 = Math.max(lo.y, Math.min(hi.y - h, (Math.floor(py / g) - Math.floor((h / g - 1) / 2)) * g));
+    x1 = x0 + w; y1 = y0 + h;
+  }
+  return { x: x0, y: y0, w: Math.min(40, Math.round((x1 - x0) / g)), h: Math.min(40, Math.round((y1 - y0) / g)) };
+}
