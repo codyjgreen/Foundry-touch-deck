@@ -12,7 +12,7 @@ The deck has six tabs. Most of it works in an empty world with no setup.
 - **Token**: the selected token's HP, AC, saves, skills and attacks, damage and heal, conditions, targeting, and the live combat tracker.
 - **Party**: every player character at a glance, party rolls, roll tables, Pause, the world clock and party rests.
 - **Rolls**: every roll made in Foundry, with one-tap damage, half, double or heal, group saves, and a dice tray.
-- **Scene**: moods, doors, lights and darkness, playlists and ambient sounds, triggers, weather, effects and the scene list.
+- **Scene**: moods, a sketch pad (draw, point with a fading laser or turn a line into walls and doors, right on the table's map), doors, lights and darkness, playlists and ambient sounds, triggers, weather, effects and the scene list.
 - **Your look**: eight theme packs (from the classic GM screen to Parchment & Ink, Neon Terminal, Gothic Horror and High contrast), dark or light, any accent colour and larger text, per device or for the whole deck.
 - **Journals**: read and search journals, open the rooms on this map, and show pages to your players.
 

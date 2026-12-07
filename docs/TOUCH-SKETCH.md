@@ -1,8 +1,8 @@
-# Touch Sketch (experimental branch)
+# Touch Sketch
 
 > Draw on your phone or tablet, and it appears on the map at the table.
 
-This work lives on the `feat/touch-sketch` branch, kept apart from Touch Deck's main development and testing. It merges into `main` only when it's ready.
+Built on the `feat/touch-sketch` branch and merged into `main` on 2026-12-06: **Scene › Sketch** in the deck. Actions are listed in [PROTOCOL.md](PROTOCOL.md).
 
 ## Why
 General drawing tools on Foundry v14 are already covered by Canvas Scribble (free) and Gambit's Enhanced Drawing (paid). What's missing is **touch-first drawing for in-person and hybrid tables**: the GM sketches with a finger or Apple Pencil on the deck, and it shows on the TV or table screen.

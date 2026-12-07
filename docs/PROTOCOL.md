@@ -158,3 +158,15 @@ Layout: `profiles?: [{id, name}]` and `pages[].profiles?: [profileId]` (missing 
 | `pile.rollTable` | `{tokenId, tableId, times?}` (1–20) → `{table, rolled, added:[text]}` |
 
 State: `selected[].pile` adds `items:[{id, name, img, type, qty}]` (up to 60) and `coins:[{abbr, name, img, qty}]`.
+
+### Added with Touch Sketch (Scene › Sketch)
+| Action | Params |
+|---|---|
+| `sketch.map` | → `{sceneId, name, src, rect, gridSize, tokens:[{id, name, img, x, y, size, hidden}], strokes:[{id, color, width, alpha, points}], walls:[{id, c, door}], sketches, canUndo}` (absolute scene coordinates; only the deck's own sketches and sketched walls) |
+| `sketch.stroke` | `{points:[x, y, …], color?: "#rrggbb", width? = 6, tool?: pen\|marker\|laser}` → `{id}` (laser: `{id, temp:true}`, deleted after 2.5 s). A Drawing flagged `flags.foundry-touch-deck.sketch` |
+| `sketch.erase` | `{x, y, radius?}` or `{points:[x, y, …], radius?}` (a swipe) → `{removed}`: only the deck's sketches |
+| `sketch.undo` | → `{undone: "stroke"\|"walls"\|null, removed}` (last sketch action on this scene, kept on the GM client) |
+| `sketch.clear` | → `{removed}`: every deck sketch on the viewed scene (sketched walls stay). GM screens only |
+| `sketch.walls` | `{points, kind?: wall\|door\|secret}` → `{walls}`: the line straightened into walls. GM screens only |
+
+State: `sketchRev` (a number) changes when drawings, sketched walls or tokens change on the viewed scene; the Sketch tab reloads `sketch.map` on it.
