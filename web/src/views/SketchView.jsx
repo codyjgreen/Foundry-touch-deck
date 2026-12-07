@@ -9,7 +9,7 @@ import {
 import { state, act, toast } from "../store.js";
 import { request } from "../net/socket.js";
 import { thumb } from "../lib/thumb.js";
-import { Btn, Segmented, Empty } from "../components/ui.jsx";
+import { Btn, Segmented, Empty, useEdgeFade } from "../components/ui.jsx";
 import { HoldButton } from "../components/DeckButton.jsx";
 import { viewTransform, toScene, toPanel, pinch, addPoint, clampZoom } from "../lib/sketchView.js";
 import { areaFromDrag, trapBox } from "../../../module/scripts/sketch-geom.js";
@@ -72,9 +72,23 @@ function Toggle({ on, onChange, icon: Icon, label, title }) {
   );
 }
 
+/**
+ * A row of controls. On a phone it stays one line and scrolls sideways (with faded edges where there's more), so
+ * the tools take three short rows and the map gets the screen; wider screens wrap it as usual.
+ */
+function Strip({ label, children }) {
+  const fade = useEdgeFade();
+  return (
+    <div ref={fade} role={label ? "group" : undefined} aria-label={label}
+      class="relative flex items-center gap-2 sm:flex-wrap max-sm:overflow-x-auto max-sm:no-scrollbar edge-fade max-sm:[&>*]:shrink-0 max-sm:-mx-1 max-sm:px-1">
+      {children}
+    </div>
+  );
+}
+
 function ToolGroup({ label, tools, tool, setTool }) {
   return (
-    <div role="group" aria-label={label} class="flex flex-wrap rounded p-0.5 gap-0.5 border border-rule-strong bg-leaf-2">
+    <div role="group" aria-label={label} class="flex sm:flex-wrap rounded p-0.5 gap-0.5 border border-rule-strong bg-leaf-2">
       {tools.map((t) => {
         const Icon = t.icon; const on = tool === t.value;
         return (
@@ -149,28 +163,28 @@ export function SketchView() {
 
   return (
     <div class="flex flex-col gap-2">
-      <div class="flex flex-wrap items-center gap-2">
+      <Strip>
         <ToolGroup label="Sketch tool" tools={DRAW_TOOLS} tool={tool} setTool={setTool} />
         <ToolGroup label="Build tool" tools={hasTraps || tool === "trap" ? [...BUILD_TOOLS, TRAP_TOOL] : BUILD_TOOLS} tool={tool} setTool={setTool} />
-      </div>
-      <div class="flex flex-wrap items-center gap-2">
+      </Strip>
+      <Strip>
         <Btn size="sm" disabled={map ? !map.canUndo : true} onClick={async () => { await act("sketch.undo"); void load(); }} title="Undo the last thing drawn from the deck"><Undo2 {...I} />Undo</Btn>
         <Toggle on={gmOnly} onChange={setGmOnly} icon={EyeOff} label="GM only" title="New lines, stamps and spell areas are only seen by GMs in Foundry" />
         <Toggle on={pencil} onChange={setPencil} icon={PenTool} label="Pencil" title="Pencil mode: an Apple Pencil or stylus draws, fingers only move the map" />
         <HoldButton tone="red" onConfirm={async () => { await act("sketch.clear", {}, { success: (d) => `Cleared ${d?.removed ?? 0}` }); void load(); }}>Hold: clear sketches</HoldButton>
         <Btn size="sm" onClick={load} title="Reload the map" aria-label="Reload the map"><RefreshCw {...I} /></Btn>
-      </div>
+      </Strip>
       {COLOR_TOOLS.has(tool) && (
-        <div class="flex flex-wrap items-center gap-2">
-          <div role="group" aria-label="Colour" class="flex flex-wrap gap-1.5">
+        <Strip>
+          <div role="group" aria-label="Colour" class="flex sm:flex-wrap gap-1.5">
             {COLORS.map((c) => (
               <button type="button" key={c} aria-label={`Colour ${c}`} aria-pressed={color === c} onClick={() => setColor(c)}
-                class={`press w-11 h-11 rounded-full border-2 ${color === c ? "border-ink ring-2 ring-brass" : "border-rule-strong"}`} style={{ background: c }} />
+                class={`press w-11 h-11 shrink-0 rounded-full border-2 ${color === c ? "border-ink ring-2 ring-brass" : "border-rule-strong"}`} style={{ background: c }} />
             ))}
           </div>
           {(tool === "pen" || tool === "marker" || tool === "line" || tool === "laser") && <Segmented label="Line size" value={size} onChange={setSize} options={SIZES} />}
           {tool === "area" && <Segmented label="Spell area shape" value={areaKind} onChange={setAreaKind} options={AREA_KINDS} />}
-        </div>
+        </Strip>
       )}
       {tool === "stamp" && (
         <div class="flex flex-wrap items-center gap-2">

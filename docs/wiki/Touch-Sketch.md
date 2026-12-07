@@ -17,6 +17,10 @@ You see the scene you're viewing in Foundry, with its map and tokens. If it says
 
 ![Touch Sketch on an iPad: the drawing tools above the map, and a red route drawn from the entrance to a circled room](images/sketch-tablet.png)
 
+On a phone, the tools, buttons and colours each sit on one row. Swipe a row sideways to see the rest; a fade at the edge shows there's more. That leaves most of the screen for the map.
+
+<img src="images/sketch-phone.png" alt="Touch Sketch on a phone: one row each of tools, buttons and colours, with the map filling the rest of the screen" width="300">
+
 ## Move around the map
 
 - **One finger:** draws with the tool you picked.
